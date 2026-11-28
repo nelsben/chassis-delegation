@@ -427,6 +427,33 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     expect(rowsOf(w).join('\n').split('needs Claude Code 2.1.332 or later').length - 1).toBe(1)
   })
 
+  test('MOD-431 at 2.1.332, reviewSpawn mod hands the reviewer to the mod: the row is a stand-in line, not the spawn block', async ($, on) => {
+    on('session.version' as never, (() => ({ value: { version: '2.1.332' } })) as never)
+    const w = handBackWorld(on, { gate: 0 })
+    await $.session.start(sessionStart)
+    await set($, 'review', 'on')
+    await set($, 'reviewSpawn', 'mod')
+    await set($, 'verdictVerbosity', 'full')
+    await handBack($)
+    const text = rowsOf(w).join('\n')
+    expect(text).toContain('review: call the verdict tool with task=')
+    expect(text).toContain('(reviewSpawn=mod)')
+    expect(text).not.toContain('spawn: Agent')
+    expect(text).not.toContain('needs Claude Code 2.1.332 or later')
+  })
+
+  test('reviewSpawn unset at 2.1.332: the brain keeps the spawn block, with no mod stand-in', async ($, on) => {
+    on('session.version' as never, (() => ({ value: { version: '2.1.332' } })) as never)
+    const w = handBackWorld(on, { gate: 0 })
+    await $.session.start(sessionStart)
+    await set($, 'review', 'on')
+    await set($, 'verdictVerbosity', 'full')
+    await handBack($)
+    const text = rowsOf(w).join('\n')
+    expect(text).toContain('spawn: Agent')
+    expect(text).not.toContain('(reviewSpawn=mod)')
+  })
+
   test('allowFable: off rewrites fable to opus (card, caller, reviewer) and says how to allow it; on keeps it, marks the rows, and leaves a frontier card on opus', async ($, on) => {
     const premium = (task: string) => `[[brief v=1 task=${task} subtask=main purpose=build tier=premium budget=2-attempts]]\nDo it.`
     const marker = '[[review-of v=1 task=T-4 subtask=main attempt=1 worker=agent-4 sha=1234abcd]]\nReview it.'
