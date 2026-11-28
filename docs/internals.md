@@ -123,6 +123,8 @@ Only the engine has tiering, the queue, `maxWorkers`, the respawn ladder, spend 
 
 A research card's listing file under `.delegation/outside/` goes with its `.outside` record (the host's file API has no delete, so the file is emptied); a failure there is a debug line, never a stop.
 
+Sizes are measured as the host writes the store (two-space indented JSON, MOD-427), so the 4 MiB cap and the 3.5 and 3 MiB lines apply to that text. A process re-reads the shared `delegation.prune` record every 10 minutes (a newer one resets its estimate), and scans every 10 minutes while the last scan found over 2.5 MiB. When a prune starts over 3.5 MiB and cannot reach 3 MiB by deleting (open tasks hold the bytes), a posted verdict text an hour old is cut to its summary line, open tasks included, and the prune record holds the size after the cut.
+
 A prune writes `store: pruned <n> records (<x> MiB to <y> MiB of 4 MiB)` at session start. `/delegation` shows `store: <x> MiB of 4 MiB`.
 
 **A worker whose spawn record was refused** still counts and gets a verdict. The spawn comes from the store, else the hook's memory of this process, else the newest ledger spawn line plus its brief; the verdict tool uses that order. The row then ends with `(from memory: the store had no record)` or `(from the ledger: the store had no record)`.

@@ -2,7 +2,7 @@ import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
 import { world, sleepMs, spawnInput, turnInput, sessionStart, delegationCommand, ROOT, NOW as WNOW, SCRATCH } from './harness'
 import { MOD_VERSION } from '../hooks/lib/version'
-import { FULL_SCAN_MS, SizeEstimate, entryBytes, scanDue, MIB, PRESSURE_BYTES, RATION_RETAIN_MS, RETAIN_MS, TARGET_BYTES, prunedLine, refusedRow, refusedWritesLine, retentionPlan, slimSpawns, storeBytes, storeLine, type StoreEntry } from '../hooks/lib/retention'
+import { FULL_SCAN_MS, SizeEstimate, entryBytes, scanDue, MIB, PRESSURE_BYTES, RATION_RETAIN_MS, RETAIN_MS, TARGET_BYTES, prunedLine, refusedRow, refusedWritesLine, retentionPlan, slimSpawns, storeBytes, storeLine, utf8Bytes, type StoreEntry } from '../hooks/lib/retention'
 
 // MOD-89 (#157, #159): what the mod deletes from its store so a set is never refused at the host's 4 MiB cap.
 const NOW = 100 * 24 * 60 * 60 * 1000
@@ -158,12 +158,13 @@ describe('MOD-89: the retention plan', () => {
     expect(plan([...entries, big]).delete).toEqual(['delegation.ration.seven_day.old'])
   })
 
-  test('the store is measured as the host would: the compact JSON text of the whole object, in UTF-8 bytes', () => {
+  test('the store is measured as the host would: the two-space indented JSON text of the whole object, in UTF-8 bytes (MOD-427)', () => {
     const entries: StoreEntry[] = [
       ['a', 1],
       ['b', 'é'],
     ]
-    expect(storeBytes(entries)).toBe(16) // {"a":1,"b":"é"}: 15 characters, é two bytes
+    expect(storeBytes(entries)).toBe(25) // {\n  "a": 1,\n  "b": "é"\n}: 24 characters, é two bytes
+    expect(storeBytes(entries)).toBe(utf8Bytes(JSON.stringify({ a: 1, b: 'é' }, null, 2)))
     expect(storeBytes([])).toBe(2)
   })
 
@@ -280,10 +281,10 @@ describe('MOD-243: the scan decision and the running estimate', () => {
     e.seed(999)
     expect(e.bytes).toBe(100)
     e.set('a', 'xx')
-    const first = entryBytes('a', 'xx') + 1
+    const first = entryBytes('a', 'xx') + 2
     expect(e.bytes).toBe(100 + first)
     e.set('a', 'xxxx')
-    expect(e.bytes).toBe(100 + entryBytes('a', 'xxxx') + 1)
+    expect(e.bytes).toBe(100 + entryBytes('a', 'xxxx') + 2)
     e.delete('a')
     expect(e.bytes).toBe(100)
     e.delete('never-seen')
