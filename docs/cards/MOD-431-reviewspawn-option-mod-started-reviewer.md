@@ -128,6 +128,20 @@ f. The reviewer's agent is not running per `$.agent.list()` on three polls in a 
 - The comment above `spawnSelf` is corrected.
 - The validate, node and test gates are green.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs tests/node/reviewspawn.node.mjs
+- Red test: failed before the change (.delegation/MOD-431/red-1.txt)
+- Gate validate: pass · ✔ Validation passed with warnings · 5 s · verify pass reused at merge
+- Gate node: pass · 2334 pass, 0 fail, 1246 skipped (engine tests: claude plugin test runs them) · 13 s · verify pass reused at merge
+- Gate test: pass · 2370 pass, 0 fail, Ran 2370 tests across 111 files. [201.75s] · 3.4 min · verify pass reused at merge
+- Test files changed: 4 (tests/configcmd.test.ts, tests/node/reviewspawn.node.mjs, tests/node/spawn.node.mjs, tests/options.test.ts); tests added: 59
+- Worker ran:
+  - `claude plugin validate .`: passed with warnings (README install-line and marketplace placeholders, not from this change).
+  - full node suite: 2334 pass, 0 fail, 1246 skipped (engine).
+  - `claude plugin test .`: a first full run gave 2368 pass, 2 fail: MOD-133 (tests/ration.test.ts) and MOD-291 (tests/rebase.test.ts), both 20 s harness timeouts. 
+- Attempts: 4
+
 ## Review
 
 Brain review (Fable 5.2): read the diff across all three commits (5df8e64, 5cf7fb2, 2080dd2). The option is declared in the manifest, the repo file parser, the config table and the docs, with default brain; the pure helpers live in hooks/lib/reviewspawn.ts. Two things went wrong on the way and are fixed. Attempt 1 read the option from the config object without declaring or mapping it there, so the feature was inert and one engine test failed; 5cf7fb2 maps it. The wait loop as the card first described it looked only for a pending review record, and a finished review's record is no longer pending, so the tool would never have answered with the review's row; that was the lead's design error in the card, found on the diff read and by the first reviewer, and 2080dd2 fixes it (the review is found by the agent its record names, pending or judged, and each poll is decided by the pure reviewWaitStep). Known limit: the engine suite proves the older-engine note, the stand-in line, the kept spawn block, a refused start and a start; it does not prove the whole mod-started path (the mod's own spawn hook recording the reviewer, the hand-back, the two-row answer), because the test kit models an engine older than 2.1.332. That needs a live run in a session on this build with reviewSpawn set to mod. Nits left: the stand-in line names the task and not a non-main subtask; a reviewer whose record has been pruned reads as stopped after three polls. Verifier gates green at 2080dd2: validate, node 2334 pass, engine 2370 pass. Reviewer at 2080dd2: 19 confirmed, 0 refuted, 3 unverifiable (the worker's own earlier runs), 1 misreported (the hand-back credits a guard to the brief; the code is right).
