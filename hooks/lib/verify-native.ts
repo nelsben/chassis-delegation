@@ -44,6 +44,7 @@ import { findingsCheck, spikeQuestions, splitFindingsGate } from './spike'
 import { artefactsCheck, attributeWrites, isAbsolute, isDelegationPath, metricsLine, outsideCheck, outsideRoots, reportArtefacts, reportMetrics, type ArtefactStat, type ClaimResult, type OutsideInput } from './norepo'
 import { isGitRef } from './repoconfig'
 import { gateIdOf, gateSummaryLine, type GateNote } from './gaterun'
+import { listed } from './verdicttext'
 
 export type ExecOut = { ok: true; exitCode: number; stdout: string; stderr: string } | { ok: false; why: string }
 export type NativeIo = {
@@ -967,8 +968,8 @@ export async function verifyNative(input: NativeInput, io: NativeIo): Promise<Na
     else if (git.status === 'unchecked') claim('scope', 'unchecked', git.detail)
     else if (outside?.status === 'unchecked') claim('scope', 'unchecked', outside.detail)
     else claim('scope', 'held', outside ? `${git.detail}; ${outside.detail}` : git.detail)
-    if (foreign.length > 0) lines.push(`changed during the run, not by this worker: ${foreign.join(', ')}`)
-    if (outside?.foreignRun && outside.foreignRun.length > 0) lines.push(`changed during the run, not by this worker's commands: ${outside.foreignRun.join(', ')}`)
+    if (foreign.length > 0) lines.push(`changed during the run, not by this worker: ${listed(foreign)}`)
+    if (outside?.foreignRun && outside.foreignRun.length > 0) lines.push(`changed during the run, not by this worker's commands: ${listed(outside.foreignRun)}`)
     if (outsideChecked && outside === undefined && watched.length > 0) notes.push(`note: outside delta not checked: no listing of ${watched.join(', ')} was taken at dispatch`)
   }
 

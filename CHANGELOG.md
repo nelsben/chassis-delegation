@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **A verdict's text is smaller in the store: the reviewer's spawn block is kept once per attempt (it was in the record's block, its line and the posted row) and is dropped when its reviewer starts; a verdict line that lists paths names 20 and counts the rest, and no verdict line runs past 2,000 characters (a longer one is cut at a list boundary with the count removed). The verdict tool's answer reads as before. (MOD-426, #609)**
+
 ## 0.9.73 — 2026-11-27
 
 ### Changed

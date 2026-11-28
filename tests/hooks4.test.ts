@@ -338,6 +338,23 @@ describe('MOD-21: an optional reviewer stage after a consistent verdict', () => 
     expect(await delegationText($)).not.toContain('review:') // MOD-271: the effort line says 'review medium' whatever the review option
   })
 
+  test('MOD-426: the spawn block is stored once, in verdictSpawn, and dropped when the reviewer spawns', ON, async ($, on) => {
+    const w = await handBack($, on)
+    const spawns = () => [...w.store].filter(([k]) => k.startsWith('delegation.spawn.')).map(([, v]) => v as Record<string, unknown>)
+    const worker = () => spawns().find(r => r.agentId === 'agent-4') as Record<string, unknown>
+    expect(String(worker().verdictBlock)).not.toContain('[[review-of')
+    expect(String(worker().verdictLine)).not.toContain('[[review-of')
+    expect(String(worker().verdictSpawn)).toContain('[[review-of')
+    const rows = [...w.store].filter(([k]) => k.startsWith('delegation.postedRow.')).map(([, v]) => String(v))
+    expect(rows.length).toBeGreaterThan(0)
+    for (const r of rows) expect(r).not.toContain('[[review-of')
+    const answer = resultText(await $.tool.call({ tool: 'mcp__chassis-delegation__verdict', task: 'T-4', waitSeconds: 0 } as never))
+    expect(answer).toContain('[[review-of v=1 task=T-4')
+    expect(answer).toContain('Edit nothing.')
+    await review($, w)
+    expect(worker().verdictSpawn).toBe('')
+  })
+
   test('review on: a consistent hand-back prints next=review and the reviewer spawn block, one tier below the worker', ON, async ($, on) => {
     const w = await handBack($, on)
     const row = delivered(w)
