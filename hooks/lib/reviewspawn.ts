@@ -27,7 +27,7 @@ export const olderEngineNote = (version: string | undefined): string =>
   `note: reviewSpawn=mod needs Claude Code ${REVIEW_SPAWN_MIN} or later (this is ${version ? version : 'unknown'}); the brain makes the reviewer's call`
 
 /** The stand-in line the verdict row carries in place of the reviewer's spawn block. */
-export const reviewByModLine = (task: string): string => `review: call the verdict tool with task=${task}: the mod starts the reviewer and returns its row (reviewSpawn=mod)`
+export const reviewByModLine = (task: string, subtask?: string): string => `review: call the verdict tool with task=${task}${subtask === undefined || subtask === '' || subtask === 'main' ? '' : ` subtask=${subtask}`}: the mod starts the reviewer and returns its row (reviewSpawn=mod)`
 
 /** The SpawnCall inside a spawn block (the JSON between its json fence lines), or undefined when there is no fence, the JSON does not parse, or a field is not a non-empty string. */
 export function callOfBlock(block: string): SpawnCall | undefined {
@@ -47,8 +47,8 @@ export function callOfBlock(block: string): SpawnCall | undefined {
 }
 
 /** `text` with the stand-in line for `task` removed, with the line break before it. Unchanged when the line is absent. */
-export function withoutStandIn(text: string, task: string): string {
-  const line = reviewByModLine(task)
+export function withoutStandIn(text: string, task: string, subtask?: string): string {
+  const line = reviewByModLine(task, subtask)
   if (text === line) return ''
   return text.includes(`\n${line}`) ? text.replace(`\n${line}`, '') : text.replace(line, '')
 }
@@ -64,8 +64,8 @@ export function withoutBlock(text: string, block: string | undefined): string {
 }
 
 /** The verdict tool's answer once the review is in: the worker's row with neither stand-in nor block, then the review's row. */
-export function modReviewAnswer(o: { text: string; task: string; block?: string; reviewRow: string }): string {
-  return `${withoutBlock(withoutStandIn(o.text, o.task), o.block)}\n${o.reviewRow}`
+export function modReviewAnswer(o: { text: string; task: string; subtask?: string; block?: string; reviewRow: string }): string {
+  return `${withoutBlock(withoutStandIn(o.text, o.task, o.subtask), o.block)}\n${o.reviewRow}`
 }
 
 /** The verdict tool's answer when the review is not yet in and the wait ran out. */
@@ -75,8 +75,8 @@ export const reviewStillRunning = (label: string, seconds: number): string => `$
 export const reviewerStopped = (label: string, sha: string): string => `${label}: the reviewer stopped without handing back; dispatch verify=${sha === '' ? 'none' : sha} runs a fresh review`
 
 /** The verdict tool's answer when the mod could not start the reviewer: the block again, so the brain can make the call. */
-export function spawnFailedAnswer(o: { text: string; task: string; block: string; reason: string }): string {
-  const base = withoutStandIn(o.text, o.task)
+export function spawnFailedAnswer(o: { text: string; task: string; subtask?: string; block: string; reason: string }): string {
+  const base = withoutStandIn(o.text, o.task, o.subtask)
   const withBlock = base.includes(o.block) ? base : `${base}\n${o.block}`
   const first = o.reason.split('\n')[0] ?? ''
   return `${withBlock}\nreview: the mod could not start the reviewer (${first.slice(0, 200)}); make the Agent call above`

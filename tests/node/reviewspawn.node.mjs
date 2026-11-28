@@ -231,3 +231,28 @@ describe('MOD-431 round 3: reviewWaitStep, the verdict tool waits for a review f
     expect(r.kind).toBe('wait')
   })
 })
+
+describe('MOD-433: the stand-in line names the subtask', () => {
+  const LINE_B = 'review: call the verdict tool with task=MOD-9 subtask=b: the mod starts the reviewer and returns its row (reviewSpawn=mod)'
+  test('MOD-433 reviewByModLine with subtask b is the line with task and subtask', () => {
+    expect(S.reviewByModLine('MOD-9', 'b')).toBe(LINE_B)
+  })
+  test('MOD-433 reviewByModLine with main or empty is the one-argument line', () => {
+    expect(S.reviewByModLine('MOD-9', 'main')).toBe(S.reviewByModLine('MOD-9'))
+    expect(S.reviewByModLine('MOD-9', '')).toBe(S.reviewByModLine('MOD-9'))
+  })
+  test('MOD-433 withoutStandIn removes the subtask line only when given the subtask', () => {
+    const text = `T: consistent\n${LINE_B}`
+    expect(S.withoutStandIn(text, 'MOD-9', 'b')).toBe('T: consistent')
+    expect(S.withoutStandIn(text, 'MOD-9')).toBe(text)
+  })
+  test('MOD-433 modReviewAnswer with subtask drops the subtask line, then the review row', () => {
+    const text = `T: consistent\n${LINE_B}`
+    expect(S.modReviewAnswer({ text, task: 'MOD-9', subtask: 'b', reviewRow: REVIEW_ROW })).toBe(`T: consistent\n${REVIEW_ROW}`)
+  })
+  test('MOD-433 spawnFailedAnswer with subtask has no stand-in line, the block, then the could-not-start line', () => {
+    const text = `T: consistent\n${LINE_B}`
+    const out = S.spawnFailedAnswer({ text, task: 'MOD-9', subtask: 'b', block: BLOCK, reason: 'nope' })
+    expect(out).toBe(`T: consistent\n${BLOCK}\nreview: the mod could not start the reviewer (nope); make the Agent call above`)
+  })
+})
