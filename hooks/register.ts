@@ -250,7 +250,7 @@ import { closesTask, handedBackRow, plainTaskOf, postsRows, runningSection, star
 import { cardsHandedBack, nudgeDown, nudgeText, nudgeUp, type EffortNudge } from './lib/nudge'
 import { deliveryFor, parseVerbosity, quietLine, reviewLine, shortNext, type Rendered, type Verbosity } from './lib/quiet'
 import { liveInWorktree, liveProcessLine } from './lib/liveproc'
-import { DEFAULT_CARD_DIR, fillMergeCheck, ignoreWithCards, isGitRef, mergeCheckRefusal, mergeChecksFor, mergeConfig, parseRepoConfig, REPO_CONFIG_FILE, resolveIssueRepo, type Effective, type MergeStyle, type RepoConfig, type ReviewMode } from './lib/repoconfig'
+import { DEFAULT_CARD_DIR, fillMergeCheck, ignoreWithCards, isGitRef, mergeCheckRefusal, mergeChecksFor, mergeConfig, parseRepoConfig, REPO_CONFIG_FILE, resolveIssueRepo, type Effective, type MergeStyle, type RepoConfig, type ReviewMode, type ReviewSpawnMode } from './lib/repoconfig'
 import { isRepoPath, normRepoPath, NOT_A_CHECKOUT, repoFolderName, repoPathCheck, sessionCardsFor, withRepoName } from './lib/paths'
 import {
   matchReview,
@@ -774,6 +774,8 @@ type Config = {
   freshSessionTokens: number
   /** MOD-21: a read-only reviewer after a consistent verdict: off, on, or on-frontier (frontier and premium cards only). */
   review: ReviewMode
+  /** MOD-431: who starts the reviewer: the brain (default) or the mod (Claude Code 2.1.332 or later). */
+  reviewSpawn: ReviewSpawnMode
   /** MOD-21: the reviewer's tier; '' = one below the worker's. */
   reviewTier: Tier | ''
   /** MOD-271: the effort a reviewer steps at; '' = the engine's default. */
@@ -886,6 +888,7 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       driveWarnTokens: num('driveWarnTokens', DRIVE_THRESHOLD_TOKENS),
       freshSessionTokens: num('freshSessionTokens', FRESH_SESSION_TOKENS),
       review: eff.review,
+      reviewSpawn: eff.reviewSpawn,
       reviewTier: eff.reviewTier,
       reviewEffort: eff.reviewEffort,
       maxEffort: isEffort(o.maxEffort) ? o.maxEffort : DEFAULT_MAX_EFFORT,
