@@ -24,6 +24,16 @@ The `reviewSpawn` option (MOD-431, #618) reaches adopters only in a tagged versi
 - No other file changes.
 - The validate and node gates are green.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed with warnings · 39 s · verify pass reused at merge
+- Gate node: pass · 2334 pass, 0 fail, 1246 skipped (engine tests: claude plugin test runs them) · 19 s · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - none beyond the gates.
+
 ## Review
 
 Brain review (Fable 5.2): read the diff at acab6cd. Version 0.9.75 in version.ts, plugin.json and the README line; the Unreleased heading is now the dated 0.9.75 heading; the upgrading section sits above 0.9.73 to 0.9.74 with the paragraph word for word. Five files, eight lines added, nothing else. Verifier gates green (validate, node 2334). Reviewer: 11 confirmed, 0 refuted, 1 unverifiable (output files outside the worktree), 1 misreported (the hand-back calls the README install-line advice the warning; the work is unaffected).
