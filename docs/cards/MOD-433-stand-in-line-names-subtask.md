@@ -58,6 +58,17 @@ How the optional parameter is threaded through the helpers, as long as the one-a
 - The register.ts change is the four call-site edits in Design 4 and nothing else.
 - validate, node and test gates are green.
 
+## Testing
+
+- Planned: tests/node/reviewspawn.node.mjs: reviewByModLine('MOD-9', 'b') is the line with task=MOD-9 subtask=b
+- Red test: failed before the change (.delegation/MOD-433/red-1.txt)
+- Gate validate: pass · ✔ Validation passed with warnings · 5 s · verify pass reused at merge
+- Gate node: pass · 2339 pass, 0 fail, 1246 skipped (engine tests: claude plugin test runs them) · 15 s · verify pass reused at merge
+- Gate test: pass · 2370 pass, 0 fail, Ran 2370 tests across 111 files. [190.14s] · 3.2 min · verify pass reused at merge
+- Test files changed: 1 (tests/node/reviewspawn.node.mjs); tests added: 5
+- Worker ran:
+  - the full gate was run once, and the engine suite was not rerun after the commit.
+
 ## Review
 
 Brain review (Opus 5.5): read the diff at 8e75a6c. The stand-in line adds subtask=<subtask> when the subtask is not main (none, empty and main give the old line); withoutStandIn, modReviewAnswer and spawnFailedAnswer take the same optional subtask, so they strip the line they wrote. register.ts changes only at the four call sites. Five MOD-433 node tests; four failed before the change, and the main/empty equality held before by construction (a test that pins unchanged behaviour cannot fail first; the card's wording overstated this). Verifier gates green: validate, node 2339, engine 2370. This card was also the first live run of reviewSpawn=mod: the verdict row carried the stand-in line, and one verdict call started the reviewer through the mod and answered with the worker's row and the review's row. Reviewer: 9 confirmed, 0 refuted, 2 unverifiable (the worker's own run history, and whether the branch was pushed).
