@@ -10,6 +10,10 @@
 4. **Check the version.** `/delegation` prints `mod: chassis-delegation <version> loaded from <folder>`. A `code: running X, folder holds Y` line means a reload is still owed. Then run `/delegation setup` in the repo: in a set-up repo it changes no file.
 5. **Read your step** below for what to do.
 
+### From 0.9.74 to 0.9.75
+
+No action needed. A new option, `reviewSpawn` (default `brain`), decides who starts the reviewer when `review` is on. Set it to `mod` in a session on Claude Code 2.1.332 or later and a verdict row carries one line in place of the reviewer's spawn block: call the verdict tool, and it starts the reviewer, waits for it and answers with the worker's row and the review's row. On an older engine, or when the engine refuses the start, the spawn block comes back as before and the brain makes the call. The `mod` setting is new: try it in one repo first. Detail: [CHANGELOG 0.9.75](../CHANGELOG.md).
+
 ### From 0.9.73 to 0.9.74
 
 Reload every open session: the store is shared by all of them, and a session still on an older version keeps writing the larger records. A verdict's spawn block is now kept once in the store and dropped when its reviewer starts, a verdict line that lists changed paths names 20 and counts the rest, and no verdict line runs past 2,000 characters. The store's size is measured as the host writes it, so `store: <x> MiB of 4 MiB` reads about 8% higher than before for the same store; it is re-checked every 10 minutes while over 2.5 MiB, and under pressure a posted verdict an hour old keeps only its summary line (`dispatch task=<ID> verify=<sha>` gives a fresh spawn block if one was still wanted). A store write refused because another session holds the store's lock is now tried again three times before it is given up. Detail: [CHANGELOG 0.9.74](../CHANGELOG.md).
