@@ -53,6 +53,14 @@ Before a build card we need to know what the engine gives a mod today, since the
 - docs/spikes/MOD-430-findings.md answers the six questions as the findings gate checks them, with question 6's verdict one of adopt, adapt or skip.
 - No other file changes.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate findings: pass · verify pass reused at merge
+- Test files changed: none
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): read the findings whole at d625c99. Sound for the types file it read (written by engine 2.1.287), and honest about its limits: it flags that the public reference lists `$.agent.call` and `$.agent.limits`, which that file lacks, and asks for the types to be refreshed before a build. Verdict adapt: build behind an option, after a live probe. One correction from the brain's own read of the current types (engine 2.1.332): the doc comment on `$.agent.spawn` there says the subagent's own events reach every hook, the spawning plugin's too, with `next.origin` naming the plugin, and `turn.step` says every hook sees its steps, the spawner's too. So the Q2 and Q3 answers (the mod's `tool.call` and `turn.step` hooks stepped past its own subagent, no read-only guard, no effort, cost only at the end) describe the older engine; on the current one the mod's own guard, effort and live cost should all apply to a reviewer it starts. A live probe still has to confirm that, and an older engine still needs the fallback. Attempt 1 was refuted only for one flag written with a parenthesis before the colon. Reviewer on attempt 2: 3 confirmed, 0 refuted, 1 unverifiable. Follow-ups: run the probe on the current engine, then cut the build card.
