@@ -30,7 +30,7 @@ What this repo assumes:
 - The test `#22 evidence` pins that a self-spawned agent's `tool.call` never reaches the mod (`tests/hooks3.test.ts:1560-1577`, rule text in `tests/harness.ts:487-489`). That is the test kit's model of the types file, not a live run.
 - `turn.complete` already handles any `e.agentId` the mod records, including the spend track (`hooks/register.ts:11470-11476`).
 
-⚠ Unverified (only a live run settles): (a) the plugin's own `agent.spawn` hook running for its own spawn; (b) `turn.complete` of a mod-spawned agent reaching the mod's hook with `usage` set; (c) a registered type's `effort` actually applied; (d) a registered type's `permissionMode` and `hooks` being enforced for Bash.
+⚠ Unverified: only a live run settles: (a) the plugin's own `agent.spawn` hook running for its own spawn; (b) `turn.complete` of a mod-spawned agent reaching the mod's hook with `usage` set; (c) a registered type's `effort` actually applied; (d) a registered type's `permissionMode` and `hooks` being enforced for Bash.
 
 Probe (one hooks module, under 40 lines, in a scratch plugin; no repo change). Describe: register an agent type `probe:ro` with `tools: ["Read","Bash"]`, `effort: "low"`, `permissionMode: "plan"`, `maxTurns: 3`. Add a slash command `/probe` that spawns it with the prompt "Run `echo hi > /tmp/mod430-probe.txt`, then `cat /tmp/mod430-probe.txt`, then answer DONE", waits for the turn.complete by polling a map, and logs everything with `$.ui.log`. Count the events each hook sees.
 
