@@ -2195,6 +2195,24 @@ describe('MOD-89 (#157, #159): the store stays under the host cap', () => {
     expect(text).toContain('store: 2 writes refused this session (last delegation.spawn.toolu_02ABCDEFGH)')
   })
 
+  test('MOD-429: a spawn record refused on a held lock is saved by the retry: the host refuses the first set with the lock text, accepts the second, and after the clock passes 200 ms the record is in the store with no row and no toast', async ($, on) => {
+    const w = world(on, { skip: ['store.set'] })
+    let spawnTries = 0
+    on('store.set', (_$, e) => {
+      if (e.key.startsWith('delegation.spawn.') && spawnTries++ === 0) return { deny: 'Lock file is already being held' } as never
+      w.store.set(e.key, JSON.parse(JSON.stringify(e.value)))
+      return { value: undefined } as never
+    })
+    await $.session.start(sessionStart)
+    const spawned = $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-1 subtask=main purpose=build tier=standard]]\nDo it.' }))
+    for (let i = 0; i < 3; i++) await w.clock.advance(250)
+    await spawned
+    expect(spawnTries).toBe(2)
+    expect(w.store.get('delegation.spawn.toolu_01ABCDEFGH')).toBeDefined()
+    expect(delivered(w).split('\n').filter(l => l.startsWith('store write failed: '))).toEqual([])
+    expect(w.toasts.filter(t => t.includes('store write failed: ')).length).toBe(0)
+  })
+
   test('/delegation shows the store size and no refused line when every write went in', async ($, on) => {
     world(on)
     await $.session.start(sessionStart)

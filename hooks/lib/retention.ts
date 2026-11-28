@@ -2,6 +2,8 @@
 // host's cap (4 MiB of JSON text in all). Pure: register.ts reads the store, calls the plan, and deletes the keys
 // it returns through `$.store.delete`, never the store file.
 
+import { LOCK_RETRY_MS, lockHeld } from './storewrite'
+
 export const MIB = 1024 * 1024
 /** The host's cap: `$.store.set` rejects once the store's JSON text passes it. */
 export const STORE_CAP_BYTES = 4 * MIB
@@ -233,7 +235,10 @@ export const mib = (bytes: number): string => (Math.floor((bytes / MIB) * 100) /
 export const prunedLine = (n: number, before: number, after: number): string => `store: pruned ${n} records (${mib(before)} MiB to ${mib(after)} MiB of 4 MiB)`
 export const storeLine = (bytes: number): string => `store: ${mib(bytes)} MiB of 4 MiB`
 export const refusedWritesLine = (n: number, key: string): string => `store: ${n} writes refused this session (last ${key})`
-export const refusedRow = (key: string, reason: string): string => `store write failed: ${key} (${reason}); new workers may have no verdict until the store is pruned`
+/** MOD-429: a refusal for a held lock names the lock and the tries, not the store's size. */
+export const refusedRow = (key: string, reason: string): string => lockHeld(reason)
+  ? `store write failed: ${key} (${reason}); another session held the store's lock through ${LOCK_RETRY_MS.length + 1} tries, so this record was not saved`
+  : `store write failed: ${key} (${reason}); new workers may have no verdict until the store is pruned`
 
 /** MOD-233: a posted verdict older than this keeps one summary line, not its text. */
 export const VERDICT_TEXT_MS = 24 * 60 * 60 * 1000
