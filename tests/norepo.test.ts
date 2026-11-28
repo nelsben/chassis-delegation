@@ -366,6 +366,21 @@ describe('MOD-256: a script the worker ran is attributed to it (repo=here)', () 
     expect(row).toContain('changed during the run, not by this worker: src/sibling.ts')
   })
 
+  test('MOD-426: 25 foreign paths give a line that names 20 and counts the rest', { options: OPTS }, async ($, on) => {
+    const tree = [' M app/billing/RateA.ts']
+    const w = setup(on, tree)
+    await $.session.start(sessionStart)
+    await brainSpawn($, String((await $.command.run(commandInput(`BE-101 --here --scope ${LLM}`))).text))
+    await edit($, `${ROOT}/app/billing/RateA.ts`)
+    for (let i = 0; i < 25; i++) tree.push(` M src/sib${String(i).padStart(2, '0')}.ts`)
+    await bash($, 'node gen.mjs')
+    await $.turn.complete(turnInput('agent-h', report('app/billing/RateA.ts')))
+    const line = delivered(w).split('\n').find(l => l.includes('changed during the run, not by this worker:')) ?? ''
+    expect(line).toContain('src/sib19.ts')
+    expect(line).not.toContain('src/sib20.ts')
+    expect(line.endsWith(' (+5 more)')).toBe(true)
+  })
+
   test('read-only Bash does zero git', { options: OPTS }, async ($, on) => {
     const tree = [' M app/billing/RateA.ts']
     const w = setup(on, tree)

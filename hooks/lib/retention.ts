@@ -265,7 +265,7 @@ export function slimSpawns(entries: readonly StoreEntry[], now: number, attemptK
     if (at === undefined || now - at <= VERDICT_TEXT_MS) continue
     const ak = attemptKeyOf(s)
     if (values.get(`${P}posted.${ak}`) !== true) continue
-    const { verdictBlock, verdictLine: _line, ...rest } = s
+    const { verdictBlock, verdictLine: _line, verdictSpawn: _spawn, ...rest } = s
     out.rewrite.push({ key: k, value: { ...rest, verdictSummary: verdictBlock.split('\n')[0] ?? '' } })
     if (values.has(`${P}postedRow.${ak}`)) out.drop.push(`${P}postedRow.${ak}`)
   }

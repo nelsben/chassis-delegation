@@ -412,6 +412,7 @@ import { askLine, AUTO_POST_CAP, capLine, coveredBy, issueNumberOf, parsePostArg
 import { dropLocalQuotes, gitConfigValue, parseRedactList, redact, type RedactRules } from './lib/redact'
 import { allowOf, missingBlocks, missingBlockRefusal, noLocalRefusal, renderLocal, trackedRefusal, unreadableRefusal } from './lib/brieflocal'
 import { cardsOf, syncCardIndex, type CardIndex } from './lib/cardcache'
+import { capLine as capVerdictLine, listed, packSpawn, packVerdict, unpackSpawn } from './lib/verdicttext'
 import { statusRead, unknownStatusNote } from './lib/statusmap'
 import { abortedDeny, budgetDelay, decisionId, isStopped, outOfTimeDeny, stopper, turns, type Stopper } from './lib/serial'
 import { behindLine, changelogSlice, classifyRoot, codeSkewLine, folderVersion, inDevMods, migrateConfig, updateLine, upToDateLine } from './lib/update'
@@ -612,6 +613,8 @@ type SpawnRecord = {
   resources?: string[]
   verdictAttempt?: number
   verdictBlock?: string
+  /** MOD-426: the reviewer's spawn block of the stored verdict, kept once (the block and line hold a slot). '' once its reviewer has started; absent: nothing packed. */
+  verdictSpawn?: string
   /** MOD-233: the first line of a posted verdict's block, kept once the block, the line and the postedRow value are dropped (24 h after the verdict). */
   verdictSummary?: string
   lastFailed?: boolean
@@ -2195,7 +2198,7 @@ async function bothLines($: Host, agentId: string | undefined): Promise<string[]
     const rows = (await storeGet<BothRow[]>($, K.both(agentId))) ?? []
     const by = new Map<string, string[]>()
     for (const r of rows) by.set(r.who, [...(by.get(r.who) ?? []), r.path])
-    return [...by].map(([who, paths]) => `changed while ${who} both ran: ${paths.join(', ')}`)
+    return [...by].map(([who, paths]) => `changed while ${who} both ran: ${listed(paths)}`)
   } catch {
     return []
   }
@@ -3204,7 +3207,8 @@ async function overSpend($: Host, spawnIn: SpawnRecord, usd: number, ceiling: nu
   }
   const row = overSpendLine({ label, task: spawnIn.task, attempt: spawnIn.attempt, budget: spawnIn.budget, usd: own, spend: ceiling })
   const latest = (await storeGet<SpawnRecord>($, K.spawn(spawnIn.key))) ?? spawnIn
-  await storeSet($, K.spawn(spawnIn.key), { ...latest, verdictAttempt: spawnIn.attempt, lastFailed: false, verdictBlock: row })
+  const { verdictSpawn: _vsp, ...latestNoSpawn } = latest
+  await storeSet($, K.spawn(spawnIn.key), { ...latestNoSpawn, verdictAttempt: spawnIn.attempt, lastFailed: false, verdictBlock: row })
   await setWorkers($, list => list.map(w => (w.task === spawnIn.task && w.subtask === spawnIn.subtask && w.attempt === spawnIn.attempt ? { ...w, verdict: 'over-spend' } : w)))
   const next = OVER_SPEND_NEXT(spawnIn.task)
   await setLastVerdict($, { task: label, attempt: spawnIn.attempt, verdict: 'over-spend', next, at: t, text: row })
@@ -7196,8 +7200,8 @@ async function verifyNoRepo($: Host, briefText: string, report: ReturnType<typeo
   const ranNote = gates.runs.length > 0 && ranIds.length > 0 ? [`gate ${ranIds.join(', ')} ran in the checkout (repo=none)`] : []
   // MOD-217: changed paths the worker did not write are listed, never judged
   const foreignLine = [
-    ...(outside?.foreign && outside.foreign.length > 0 ? [`changed during the run, not by this worker: ${outside.foreign.join(', ')}`] : []),
-    ...(outside?.foreignRun && outside.foreignRun.length > 0 ? [`changed during the run, not by this worker's commands: ${outside.foreignRun.join(', ')}`] : []),
+    ...(outside?.foreign && outside.foreign.length > 0 ? [`changed during the run, not by this worker: ${listed(outside.foreign)}`] : []),
+    ...(outside?.foreignRun && outside.foreignRun.length > 0 ? [`changed during the run, not by this worker's commands: ${listed(outside.foreignRun)}`] : []),
   ]
   const note = watched.length > 0 && baseline === undefined ? [`note: outside delta not checked: no listing of ${watched.join(', ')} was taken at dispatch`] : []
   return { verdict: v.verdict, lines: [...amendLines, ...contract.lines, ...waits, ...v.lines, ...foreignLine, ...ranNote, ...note], noRepo: true, ...(Object.keys(metrics).length > 0 ? { metrics } : {}) }
@@ -7432,8 +7436,13 @@ async function attemptOfSpawn($: Host, spawn: SpawnRecord): Promise<AttemptRecor
 }
 
 const renderedOf = (s: SpawnRecord): Rendered => {
-  const full = s.verdictBlock ?? s.verdictSummary ?? ''
-  return { full, line: s.verdictLine ?? full.split('\n')[0] ?? '' }
+  const full = unpackSpawn(s.verdictBlock ?? s.verdictSummary ?? '', s.verdictSpawn)
+  return { full, line: unpackSpawn(s.verdictLine ?? full.split('\n')[0] ?? '', s.verdictSpawn) }
+}
+/** MOD-426: the spawn block the stored spawn record holds now (non-empty only; read fresh from the store). */
+async function heldSpawn($: Host, spawn: SpawnRecord): Promise<string | undefined> {
+  const held = (await storeGet<SpawnRecord>($, K.spawn(spawn.key)))?.verdictSpawn
+  return typeof held === 'string' && held !== '' ? held : undefined
 }
 /** MOD-233: a spawn holds a verdict: its block, or (once posted and a day old) its one-line summary. */
 const hasVerdictText = (s: SpawnRecord): boolean => !!(s.verdictBlock || s.verdictSummary)
@@ -7534,7 +7543,8 @@ async function closeHandback($: Host, spawn: SpawnRecord, why: 'merged' | 'branc
     else await saveAttempts($, spawn, patchRecord(held, spawn.subtask, spawn.attempt, { verdict: 'unverified', verdictAt: t }, lane))
   }
   await clearOwed($, label)
-  const next: SpawnRecord = { ...((await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn), verdictAttempt: spawn.attempt, lastFailed: false, verdictBlock: line }
+  const { verdictSpawn: _vsp, ...heldRec0 } = (await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn
+  const next: SpawnRecord = { ...heldRec0, verdictAttempt: spawn.attempt, lastFailed: false, verdictBlock: line }
   await storeSet($, K.spawn(spawn.key), next)
   await setWorkers($, list => list.map(w => (w.task === spawn.task && w.subtask === spawn.subtask && w.attempt === spawn.attempt ? { ...w, verdict: 'unverified' } : w)))
   await noteRecent($, { task: label, attempt: spawn.attempt, verdict: 'unverified', line, at: t })
@@ -7553,7 +7563,8 @@ async function pausedHandback($: Host, spawn: SpawnRecord, pause: Pause, n: numb
   const since = spawn.agentId ? waitStates.get(spawn.agentId)?.since : undefined
   const full = pauseRow({ task: label, attempt: spawn.attempt, budget: spawn.budget, n, reason: pause.reason, waited: since !== undefined ? t - since : 0, cap })
   const quiet = `chassis-delegation: ${label} attempt ${spawn.attempt}/${spawn.budget} paused (${n}/${cap - 1}) · ${waitText(label, since !== undefined ? t - since : 0)} · next=resume — ${pause.reason}`
-  await storeSet($, K.spawn(spawn.key), { ...((await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn), verdictAttempt: spawn.attempt, lastFailed: false, verdictBlock: full, verdictLine: quiet, pauses: n, pausedAs: textKey(text) })
+  const { verdictSpawn: _vsp, ...heldRec } = (await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn
+  await storeSet($, K.spawn(spawn.key), { ...heldRec, verdictAttempt: spawn.attempt, lastFailed: false, verdictBlock: full, verdictLine: quiet, pauses: n, pausedAs: textKey(text) })
   await setLastVerdict($, { task: label, attempt: spawn.attempt, verdict: 'paused', next: 'resume', at: t, text: full })
   await noteRecent($, { task: label, attempt: spawn.attempt, verdict: 'paused', line: quiet, at: t })
   await appendLedger($, { kind: 'pause', task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt, pause: n, reason: pause.reason, at: t, sessionId: await sessionIdOf($) })
@@ -7684,6 +7695,8 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   // MOD-366: what the worker said its advisor call changed (self-report, counted and never judged), and calls over the brief's rule (a note, never a refusal)
   const advisorSay = spawn.adhoc || cardless ? undefined : handbackAdvisor(text)
   if (advisorSay) lines = [...lines, advisorSay.said === 'changed' ? `advisor: changed${advisorSay.what ? ` ${advisorSay.what}` : ''}` : advisorSay.said === 'no-change' ? 'advisor: no change' : `advisor: ${advisorSay.what ?? ''}`]
+  // MOD-426: no verdict line runs past LINE_MAX; the lines are capped once, before anything reads them
+  lines = lines.map(l => capVerdictLine(l))
   const advisorCap = advisorAllowed(spawn.advisorRule)
   const advisorOver = adv && advisorCap !== undefined && adv.calls > advisorCap ? adv.calls - advisorCap : undefined
   if (adv && advisorOver !== undefined && advisorCap !== undefined) lines = [...lines, advisorOverLine(adv.calls, advisorCap)]
@@ -7878,8 +7891,8 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   const quiet = quietLine({ task: shownLabel, attempt: shownAttempt, budget: spawn.budget, verdict: rateLimit || blocked ? shownVerdict : verdict, ...(noRepo ? { noRepo } : {}), ...(report?.gate ? { reportGate: report.gate } : {}), alias: spawn.alias, glyph: glyphOf(spawn.alias), ...(usd !== undefined ? { usd, usdApprox } : {}), ...(adv ? { advisor: advisorPart(adv) } : {}), next, lines, allow }) + (pauseCharge ? ` · ${pauseCharge}` : '') + downClause
   const line = withTailIf([quiet, ...(liveNoteLine ? [liveNoteLine] : []), ...(workLine ? [workLine] : []), ...(spawnText ? [spawnText] : [])].join('\n'), tail)
   const latest = (await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn
-  const { malformed: _old, pausedAs: _pausedAs, pauseCharged: _pc, ...latestClean } = latest
-  await storeSet($, K.spawn(spawn.key), { ...latestClean, ...(pauseCharge ? { pauseCharged: true } : {}), verdictAttempt: spawn.attempt, lastFailed: spawn.lastFailed, verdictBlock: full, verdictLine: line, ...(malformed && block !== undefined ? { malformed: block } : {}) })
+  const { malformed: _old, pausedAs: _pausedAs, pauseCharged: _pc, verdictSpawn: _vsp, ...latestClean } = latest
+  await storeSet($, K.spawn(spawn.key), { ...latestClean, ...(pauseCharge ? { pauseCharged: true } : {}), verdictAttempt: spawn.attempt, lastFailed: spawn.lastFailed, ...packVerdict(full, line, spawnText), ...(malformed && block !== undefined ? { malformed: block } : {}) })
   await setWorkers($, list => list.map(w => (w.task === spawn.task && w.subtask === spawn.subtask && w.attempt === spawn.attempt ? { ...w, verdict } : w)))
   await setLastVerdict($, { task: shownLabel, attempt: shownAttempt, verdict, next, at: t, text: full })
   // a cardless hand-back is posted, kept and ledgered like any other (GH-1 item 2)
@@ -7996,7 +8009,8 @@ async function finalizeReview($: Host, spawn: SpawnRecord, text: string, measure
   const quiet = reviewLine({ task: label, attempt: spawn.attempt, budget: spawn.budget, alias: spawn.alias, glyph: glyphOf(spawn.alias), ...(usd !== undefined ? { usd, usdApprox } : {}), counts: tally, ...(rechecked ? { recheck: true } : {}), next })
   const line = [quiet, ...cueShown].join('\n')
   const latest = (await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn
-  await storeSet($, K.spawn(spawn.key), { ...latest, verdictAttempt: spawn.attempt, lastFailed: false, verdictBlock: long, verdictLine: line })
+  const { verdictSpawn: _vsp, ...latestNoSpawn } = latest
+  await storeSet($, K.spawn(spawn.key), { ...latestNoSpawn, verdictAttempt: spawn.attempt, lastFailed: false, verdictBlock: long, verdictLine: line })
   await setLastVerdict($, { task: label, attempt: spawn.attempt, verdict: 'reviewed', next, at: t, text: long })
   const owed = OWED_KINDS.includes(advice.kind) && !performed ? `${label}: ${shortNext(next)}` : undefined
   await noteRecent($, { task: label, attempt: spawn.attempt, verdict: 'reviewed', line: quiet, at: t, ...(owed ? { owed } : {}) })
@@ -8147,7 +8161,7 @@ async function mergedNow($: Host, task: string, subtask: string, repo: string | 
 async function postedOf($: Host, spawn: SpawnRecord, verdictAt: number | undefined): Promise<VerdictNow> {
   const key = await attemptKey($, spawn)
   const sent = await storeGet<string>($, K.postedRow(key))
-  if (sent !== undefined && sent !== '') return { kind: 'judged', text: sent }
+  if (sent !== undefined && sent !== '') return { kind: 'judged', text: unpackSpawn(sent, (await heldSpawn($, spawn)) ?? '') }
   // claimed and not yet appended: the row is about to be stored (a row posted before postedRow was kept is never waited on)
   if (sent === undefined && rowRaceOpen(verdictAt, await now($)) && (await storeGet<boolean>($, K.posted(key))) === true) return { kind: 'wait' }
   const rendered = renderedOf(spawn)
@@ -8172,7 +8186,7 @@ async function verdictFromLedger($: Host, task: string, subtask: string): Promis
   const rendered = await finalize($, spawn, spawn.agentId ? await workerText($, spawn.agentId, '') : '', {})
   const shown = deliveryFor(cfg.verbosity, rendered).row ?? rendered.line
   // the tool's answer is the row: a later hand-back of the same attempt posts no second one
-  if (await claimPost($, spawn)) await storeSet($, K.postedRow(await attemptKey($, spawn)), shown)
+  if (await claimPost($, spawn)) await storeSet($, K.postedRow(await attemptKey($, spawn)), packSpawn(shown, await heldSpawn($, spawn)))
   await noteUsage($)
   return { kind: 'judged', text: shown }
 }
@@ -8442,7 +8456,7 @@ async function resumedIfNew($: Host, spawn: SpawnRecord, agentId: string, text: 
   // MOD-211: a different report line after a malformed one reopens the same attempt (no new attempt, nothing charged)
   if (spawn.malformed !== undefined) {
     if (block === undefined || block === spawn.malformed) return spawn
-    const { malformed: _m, verdictAttempt: _va, verdictBlock: _vb, verdictLine: _vl, verdictSummary: _vs, ...open } = spawn
+    const { malformed: _m, verdictAttempt: _va, verdictBlock: _vb, verdictLine: _vl, verdictSummary: _vs, verdictSpawn: _vspn, ...open } = spawn
     const key = await attemptKey($, spawn)
     posted.delete(key)
     await storeSet($, K.posted(key), false)
@@ -8452,7 +8466,7 @@ async function resumedIfNew($: Host, spawn: SpawnRecord, agentId: string, text: 
   }
   // MOD-292: a hand-back with a report after a pause-cap charge is judged on the same attempt (the cap changes the count, not the outcome)
   if (reopensAfterPauseCap(spawn.pauseCharged, block !== undefined)) {
-    const { pauseCharged: _pc, verdictAttempt: _va, verdictBlock: _vb, verdictLine: _vl, verdictSummary: _vs, ...open } = spawn
+    const { pauseCharged: _pc, verdictAttempt: _va, verdictBlock: _vb, verdictLine: _vl, verdictSummary: _vs, verdictSpawn: _vspn, ...open } = spawn
     const key = await attemptKey($, spawn)
     posted.delete(key)
     await storeSet($, K.posted(key), false)
@@ -8463,7 +8477,7 @@ async function resumedIfNew($: Host, spawn: SpawnRecord, agentId: string, text: 
   // MOD-226: a hand-back that differs from the one judged a pause reopens the same attempt (no new attempt, nothing charged)
   if (spawn.pausedAs !== undefined) {
     if (textKey(text) === spawn.pausedAs) return spawn
-    const { pausedAs: _p, verdictAttempt: _va, verdictBlock: _vb, verdictLine: _vl, verdictSummary: _vs, ...open } = spawn
+    const { pausedAs: _p, verdictAttempt: _va, verdictBlock: _vb, verdictLine: _vl, verdictSummary: _vs, verdictSpawn: _vspn, ...open } = spawn
     const key = await attemptKey($, spawn)
     posted.delete(key)
     await storeSet($, K.posted(key), false)
@@ -8476,7 +8490,7 @@ async function resumedIfNew($: Host, spawn: SpawnRecord, agentId: string, text: 
   const records = await loadAttempts($, spawn)
   // MOD-380: a report handed back by the same worker after its no-report on this attempt is judged on that attempt, uncharged
   if (reopensAfterNoReport(attemptsFor(records, spawn.subtask, laneOf(spawn)).at(-1), spawn.attempt, agentId, sha)) {
-    const { verdictAttempt: _va, verdictBlock: _vb, verdictLine: _vl, verdictSummary: _vs, ...open } = spawn
+    const { verdictAttempt: _va, verdictBlock: _vb, verdictLine: _vl, verdictSummary: _vs, verdictSpawn: _vspn, ...open } = spawn
     const key = await attemptKey($, spawn)
     posted.delete(key)
     await storeSet($, K.posted(key), false)
@@ -8499,7 +8513,7 @@ async function pendingResumeOf($: Host, spawn: SpawnRecord, agentId: string): Pr
   if (!last || last.kind !== 'resume' || last.verdict !== 'pending' || last.agentId !== agentId || last.attempt <= spawn.attempt) return undefined
   const theirs = await storedSpawnByAgent($, agentId)
   if (theirs && !theirs.adhoc && !theirs.review && theirs.attempt === last.attempt && theirs.task === spawn.task && theirs.subtask === spawn.subtask) return theirs
-  const { verdictAttempt: _va, verdictBlock: _vb, verdictLine: _vl, verdictSummary: _vs, malformed: _m, pausedAs: _p, pauseCharged: _pc, pauses: _ps, ...open } = spawn
+  const { verdictAttempt: _va, verdictBlock: _vb, verdictLine: _vl, verdictSummary: _vs, verdictSpawn: _vspn, malformed: _m, pausedAs: _p, pauseCharged: _pc, pauses: _ps, ...open } = spawn
   const next: SpawnRecord = { ...open, attempt: last.attempt, lineage: last.lineage, lastFailed: false }
   await storeSet($, K.spawn(spawn.key), next)
   await storeSet($, K.agent(agentId), spawn.key)
@@ -10906,6 +10920,15 @@ async function decideReview($: Host, e: SpawnEvent, marker: ReviewMarker, start:
     review: { ...(marker.worker ? { worker: marker.worker } : {}), ...(marker.sha ? { sha: marker.sha } : {}), ...((worker?.tier ?? reviewed?.tier) ? { workerTier: (worker?.tier ?? reviewed?.tier) as Tier } : {}), ...(marker.handback ? { handback: marker.handback } : {}), ...(marker.recheck ? { recheck: marker.recheck } : {}) },
   }
   await storeSet($, K.spawn(key), spawn)
+  // MOD-426: the reviewer has started: the worker's kept spawn block is of no use now
+  if (worker) {
+    try {
+      const w = await storeGet<SpawnRecord>($, K.spawn(worker.key))
+      if (w && typeof w.verdictSpawn === 'string' && w.verdictSpawn !== '' && w.verdictAttempt === marker.attempt) await storeSet($, K.spawn(worker.key), { ...w, verdictSpawn: '' })
+    } catch (err) {
+      debug($, `review: spawn block not dropped: ${String(err)}`)
+    }
+  }
   if (res.agentId) await storeSet($, K.agent(res.agentId), key)
   if (res.agentId && e.name) await storeSet($, K.name(e.name), res.agentId)
   if (!s) await noteUsage($)
@@ -11464,7 +11487,7 @@ export const register: Register = (on, opts) => {
       // MOD-12: a worker's slot may be free now (2F): the row says which queued task is ready; the brain spawns it
       const ready = foreground ? [] : await readyRows($, agentId)
       // MOD-64: what is appended is what the verdict tool returns; an empty text (silent) is still recorded, so the tool does not wait on it
-      if (claimed && spawn) await storeSet($, K.postedRow(await attemptKey($, spawn)), [...(row !== undefined ? [row] : []), ...ready].join('\n'))
+      if (claimed && spawn) await storeSet($, K.postedRow(await attemptKey($, spawn)), packSpawn([...(row !== undefined ? [row] : []), ...ready].join('\n'), await heldSpawn($, spawn)))
       if (row !== undefined || ready.length > 0) {
         const text = [...(row !== undefined ? [row] : []), ...ready].join('\n')
         await appendRow($, text)
