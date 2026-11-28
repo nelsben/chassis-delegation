@@ -10,6 +10,10 @@
 4. **Check the version.** `/delegation` prints `mod: chassis-delegation <version> loaded from <folder>`. A `code: running X, folder holds Y` line means a reload is still owed. Then run `/delegation setup` in the repo: in a set-up repo it changes no file.
 5. **Read your step** below for what to do.
 
+### From 0.9.73 to 0.9.74
+
+Reload every open session: the store is shared by all of them, and a session still on an older version keeps writing the larger records. A verdict's spawn block is now kept once in the store and dropped when its reviewer starts, a verdict line that lists changed paths names 20 and counts the rest, and no verdict line runs past 2,000 characters. The store's size is measured as the host writes it, so `store: <x> MiB of 4 MiB` reads about 8% higher than before for the same store; it is re-checked every 10 minutes while over 2.5 MiB, and under pressure a posted verdict an hour old keeps only its summary line (`dispatch task=<ID> verify=<sha>` gives a fresh spawn block if one was still wanted). A store write refused because another session holds the store's lock is now tried again three times before it is given up. Detail: [CHANGELOG 0.9.74](../CHANGELOG.md).
+
 ### From 0.9.72 to 0.9.73
 
 No action needed. When a review refuted rows and you then verify by hand at another sha, the review that follows is a re-check: the reviewer's prompt lists those rows under "Refuted before" and asks for rows only on them and on the change since that review, so a fix is checked as a fix and the whole card is not audited again. The reviewer's first line carries `recheck=<n>`, the row says `re-check:` where it said `review:`, and the ledger review row carries `recheck`. A custom `review.md` needs no change. Detail: [CHANGELOG 0.9.73](../CHANGELOG.md).
