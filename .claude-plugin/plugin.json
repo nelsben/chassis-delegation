@@ -467,6 +467,16 @@
       ],
       "default": "off"
     },
+    "reviewSpawn": {
+      "type": "string",
+      "title": "Reviewer start (brain | mod)",
+      "description": "Who starts the read-only reviewer after a consistent verdict. brain (the default, and the manifest default): the verdict row carries the reviewer's Agent call as a spawn block for the brain to make. mod: on Claude Code 2.1.332 or later the verdict row carries one line instead, and the verdict tool starts the reviewer itself, waits for it and answers with the worker's row and the review's row; an older engine, an unreadable version or a refused start keeps the spawn block. A value here wins over the repo file (.chassis-delegation.json)",
+      "options": [
+        "brain",
+        "mod"
+      ],
+      "default": "brain"
+    },
     "reviewTier": {
       "type": "string",
       "title": "Reviewer tier",

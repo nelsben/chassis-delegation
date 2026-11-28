@@ -77,6 +77,10 @@ const DELEGATE_ONLY: readonly string[] = ['off', 'warn', 'deny']
 export type ReviewMode = 'off' | 'on' | 'on-frontier'
 export const REVIEW_MODES: readonly ReviewMode[] = ['off', 'on', 'on-frontier']
 
+/** MOD-431: who starts a reviewer: the brain (the spawn block, the default) or the mod (through the verdict tool, on Claude Code 2.1.332 or later). */
+export type ReviewSpawnMode = 'brain' | 'mod'
+export const REVIEW_SPAWN_MODES: readonly ReviewSpawnMode[] = ['brain', 'mod']
+
 export type SpendTier = 'economy' | 'standard' | 'frontier'
 
 export type RepoConfig = {
@@ -131,6 +135,8 @@ export type RepoConfig = {
   review?: ReviewMode
   /** MOD-21: the tier the reviewer runs at; unset = one below the worker's. */
   reviewTier?: Tier
+  /** MOD-431: brain (default) or mod: the mod starts the reviewer itself on Claude Code 2.1.332 or later. */
+  reviewSpawn?: ReviewSpawnMode
   /** MOD-271: the effort a reviewer steps at; "" = the engine's default; unset = medium. */
   reviewEffort?: Effort | ''
   /** MOD-274: the share (0 to 0.5) of eligible first attempts that run one step below the default; 0 in the repo file = never; unset = 0.2. */
@@ -153,7 +159,7 @@ export type RepoConfig = {
 export const MERGE_STYLES = ['rebase', 'merge', 'squash'] as const
 export type MergeStyle = (typeof MERGE_STYLES)[number]
 
-export const REPO_KEYS = ['gateMap', 'mergeCheckMap', 'statusMap', 'agentTypes', 'tierMap', 'evalCommand', 'evalLiveCommand', 'briefTemplate', 'briefExtra', 'briefLocal', 'maxWorkers', 'gateTimeoutMinutes', 'maxConcurrentGates', 'maxWorkersByTier', 'domains', 'worktreeRoot', 'cardDir', 'autoEval', 'baseRef', 'ignore', 'spendByTier', 'effortByTier', 'effortNudge', 'delegateOnly', 'issueRepo', 'mergeStyle', 'pauseCap', 'finishSkip', 'review', 'reviewTier', 'reviewEffort', 'explore', 'maxFrontierShare', 'adaptive', 'scopeAmends', 'project', 'issueMatch', 'issueLink'] as const
+export const REPO_KEYS = ['gateMap', 'mergeCheckMap', 'statusMap', 'agentTypes', 'tierMap', 'evalCommand', 'evalLiveCommand', 'briefTemplate', 'briefExtra', 'briefLocal', 'maxWorkers', 'gateTimeoutMinutes', 'maxConcurrentGates', 'maxWorkersByTier', 'domains', 'worktreeRoot', 'cardDir', 'autoEval', 'baseRef', 'ignore', 'spendByTier', 'effortByTier', 'effortNudge', 'delegateOnly', 'issueRepo', 'mergeStyle', 'pauseCap', 'finishSkip', 'review', 'reviewTier', 'reviewSpawn', 'reviewEffort', 'explore', 'maxFrontierShare', 'adaptive', 'scopeAmends', 'project', 'issueMatch', 'issueLink'] as const
 export type RepoKey = (typeof REPO_KEYS)[number]
 
 export type Effective = {
@@ -191,6 +197,8 @@ export type Effective = {
   review: ReviewMode
   /** '' = one tier below the worker's. */
   reviewTier: Tier | ''
+  /** MOD-431: brain (the reviewer's spawn block) or mod (the mod starts it). */
+  reviewSpawn: ReviewSpawnMode
   /** MOD-271: '' = the engine's default. */
   reviewEffort: Effort | ''
   /** MOD-274: 0 to 0.5. */
@@ -478,6 +486,11 @@ function layerOf(obj: Record<string, unknown>, where: string, strict: boolean): 
         // in /config "off" is the manifest default: unset, so the repo file's value shows through
         else if (strict || v.trim() !== 'off') config.review = v.trim() as ReviewMode
         break
+      case 'reviewSpawn':
+        if (typeof v !== 'string' || !(REVIEW_SPAWN_MODES as readonly string[]).includes(v.trim())) errors.push(`reviewSpawn${where}: needs brain or mod (ignored)`)
+        // in /config "brain" is the manifest default: unset, so the repo file's value shows through
+        else if (strict || v.trim() !== 'brain') config.reviewSpawn = v.trim() as ReviewSpawnMode
+        break
       case 'scopeAmends':
         if (typeof v !== 'string' || !(SCOPE_AMENDS_MODES as readonly string[]).includes(v.trim())) errors.push(`scopeAmends${where}: needs apply, new-files, ask or within-parent (apply is used)`)
         // in /config "apply" is the manifest default: unset, so the repo file's value shows through
@@ -661,6 +674,7 @@ export function mergeConfig(repo: RepoConfig, settings: RepoConfig, user: RepoCo
     finishSkip: [...pick('finishSkip', [])],
     review: pick('review', 'on-frontier'),
     reviewTier: settings.reviewTier ?? user.reviewTier ?? repo.reviewTier ?? '',
+    reviewSpawn: pick('reviewSpawn', 'brain'),
     reviewEffort: pick('reviewEffort', DEFAULT_REVIEW_EFFORT),
     explore: pick('explore', DEFAULT_EXPLORE),
     maxFrontierShare: pick('maxFrontierShare', 0),
