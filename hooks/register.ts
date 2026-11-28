@@ -414,7 +414,7 @@ import { dropLocalQuotes, gitConfigValue, parseRedactList, redact, type RedactRu
 import { allowOf, missingBlocks, missingBlockRefusal, noLocalRefusal, renderLocal, trackedRefusal, unreadableRefusal } from './lib/brieflocal'
 import { cardsOf, syncCardIndex, type CardIndex } from './lib/cardcache'
 import { capLine as capVerdictLine, listed, packSpawn, packVerdict, unpackSpawn } from './lib/verdicttext'
-import { callOfBlock, modReviewAnswer, olderEngineNote, reviewByModLine, reviewByModOn, reviewerStopped, reviewStillRunning, spawnFailedAnswer } from './lib/reviewspawn'
+import { callOfBlock, modReviewAnswer, olderEngineNote, reviewByModLine, reviewByModOn, reviewerStopped, reviewStillRunning, reviewWaitStep, spawnFailedAnswer } from './lib/reviewspawn'
 import { statusRead, unknownStatusNote } from './lib/statusmap'
 import { abortedDeny, budgetDelay, decisionId, isStopped, outOfTimeDeny, stopper, turns, type Stopper } from './lib/serial'
 import { behindLine, changelogSlice, classifyRoot, codeSkewLine, folderVersion, inDevMods, migrateConfig, updateLine, upToDateLine } from './lib/update'
@@ -8313,19 +8313,19 @@ async function pendingWithoutVerifier($: Host, task: string, subtask: string, la
 }
 
 /**
- * MOD-431 step c: this attempt's review in flight: its attempt record is pending and names an agent. Undefined when none.
+ * MOD-431 step c: the agent of this attempt's newest review record, pending or judged. Undefined when the attempt has no review record that names an agent.
  */
-async function reviewInFlight($: Host, task: string, subtask: string, attempt: number, repo: string | undefined): Promise<{ agentId: string; attempt: number } | undefined> {
+async function reviewAgentOf($: Host, task: string, subtask: string, attempt: number, repo: string | undefined): Promise<string | undefined> {
   const rows = await loadAttempts($, { task, repo })
-  const r = [...rows].reverse().find(x => x.kind === 'review' && x.task === task && x.subtask === subtask && x.attempt === attempt && x.verdict === 'pending' && x.agentId !== undefined)
-  return r?.agentId !== undefined ? { agentId: r.agentId, attempt } : undefined
+  return [...rows].reverse().find(x => x.kind === 'review' && x.task === task && x.subtask === subtask && x.attempt === attempt && x.agentId !== undefined)?.agentId
 }
 
 /**
  * MOD-431: the verdict tool's answer for a consistent verdict with a review due, when the mod starts the reviewer. Step b: the
  * held spawn block's call is started with $.agent.spawn (the mod's own agent.spawn hook decides it, as for the brain's call); a
  * refusal answers with the block so the brain can make the call. Then the review in flight is waited for, within leftMs: its
- * row and the worker's row (neither stand-in nor block) are the answer. Undefined when no review is held or in flight.
+ * row and the worker's row (neither stand-in nor block) are the answer. The review is found pending or judged, by the agent its
+ * attempt record names. Undefined when no review is held or in flight.
  */
 async function reviewViaMod($: Host, task: string, subtask: string, text: string, leftMs: number): Promise<string | undefined> {
   const label = taskLabel(task, subtask)
@@ -8336,6 +8336,7 @@ async function reviewViaMod($: Host, task: string, subtask: string, text: string
   if (!spawn || spawn.attempt !== latest.attempt || spawn.task !== task || spawn.subtask !== subtask) return undefined
   const block = await heldSpawn($, spawn)
   let started = false
+  let agentId: string | undefined
   if (block !== undefined && !reviewStarting.has(label)) {
     const call = callOfBlock(block)
     const marker = call ? parseReviewMarker(call.prompt) : undefined
@@ -8351,23 +8352,34 @@ async function reviewViaMod($: Host, task: string, subtask: string, text: string
     }
     if (res.deny !== undefined) return spawnFailedAnswer({ text, task, block, reason: res.deny })
     started = true
+    agentId = res.agentId
+  }
+  // step c: no start by this call: the review this attempt already has, pending or judged; none: today's answer
+  if (!started) {
+    agentId = await reviewAgentOf($, task, subtask, latest.attempt, repo)
+    if (agentId === undefined) return undefined
   }
   const answer = (reviewRow: string): string => modReviewAnswer({ text, task, ...(block !== undefined ? { block } : {}), reviewRow })
   const secs = (waited: number): number => Math.floor(waited / 1000)
   let waited = 0
   let stoppedPolls = 0
   for (;;) {
-    const rev = await reviewInFlight($, task, subtask, latest.attempt, repo)
-    if (!rev) return started ? answer(reviewStillRunning(label, secs(waited))) : undefined
-    const rs = await spawnByAgent($, rev.agentId)
-    if (rs && rs.verdictAttempt === rev.attempt && hasVerdictText(rs)) {
+    // a start whose result named no agent: the review record names it
+    if (agentId === undefined) agentId = await reviewAgentOf($, task, subtask, latest.attempt, repo)
+    const rs = agentId !== undefined ? await spawnByAgent($, agentId) : undefined
+    let reviewRow: string | undefined
+    // only a reviewer's own record counts (rs.review is set by decideReview)
+    if (rs && rs.review !== undefined && rs.verdictAttempt === rs.attempt && hasVerdictText(rs)) {
       const judged = await postedOf($, rs, undefined)
-      if (judged.kind === 'judged') return answer(judged.text)
+      if (judged.kind === 'judged') reviewRow = judged.text
     }
-    const running = (await agentList($)).some(a => a.id === rev.agentId && a.status === 'running')
-    stoppedPolls = running ? 0 : stoppedPolls + 1
-    if (stoppedPolls >= 2) return answer(reviewerStopped(label, latest.sha ?? ''))
-    if (waited >= leftMs) return answer(reviewStillRunning(label, secs(waited)))
+    const id = agentId
+    const running = id !== undefined && (await agentList($)).some(a => a.id === id && a.status === 'running')
+    const step0 = reviewWaitStep({ ...(reviewRow !== undefined ? { reviewRow } : {}), known: id !== undefined, running, stoppedPolls, waitedMs: waited, leftMs })
+    if (step0.kind === 'row') return answer(step0.text)
+    if (step0.kind === 'stopped') return answer(reviewerStopped(label, latest.sha ?? ''))
+    if (step0.kind === 'timeout') return answer(reviewStillRunning(label, secs(waited)))
+    stoppedPolls = step0.stoppedPolls
     const step = Math.min(pollStep(waited), leftMs - waited)
     if (!(await pauseOffBudget($, step))) return answer(reviewStillRunning(label, secs(waited)))
     waited += step
