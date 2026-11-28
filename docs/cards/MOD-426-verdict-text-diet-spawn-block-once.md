@@ -114,6 +114,16 @@ Not in this card: the stored path lists themselves (the `foreign`, `both` and `w
 - CHANGELOG.md has one bullet under `## Unreleased` / `### Changed` (add the headings above the newest release section if they are not there), ending `(MOD-426, #609)` with this card's issue number.
 - The validate, node and test gates are green.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs tests/node/verdicttext.node.mjs
+- Red test: failed before the change (.delegation/MOD-426/red-2.txt)
+- Gate validate: pass · ✔ Validation passed with warnings · 37 s · verify pass reused at merge
+- Gate node: pass · 2249 pass, 0 fail, 1239 skipped (engine tests: claude plugin test runs them) · 17 s · verify pass reused at merge
+- Gate test: pass · 2363 pass, 0 fail, Ran 2363 tests across 111 files. [198.77s] · 3.3 min · verify pass reused at merge
+- Test files changed: 3 (tests/hooks4.test.ts, tests/node/verdicttext.node.mjs, tests/norepo.test.ts); tests added: 13
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): read the diff at 7e97b19 (8 files). hooks/lib/verdicttext.ts holds the slot and gone-note constants, packSpawn, unpackSpawn, packVerdict, listed (20 names, then a count) and capLine (2,000 characters, cut at a list break past the half, then the cut note). In hooks/register.ts the verdict record keeps the reviewer's spawn block once in verdictSpawn and the block and line hold the slot; renderedOf and postedOf unpack on read, the two posted-row writers pack, decideReview empties verdictSpawn when that attempt's reviewer starts, and every other writer of verdictBlock drops the field. Records written before this card read as before (unpack is a no-op without the field). The five path-list lines use listed; the lines are capped once before anything reads them. Two lines added after the cap (the review-not-run note and the advisor cue) are short lines the mod writes itself, so they are left as they are. retention's slimSpawns drops verdictSpawn with the text. Tests: 11 node tests, one engine test in hooks4, one in norepo. Attempt 1 was refuted on the red evidence only (a load error, not a failing assertion); attempt 2 redid it with the functions stubbed (6 of 11 fail on assertions) and changed no file. Verifier gates green (validate, node 2,249, engine 2,363). Reviewer on attempt 2: 10 confirmed, 0 refuted, 1 unverifiable (the two late lines above).
