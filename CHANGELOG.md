@@ -7,6 +7,10 @@
 - **A verdict's text is smaller in the store: the reviewer's spawn block is kept once per attempt (it was in the record's block, its line and the posted row) and is dropped when its reviewer starts; a verdict line that lists paths names 20 and counts the rest, and no verdict line runs past 2,000 characters (a longer one is cut at a list boundary with the count removed). The verdict tool's answer reads as before. (MOD-426, #609)**
 - **The store's size is now measured as the host writes it (two-space indented JSON, which was 8% larger than the compact text the mod measured), so the 3.5 MiB pressure line sits where the 4 MiB cap is meant to be avoided; a process re-reads the shared prune record every 10 minutes and scans every 10 minutes while the last scan found over 2.5 MiB, so one session's scan serves every session; and when a prune is over 3.5 MiB and deleting cannot reach 3 MiB (the bytes belong to open tasks), a posted verdict an hour old is cut to its summary line, open tasks included, and the prune record holds the size after that (`dispatch task=<ID> verify=<sha>` gives a fresh spawn block) (MOD-427, #610)**
 
+### Fixed
+
+- **A store write the host refuses because another session holds the store's lock is tried again after 200, 600 and 1,800 ms and saved by the first try that goes in, instead of being dropped at once as if the store were over its cap; a retry is abandoned without a row when a newer write of the same key has started; a write refused on the lock through all four tries makes a row that names the lock and asks for no scan; any other refusal is as before. (MOD-429, #612)**
+
 ## 0.9.73 — 2026-11-27
 
 ### Changed

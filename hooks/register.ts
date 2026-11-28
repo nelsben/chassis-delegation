@@ -17,6 +17,7 @@ import { blocksFor, openItemLines } from './lib/dashboard'
 import { addDrive, callKind, driveCall, driveLines, driveOutput, driveSpeaks, driveStep, driveTurn, emptyDrive, emptyWatch, ranBefore, freshSessionRow, stampKind, DRIVE_THRESHOLD_TOKENS, FRESH_SESSION_TOKENS, type DriveRecord, type StampKind, type Watch } from './lib/drive'
 import { extractPause, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
 import { bandTree, nudgeBandTree, rationBandTree } from './lib/band'
+import { lockHeld, writeWithRetry } from './lib/storewrite'
 import { describesWork, nudgeLine, parentNudge } from './lib/landnudge'
 import { bashCommits, bashWrites, emptyBrain, brainCompacted, brainEdit, brainFamily, brainLine, brainSummary, brainTurn, brainWindow, delegateDecision, DELEGATE_DENY, isRestricted, PREMIUM_POSTURE, toolPath, warnRow, WRITE_TOOLS, brainStamp, type BrainRecord, type BrainFamily, type BrainStamp } from './lib/brain'
 import { paneTree, type PaneTable, type PaneView } from './lib/pane'
@@ -1119,16 +1120,32 @@ async function storeSetOk($: Host, key: string, value: unknown): Promise<boolean
   if (key.startsWith(K.spawn(''))) rememberWrite(value)
   agentKeyChanged(key)
   snapKeyChanged(key)
-  try {
-    await $.store.set(key, value)
+  // MOD-429: a write the lock refused is tried again; a newer call for the same key makes the retry stale
+  const seq = ++writeSeq
+  latestWrite.set(key, seq)
+  const outcome = await writeWithRetry(
+    () => $.store.set(key, value),
+    ms => new Promise<void>(done => {
+      $.clock.after(ms, () => done())
+    }),
+    () => latestWrite.get(key) !== seq,
+  )
+  if (latestWrite.get(key) === seq) latestWrite.delete(key)
+  if (outcome.ok) {
     sizeEst.set(key, value)
     return true
-  } catch (err) {
-    debug($, `store.set ${key} failed: ${String(err)}`)
-    await storeRefused($, key, err)
+  }
+  if ('stale' in outcome) {
+    debug($, `store.set ${key}: a held lock outlasted by a newer write of the key`)
     return false
   }
+  debug($, `store.set ${key} failed: ${String(outcome.err)}`)
+  await storeRefused($, key, outcome.err)
+  return false
 }
+/** MOD-429: each storeSetOk call takes the next number; the key's latest is the number of the call that wrote it last. */
+let writeSeq = 0
+const latestWrite = new Map<string, number>()
 
 /**
  * MOD-243: the store's size as a running estimate, so the full scan (every key read) is not run at each session
@@ -1168,9 +1185,10 @@ async function scanIsDue($: Host): Promise<boolean> {
 let refusedWrites: { count: number; last: string } = { count: 0, last: '' }
 async function storeRefused($: Host, key: string, err: unknown): Promise<void> {
   refusedWrites = { count: refusedWrites.count + 1, last: key }
-  scanWanted = true
-  if (refusedWrites.count > 1) return
   const reason = (err instanceof Error ? err.message : String(err)).split('\n')[0] ?? ''
+  // MOD-429: a held lock is freed by time, not by a scan
+  if (!lockHeld(reason)) scanWanted = true
+  if (refusedWrites.count > 1) return
   const row = refusedRow(key, reason)
   try {
     $.ui.toast(`${PLUGIN}: ${row}`)
