@@ -81,3 +81,16 @@ export function spawnFailedAnswer(o: { text: string; task: string; block: string
   const first = o.reason.split('\n')[0] ?? ''
   return `${withBlock}\nreview: the mod could not start the reviewer (${first.slice(0, 200)}); make the Agent call above`
 }
+
+/** How many polls in a row the reviewer's agent must be seen not running, with no verdict on its record, before it counts as stopped. */
+export const REVIEW_STOPPED_POLLS = 3
+
+/** One step of the verdict tool's wait for a review: its row when it is in, else stopped, timed out, or wait (with the new not-running count). */
+export type ReviewWait = { kind: 'row'; text: string } | { kind: 'stopped' } | { kind: 'timeout' } | { kind: 'wait'; stoppedPolls: number }
+export function reviewWaitStep(o: { reviewRow?: string; known: boolean; running: boolean; stoppedPolls: number; waitedMs: number; leftMs: number }): ReviewWait {
+  if (o.reviewRow !== undefined && o.reviewRow !== '') return { kind: 'row', text: o.reviewRow }
+  const stoppedPolls = o.known && !o.running ? o.stoppedPolls + 1 : 0
+  if (stoppedPolls >= REVIEW_STOPPED_POLLS) return { kind: 'stopped' }
+  if (o.waitedMs >= o.leftMs) return { kind: 'timeout' }
+  return { kind: 'wait', stoppedPolls }
+}

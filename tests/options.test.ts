@@ -66,8 +66,8 @@ const nativeRun = (o: { gate?: number } = {}) => {
   }
 }
 /** The world for a hand-back: the brief, the repo's gate map (unless `gates` is false), the native verifier. */
-const handBackWorld = (on: unknown, o: { gate?: number; gates?: boolean; files?: Record<string, string> } = {}) =>
-  world(on as never, { files: { [BRIEF]: HEADER + '\nbody', ...(o.gates === false ? {} : { [REPO_FILE]: GATES }), ...(o.files ?? {}) }, run: nativeRun({ gate: o.gate ?? 1 }), agentId: 'agent-4' })
+const handBackWorld = (on: unknown, o: { gate?: number; gates?: boolean; files?: Record<string, string>; spawnDeny?: (e: Record<string, unknown>) => string | undefined } = {}) =>
+  world(on as never, { files: { [BRIEF]: HEADER + '\nbody', ...(o.gates === false ? {} : { [REPO_FILE]: GATES }), ...(o.files ?? {}) }, run: nativeRun({ gate: o.gate ?? 1 }), agentId: 'agent-4', ...(o.spawnDeny ? { spawnDeny: o.spawnDeny } : {}) })
 const handBack = async ($: Tester, text = REPORT('1234abcd')) => {
   await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
   await $.turn.complete(turnInput('agent-4', 'Done.\n' + text))
@@ -440,6 +440,37 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     expect(text).toContain('(reviewSpawn=mod)')
     expect(text).not.toContain('spawn: Agent')
     expect(text).not.toContain('needs Claude Code 2.1.332 or later')
+    expect([...w.store.values()].some(v => typeof (v as { verdictSpawn?: unknown } | undefined)?.verdictSpawn === 'string' && (v as { verdictSpawn: string }).verdictSpawn.includes('spawn: Agent'))).toBe(true)
+  })
+
+  test('MOD-431 a refused start answers with the block and the refusal, not the stand-in', async ($, on) => {
+    on('session.version' as never, (() => ({ value: { version: '2.1.332' } })) as never)
+    const w = handBackWorld(on, { gate: 0, spawnDeny: e => (String(e.prompt ?? '').startsWith('[[review-of') ? 'not now' : undefined) })
+    await $.session.start(sessionStart)
+    await set($, 'review', 'on')
+    await set($, 'reviewSpawn', 'mod')
+    await set($, 'verdictVerbosity', 'full')
+    await handBack($)
+    const answer = resultText(await $.tool.call({ tool: 'mcp__chassis-delegation__verdict', task: 'T-4', waitSeconds: 0 } as never))
+    expect(answer).toContain('spawn: Agent')
+    expect(answer).toContain('the mod could not start the reviewer (not now); make the Agent call above')
+    expect(answer).not.toContain('(reviewSpawn=mod)')
+    expect(w.spawns.length).toBeGreaterThan(0)
+  })
+
+  test('MOD-431 a start: the verdict tool starts the reviewer and answers with the still-running line', async ($, on) => {
+    on('session.version' as never, (() => ({ value: { version: '2.1.332' } })) as never)
+    const w = handBackWorld(on, { gate: 0 })
+    await $.session.start(sessionStart)
+    await set($, 'review', 'on')
+    await set($, 'reviewSpawn', 'mod')
+    await set($, 'verdictVerbosity', 'full')
+    await handBack($)
+    const answer = resultText(await $.tool.call({ tool: 'mcp__chassis-delegation__verdict', task: 'T-4', waitSeconds: 0 } as never))
+    expect(w.spawns.some(s => String((s as { prompt?: unknown }).prompt ?? '').startsWith('[[review-of v=1 task=T-4'))).toBe(true)
+    expect(answer).toContain('review still running after 0s; call verdict again')
+    expect(answer).not.toContain('spawn: Agent')
+    expect(answer).not.toContain('(reviewSpawn=mod)')
   })
 
   test('reviewSpawn unset at 2.1.332: the brain keeps the spawn block, with no mod stand-in', async ($, on) => {

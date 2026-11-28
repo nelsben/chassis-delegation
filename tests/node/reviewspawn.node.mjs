@@ -195,3 +195,39 @@ describe('MOD-431: the reviewSpawn repo key', () => {
     expect(errors.join('\n')).toContain('needs brain or mod (ignored)')
   })
 })
+
+describe('MOD-431 round 3: reviewWaitStep, the verdict tool waits for a review found pending or judged', () => {
+  const base = { known: true, running: true, stoppedPolls: 0, waitedMs: 0, leftMs: 60000 }
+  test('a row wins even when the agent is not running and the time is used up', () => {
+    const r = S.reviewWaitStep({ ...base, reviewRow: 'T: review row', running: false, stoppedPolls: 2, waitedMs: 60000 })
+    expect(r).toEqual({ kind: 'row', text: 'T: review row' })
+  })
+  test('an empty row string is not a row', () => {
+    const r = S.reviewWaitStep({ ...base, reviewRow: '' })
+    expect(r.kind).toBe('wait')
+  })
+  test('known and not running counts 0 to 1 to 2 as wait, and the third poll is stopped', () => {
+    const one = S.reviewWaitStep({ ...base, running: false, stoppedPolls: 0 })
+    expect(one).toEqual({ kind: 'wait', stoppedPolls: 1 })
+    const two = S.reviewWaitStep({ ...base, running: false, stoppedPolls: 1 })
+    expect(two).toEqual({ kind: 'wait', stoppedPolls: 2 })
+    const three = S.reviewWaitStep({ ...base, running: false, stoppedPolls: 2 })
+    expect(three).toEqual({ kind: 'stopped' })
+  })
+  test('running resets the count to 0', () => {
+    const r = S.reviewWaitStep({ ...base, running: true, stoppedPolls: 2 })
+    expect(r).toEqual({ kind: 'wait', stoppedPolls: 0 })
+  })
+  test('an unknown agent never counts and never stops', () => {
+    const r = S.reviewWaitStep({ ...base, known: false, running: false, stoppedPolls: 2 })
+    expect(r).toEqual({ kind: 'wait', stoppedPolls: 0 })
+  })
+  test('waited equal to left is timeout', () => {
+    const r = S.reviewWaitStep({ ...base, waitedMs: 60000, leftMs: 60000 })
+    expect(r).toEqual({ kind: 'timeout' })
+  })
+  test('otherwise wait', () => {
+    const r = S.reviewWaitStep({ ...base, waitedMs: 1000, leftMs: 60000 })
+    expect(r.kind).toBe('wait')
+  })
+})
