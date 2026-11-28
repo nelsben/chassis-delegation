@@ -98,6 +98,21 @@ docs/internals.md: where it describes the store's pruning (search for `3.5 MiB` 
 - CHANGELOG.md has one bullet under `## Unreleased` / `### Changed` (add the headings above the newest release section if they are not there), ending `(MOD-427, #610)`.
 - The validate, node and test gates are green.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs tests/node/retentionhost.node.mjs
+- Red test: none
+- Gate validate: pass · ✔ Validation passed with warnings · 8 s · verify pass reused at merge
+- Gate node: pass · 2271 pass, 0 fail, 1240 skipped (engine tests: claude plugin test runs them) · 19 s · verify pass reused at merge
+- Gate test: pass · 2364 pass, 0 fail, Ran 2364 tests across 111 files. [302.23s] · 5 min · verify pass reused at merge
+- Test files changed: 3 (tests/hooks4.test.ts, tests/node/retentionhost.node.mjs, tests/retention.test.ts); tests added: 15
+- Worker ran:
+  - red test run before any source change -> failed on the missing `PRESSURE_TEXT_MS` export, saved in red-1.txt.
+  - the whole pure suite -> 2271 pass, 0 fail.
+  - the full engine suite, run twice. The first run had one failure in my own updated test, which used `Buffer` (not defined in the engine); I replaced it with `utf
+  - `claude plugin validate` -> passed with warnings (the same warnings as before).
+  - could not run tsc (not installed); the type changes were reasoned through by hand. The engine suite, which loads register.ts, passes.
+
 ## Review
 
 Brain review (Fable 5.2): read the source diff at cf781c5 (7 files). hooks/lib/retention.ts: entryBytes and storeBytes measure the two-space indented text the host writes; retentionPlan and SizeEstimate use the 2-byte separator; scanDue is also true when the last scan found over 2.5 MiB and is 10 minutes old; slimSpawns takes a window (default one day, one hour under pressure). hooks/register.ts: loadPrune re-reads the shared prune record every 10 minutes and a newer record resets the estimate; pruneOnce passes the one-hour window only when the prune starts over 3.5 MiB and deleting cannot reach 3 MiB; the prune record and the estimate's base are the size after the deletes and the slimming, counting a rewrite only when the host took the write (new storeSetOk) and a drop only when the delete went through. Docs paragraph in internals.md and one CHANGELOG bullet. Tests: 22 node tests in a new file, three assertions updated in tests/retention.test.ts with none removed, one engine test. Worker's choices are all inside what the card left open. Note for later: the engine test pins the prune record's bytes to within 2,000 bytes of the stored size, not exactly. Verifier gates green (validate, node 2,271, engine 2,364). Reviewer: 22 confirmed, 0 refuted, 3 unverifiable (run order and earlier runs, not at the sha).
