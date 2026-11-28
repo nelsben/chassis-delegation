@@ -103,6 +103,18 @@ store write failed: <key> (<reason>); another session held the store's lock thro
 - CHANGELOG.md has one bullet under `## Unreleased` / `### Fixed` (add the `### Fixed` heading under `## Unreleased` if it is not there), ending `(MOD-429, #612)`.
 - The validate, node and test gates are green.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs tests/node/storewrite.node.mjs
+- Red test: failed before the change (.delegation/MOD-429/red-1.txt)
+- Gate validate: pass · ✔ Validation passed with warnings · 4 s · verify pass reused at merge
+- Gate node: pass · 2282 pass, 0 fail, 1241 skipped (engine tests: claude plugin test runs them) · 25 s · verify pass reused at merge
+- Gate test: pass · 2365 pass, 0 fail, Ran 2365 tests across 111 files. [263.36s] · 4.4 min · verify pass reused at merge
+- Test files changed: 2 (tests/hooks4.test.ts, tests/node/storewrite.node.mjs); tests added: 12
+- Worker ran:
+  - node full suite -> 2282 pass, 0 fail.
+  - claude plugin test (full engine suite) -> 2365 pass, 0 fail.
+
 ## Review
 
 Brain review (Fable 5.2): read the diff at c9616cf. hooks/lib/storewrite.ts holds LOCK_RETRY_MS (200, 600, 1800), lockHeld and writeWithRetry as designed: a refusal that is not the lock is answered at once, a lock refusal waits and asks stale before the next write, at most four writes. storeSetOk runs its write through it with waits from $.clock.after; a counter and a per-key map mark the latest call, and a newer write that finishes clears the key's entry, which the waiting call reads as stale, so an older value never overwrites a newer one. A stale retry leaves one debug line and no row; the lock row names the lock and four tries; storeRefused asks for no scan on a lock refusal. Eleven node tests and one engine test (first set refused with the lock text, second accepted after 200 ms, record saved, no row, no toast). Verifier gates green (validate, node 2282, engine 2365). Reviewer: 17 confirmed, 0 refuted, 1 unverifiable (how the worker waited on its run, a process fact).
