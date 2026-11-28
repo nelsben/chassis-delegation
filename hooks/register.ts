@@ -7961,7 +7961,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   const verdictRows = contextBlock(verdictLine({ verdict: shownVerdict as Verdict, task: shownLabel, attempt: shownAttempt, budget: spawn.budget, ...(judged?.kind === 'verify' ? { kind: 'verify', counted: countedAtJudge } : {}), usd, usdApprox, model, next, allow, gateNotRerun: gateNotRerun(lines), ...(adv ? { advisor: advisorPart(adv) } : {}), ...(judged?.explore && judged.exploreFrom ? { explore: exploreLabel(judged.exploreFrom, judged.alias, judged.effort) } : {}) }) + downClause, workLine ? [workLine, ...lines] : lines)
   const spawnText = respawn ?? reviewBlock
   // MOD-431: the stand-in line rides in place of the block when the mod starts the reviewer
-  const shownSpawn = byMod && reviewBlock !== undefined ? reviewByModLine(spawn.task) : spawnText
+  const shownSpawn = byMod && reviewBlock !== undefined ? reviewByModLine(spawn.task, spawn.subtask) : spawnText
   // MOD-94: a verdict reached without the store's record says so on its row, and once in the debug log
   const tail = from ? fallbackTail(from) : undefined
   if (from) debug($, fallbackLog(shownLabel, shownAttempt, from))
@@ -8340,7 +8340,7 @@ async function reviewViaMod($: Host, task: string, subtask: string, text: string
   if (block !== undefined && !reviewStarting.has(label)) {
     const call = callOfBlock(block)
     const marker = call ? parseReviewMarker(call.prompt) : undefined
-    if (!call || !marker) return spawnFailedAnswer({ text, task, block, reason: 'the held spawn block is not a review call' })
+    if (!call || !marker) return spawnFailedAnswer({ text, task, subtask, block, reason: 'the held spawn block is not a review call' })
     reviewStarting.add(label)
     let res: AgentSpawnResult
     try {
@@ -8350,7 +8350,7 @@ async function reviewViaMod($: Host, task: string, subtask: string, text: string
     } finally {
       reviewStarting.delete(label)
     }
-    if (res.deny !== undefined) return spawnFailedAnswer({ text, task, block, reason: res.deny })
+    if (res.deny !== undefined) return spawnFailedAnswer({ text, task, subtask, block, reason: res.deny })
     started = true
     agentId = res.agentId
   }
@@ -8359,7 +8359,7 @@ async function reviewViaMod($: Host, task: string, subtask: string, text: string
     agentId = await reviewAgentOf($, task, subtask, latest.attempt, repo)
     if (agentId === undefined) return undefined
   }
-  const answer = (reviewRow: string): string => modReviewAnswer({ text, task, ...(block !== undefined ? { block } : {}), reviewRow })
+  const answer = (reviewRow: string): string => modReviewAnswer({ text, task, subtask, ...(block !== undefined ? { block } : {}), reviewRow })
   const secs = (waited: number): number => Math.floor(waited / 1000)
   let waited = 0
   let stoppedPolls = 0
