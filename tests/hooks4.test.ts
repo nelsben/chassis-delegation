@@ -6,6 +6,7 @@ import { FIXTURE_CARD, FIXTURE_CARD_NAME, FIXTURE_HEADER as PLAIN_HEADER } from 
 import { MOD_VERSION } from '../hooks/lib/version'
 import { DEFAULT_DEBRIEF_COOLDOWN_HOURS } from '../hooks/lib/cleanstop'
 import { MAP_CAPS, addBounded, setBounded } from '../hooks/lib/cut'
+import { PRESSURE_BYTES, storeBytes, type StoreEntry } from '../hooks/lib/retention'
 // GH-106: /dispatch writes the tier's ceiling (frontier: $15) into the header
 const FIXTURE_HEADER = PLAIN_HEADER.replace(' budget=', ' spend=25 budget=')
 
@@ -2117,6 +2118,32 @@ describe('MOD-89 (#157, #159): the store stays under the host cap', () => {
     const rows = w.appended.length
     await $.session.start(sessionStart)
     expect(w.appended.slice(rows).some(a => a.text.startsWith('store: pruned'))).toBe(false)
+  })
+
+  test('MOD-427: a store over the pressure line whose bytes belong to an open task ends the prune with that task\'s posted verdict text two hours old cut to its summary line, and the prune record holds the size after', async ($, on) => {
+    const block = `first line of the verdict\n${'x'.repeat(3.7 * 1024 * 1024)}`
+    const posted = `T-RUN@${ROOT}:1:1`
+    const w = world(on, {
+      store: {
+        'delegation.spawn.k-run': spawnRec('k-run', 'T-RUN', NOW - 2 * 60 * 60 * 1000, { verdictBlock: block, verdictLine: 'first line of the verdict' }),
+        'delegation.agent.ag-k-run': 'k-run',
+        [`delegation.posted.${posted}`]: true,
+        [`delegation.postedRow.${posted}`]: 'T-RUN consistent',
+      },
+    })
+    w.agents.push({ id: 'ag-k-run', type: 'general-purpose', description: 'T-RUN', status: 'running' })
+    await $.session.start(sessionStart)
+    const rec = w.store.get('delegation.spawn.k-run') as Record<string, unknown>
+    expect(rec.verdictSummary).toBe('first line of the verdict')
+    expect('verdictBlock' in rec || 'verdictLine' in rec).toBe(false)
+    expect(w.store.has(`delegation.postedRow.${posted}`)).toBe(false)
+    const entries = [...w.store.entries()].filter(([k]) => k !== 'delegation.prune')
+    const size = storeBytes(entries as StoreEntry[])
+    const prune = w.store.get('delegation.prune') as { bytes: number }
+    expect(prune.bytes).toBeLessThan(PRESSURE_BYTES)
+    // the record is the size after the slimming (the migration marker and the prune record itself are written around it)
+    expect(Math.abs(prune.bytes - size)).toBeLessThan(2000)
+    expect(w.debugLogs.some(l => /1 posted verdicts cut to their summary line/.test(l))).toBe(true)
   })
 
   test('MOD-186: pruning a closed task\'s outside record empties the listing file it names, and only under .delegation/outside/', async ($, on) => {

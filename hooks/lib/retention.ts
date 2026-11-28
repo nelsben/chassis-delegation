@@ -26,7 +26,7 @@ export type RetentionInput = {
 export type RetentionPlan = {
   /** The keys to delete, oldest first. */
   delete: string[]
-  /** The store's compact JSON text before and after, in UTF-8 bytes. */
+  /** The store's indented JSON text (as the host writes it) before and after, in UTF-8 bytes. */
   before: number
   after: number
 }
@@ -46,14 +46,20 @@ export function utf8Bytes(s: string): number {
   return n
 }
 
-/** One key's share of the store's text: `"key":value` (the comma between keys is counted by storeBytes). */
+/**
+ * MOD-427: one key's share of the store's indented text: two spaces, `"key": `, then the value's own two-space
+ * indented text with every line after its first indented two more (the separator between keys is counted by storeBytes).
+ */
 export function entryBytes(key: string, value: unknown): number {
-  return utf8Bytes(JSON.stringify(key)) + 1 + utf8Bytes(JSON.stringify(value) ?? 'null')
+  const p = JSON.stringify(value, null, 2) ?? 'null'
+  let lines = 0
+  for (let i = p.indexOf('\n'); i !== -1; i = p.indexOf('\n', i + 1)) lines += 1
+  return 2 + utf8Bytes(JSON.stringify(key)) + 2 + utf8Bytes(p) + 2 * lines
 }
 
-/** The store as the host measures it: the compact JSON text of the whole object, in UTF-8 bytes. */
+/** The store as the host measures it: `JSON.stringify(store, null, 2)`, in UTF-8 bytes (the cap applies to that text). */
 export function storeBytes(entries: readonly StoreEntry[]): number {
-  return 2 + Math.max(0, entries.length - 1) + entries.reduce((n, [k, v]) => n + entryBytes(k, v), 0)
+  return entries.length === 0 ? 2 : 4 + 2 * (entries.length - 1) + entries.reduce((n, [k, v]) => n + entryBytes(k, v), 0)
 }
 
 const P = 'delegation.'
@@ -195,11 +201,11 @@ export function retentionPlan(input: RetentionInput): RetentionPlan {
   let size = before
   const drop = (m: Meta) => {
     gone.add(m.key)
-    size -= m.bytes + (count > 1 ? 1 : 0)
+    size -= m.bytes + (count > 1 ? 2 : 0)
     count -= 1
   }
   for (const m of old) {
-    size -= m.bytes + (count > 1 ? 1 : 0)
+    size -= m.bytes + (count > 1 ? 2 : 0)
     count -= 1
   }
   const undated: Meta[] = []
@@ -231,6 +237,8 @@ export const refusedRow = (key: string, reason: string): string => `store write 
 
 /** MOD-233: a posted verdict older than this keeps one summary line, not its text. */
 export const VERDICT_TEXT_MS = 24 * 60 * 60 * 1000
+/** MOD-427: under pressure that cannot be deleted away, a posted verdict this old is cut to its summary line. */
+export const PRESSURE_TEXT_MS = 60 * 60 * 1000
 
 export type SlimPlan = {
   /** The spawn records to rewrite: key and new value (verdictBlock and verdictLine gone, verdictSummary set). */
@@ -240,11 +248,11 @@ export type SlimPlan = {
 }
 
 /**
- * MOD-233: a spawn whose verdict was posted (`posted(attemptKey)` true) and judged more than VERDICT_TEXT_MS ago
- * keeps `verdictSummary`, the first line of its block, in place of the block, the line and the postedRow value.
+ * MOD-233: a spawn whose verdict was posted (`posted(attemptKey)` true) and judged more than `windowMs` (default
+ * VERDICT_TEXT_MS; MOD-427: PRESSURE_TEXT_MS under pressure) ago, whatever the state of its task, keeps `verdictSummary`, the first line of its block, in place of the block, the line and the postedRow value.
  * Idempotent: a record with no verdictBlock is not listed. `attemptKeyOf` is the spawn's attempt key.
  */
-export function slimSpawns(entries: readonly StoreEntry[], now: number, attemptKeyOf: (spawn: Record<string, unknown>) => string): SlimPlan {
+export function slimSpawns(entries: readonly StoreEntry[], now: number, attemptKeyOf: (spawn: Record<string, unknown>) => string, windowMs: number = VERDICT_TEXT_MS): SlimPlan {
   const values = new Map(entries)
   const judged = new Map<string, number>()
   for (const [k, v] of entries) {
@@ -262,7 +270,7 @@ export function slimSpawns(entries: readonly StoreEntry[], now: number, attemptK
     if (typeof s.verdictBlock !== 'string' || s.verdictBlock === '') continue
     const key = typeof s.key === 'string' ? s.key : k.slice(SPAWN.length)
     const at = newest([judged.get(key), typeof s.agentId === 'string' ? judged.get(s.agentId) : undefined, typeof s.at === 'number' ? s.at : undefined])
-    if (at === undefined || now - at <= VERDICT_TEXT_MS) continue
+    if (at === undefined || now - at <= windowMs) continue
     const ak = attemptKeyOf(s)
     if (values.get(`${P}posted.${ak}`) !== true) continue
     const { verdictBlock, verdictLine: _line, verdictSpawn: _spawn, ...rest } = s
@@ -274,6 +282,9 @@ export function slimSpawns(entries: readonly StoreEntry[], now: number, attemptK
 
 /** MOD-243: the full scan runs at least this often, whatever the estimate says. */
 export const FULL_SCAN_MS = 24 * 60 * 60 * 1000
+/** MOD-427: while the last scan found the store over this, the scan is due every WATCH_SCAN_MS. */
+export const WATCH_BYTES = 2.5 * MIB
+export const WATCH_SCAN_MS = 10 * 60 * 1000
 /** MOD-243: `delegation.prune`, written after each full prune: when it ran and the store's bytes after it. */
 export type PruneRecord = { at: number; bytes: number }
 export const isPruneRecord = (v: unknown): v is PruneRecord =>
@@ -281,12 +292,14 @@ export const isPruneRecord = (v: unknown): v is PruneRecord =>
 
 /**
  * MOD-243: whether the full scan is worth it. Yes when a write was refused, when there is no prune record or no
- * estimate, when the estimate is over PRESSURE_BYTES, or when the last scan is 24 h old (or in the future).
+ * estimate, when the estimate is over PRESSURE_BYTES, when the last scan found over WATCH_BYTES and is WATCH_SCAN_MS
+ * old (MOD-427), or when the last scan is 24 h old (or in the future).
  */
 export function scanDue(input: { last: PruneRecord | undefined; estimate: number | undefined; now: number; refused: boolean }): boolean {
   if (input.refused || !input.last || input.estimate === undefined) return true
   if (input.estimate > PRESSURE_BYTES) return true
   const age = input.now - input.last.at
+  if (input.last.bytes > WATCH_BYTES && age >= WATCH_SCAN_MS) return true
   return age < 0 || age >= FULL_SCAN_MS
 }
 
@@ -308,18 +321,18 @@ export class SizeEstimate {
   get known(): boolean {
     return this.base !== undefined
   }
-  /** A write of `value` at `key`: its bytes replace what this process knew of it (a key it never saw adds its comma too). */
+  /** A write of `value` at `key`: its bytes replace what this process knew of it (a key it never saw adds its separator, 2 bytes, too). */
   set(key: string, value: unknown): void {
     const was = this.sizes.get(key)
     const now = entryBytes(key, value)
-    this.delta += was === undefined ? now + 1 : now - was
+    this.delta += was === undefined ? now + 2 : now - was
     this.sizes.set(key, now)
   }
   /** A delete subtracts what this process knew of the key (nothing, for one it never saw: the estimate stays high). */
   delete(key: string): void {
     const was = this.sizes.get(key)
     if (was === undefined) return
-    this.delta -= was + 1
+    this.delta -= was + 2
     this.sizes.delete(key)
   }
   get bytes(): number | undefined {

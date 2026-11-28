@@ -242,7 +242,7 @@ import { ceilingMs, gateIdOf, gateOutput, gateProgressText, pastCeilingWith, spa
 import { landedSha, predatesSpawn, mergedVerdict, noVerifierRunning, reopensAfterNoReport, reopensAfterPauseCap, noSuchAttempt, parseVerdictTool, rowRaceOpen, SLEEP_UNAVAILABLE, stillVerifying, VERDICT_TOOL, verdictFailLine, verdictRule, pollStep } from './lib/verdicttool'
 import { headMove, rebasedText, unverifiedWorkLine, type HeadMove } from './lib/rebase'
 import { glyphIssues, modelGlyph, parseGlyphs, withGlyph, type GlyphMap } from './lib/glyph'
-import { SizeEstimate, entryBytes, isPruneRecord, prunedLine, refusedRow, refusedWritesLine, retentionPlan, scanDue, slimSpawns, storeBytes, storeLine, type PruneRecord, type StoreEntry } from './lib/retention'
+import { PRESSURE_BYTES, PRESSURE_TEXT_MS, SizeEstimate, TARGET_BYTES, WATCH_SCAN_MS, entryBytes, isPruneRecord, prunedLine, refusedRow, refusedWritesLine, retentionPlan, scanDue, slimSpawns, storeBytes, storeLine, type PruneRecord, type StoreEntry } from './lib/retention'
 import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type MigrationPlan } from './lib/taskkeys'
 import { fallbackLog, fallbackTail, fieldsOfRow, latestSpawnRow, ledgerJudgedLine, parseLedger, spawnRow, verdictAfter, withTail, type Fallback, type LedgerRow, type RowQuery } from './lib/storeloss'
 import { closesTask, handedBackRow, plainTaskOf, postsRows, runningSection, startedRow, type RunningWorker, type StartKind } from './lib/rows'
@@ -1109,6 +1109,10 @@ function agentKeyChanged(key: string): void {
   modelGen += 1
 }
 async function storeSet($: Host, key: string, value: unknown): Promise<void> {
+  await storeSetOk($, key, value)
+}
+/** `storeSet`, saying whether the host took the write (MOD-427). */
+async function storeSetOk($: Host, key: string, value: unknown): Promise<boolean> {
   // a task's attempt records changed: the dashboard's copy is stale (GH-112)
   if (key.startsWith(K.tasks(''))) recordsCache = undefined
   // MOD-94: a remembered worker's record follows every write of it, whether or not the store takes the write
@@ -1118,9 +1122,11 @@ async function storeSet($: Host, key: string, value: unknown): Promise<void> {
   try {
     await $.store.set(key, value)
     sizeEst.set(key, value)
+    return true
   } catch (err) {
     debug($, `store.set ${key} failed: ${String(err)}`)
     await storeRefused($, key, err)
+    return false
   }
 }
 
@@ -1132,15 +1138,22 @@ async function storeSet($: Host, key: string, value: unknown): Promise<void> {
 const PRUNE_KEY = 'delegation.prune'
 const sizeEst = new SizeEstimate()
 let lastPrune: PruneRecord | undefined
-let pruneRead = false
+/** MOD-427: when this process last read the shared prune record (a clock reading); undefined before the first read. */
+let pruneReadAt: number | undefined
 let scanWanted = false
+/**
+ * The shared prune record is read once, then again once WATCH_SCAN_MS has passed since the last read (MOD-427), so
+ * one session's scan serves every session: a record newer than the one held becomes `lastPrune` and the estimate
+ * starts again from its bytes.
+ */
 async function loadPrune($: Host): Promise<void> {
-  if (pruneRead) return
-  pruneRead = true
+  const t = await now($)
+  if (pruneReadAt !== undefined && t - pruneReadAt >= 0 && t - pruneReadAt < WATCH_SCAN_MS) return
+  pruneReadAt = t
   const v = await storeGet<unknown>($, PRUNE_KEY)
-  if (isPruneRecord(v)) {
+  if (isPruneRecord(v) && (lastPrune === undefined || v.at > lastPrune.at)) {
     lastPrune = v
-    sizeEst.seed(v.bytes)
+    sizeEst.reset(v.bytes)
   }
 }
 async function scanIsDue($: Host): Promise<boolean> {
@@ -1219,14 +1232,24 @@ async function pruneOnce($: Host, at: 'start' | 'verdict'): Promise<void> {
         debug($, `store.delete ${key} failed: ${String(err)}`)
       }
     }
-    // MOD-233: a posted verdict a day old keeps one summary line, not its text (idempotent; same scan)
+    // MOD-233: a posted verdict a day old keeps one summary line, not its text (idempotent; same scan).
+    // MOD-427: over the pressure line with the target out of reach by deleting, one an hour old does too, whatever its task's state.
     const root = await sessionRootOf($)
     const gone = new Set(plan.delete)
-    const slim = slimSpawns(entries.filter(([k]) => !gone.has(k)), t, s => attemptKeyIn(s as unknown as SpawnRecord, root))
+    const underPressure = plan.before > PRESSURE_BYTES && plan.after >= TARGET_BYTES
+    const kept = entries.filter(([k]) => !gone.has(k))
+    const slim = underPressure ? slimSpawns(kept, t, s => attemptKeyIn(s as unknown as SpawnRecord, root), PRESSURE_TEXT_MS) : slimSpawns(kept, t, s => attemptKeyIn(s as unknown as SpawnRecord, root))
+    const values = new Map(kept)
+    let after = plan.after
+    let slimmed = 0
     for (const w of slim.rewrite) {
       try {
         const cur = await storeGet<SpawnRecord>($, w.key)
-        if (cur?.verdictBlock !== undefined && cur.verdictBlock === (entries.find(([k]) => k === w.key)?.[1] as SpawnRecord | undefined)?.verdictBlock) await storeSet($, w.key, w.value)
+        const was = values.get(w.key)
+        if (cur?.verdictBlock !== undefined && cur.verdictBlock === (was as SpawnRecord | undefined)?.verdictBlock && (await storeSetOk($, w.key, w.value))) {
+          after -= entryBytes(w.key, was) - entryBytes(w.key, w.value)
+          slimmed += 1
+        }
       } catch (err) {
         debug($, `spawn ${w.key} not slimmed: ${String(err)}`)
       }
@@ -1234,16 +1257,18 @@ async function pruneOnce($: Host, at: 'start' | 'verdict'): Promise<void> {
     for (const key of slim.drop) {
       try {
         await $.store.delete(key)
+        if (values.has(key)) after -= entryBytes(key, values.get(key)) + 2
       } catch (err) {
         debug($, `store.delete ${key} failed: ${String(err)}`)
       }
     }
-    // MOD-243: the scan is recorded, and the estimate starts again from what it left
-    const rec: PruneRecord = { at: t, bytes: plan.after }
+    if (underPressure && slimmed > 0) debug($, `store: ${slimmed} posted verdicts cut to their summary line (store still over ${(TARGET_BYTES / 1048576).toFixed(0)} MiB after the prune)`)
+    // MOD-243: the scan is recorded, and the estimate starts again from what it left (MOD-427: after the slimming too)
+    const rec: PruneRecord = { at: t, bytes: after }
     lastPrune = rec
     await storeSet($, PRUNE_KEY, rec)
     scanWanted = false
-    sizeEst.reset(plan.after)
+    sizeEst.reset(after)
     if (n === 0) return
     const line = prunedLine(n, plan.before, plan.after)
     debug($, line)
@@ -11713,7 +11738,7 @@ export const register: Register = (on, opts) => {
     // MOD-243: the size estimate starts from the prune record
     sizeEst.reset(undefined)
     lastPrune = undefined
-    pruneRead = false
+    pruneReadAt = undefined
     scanWanted = false
     bareChecked.clear()
     // MOD-117: the bare per-task keys move to their repo's key before the prune walks them
