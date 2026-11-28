@@ -414,6 +414,7 @@ import { dropLocalQuotes, gitConfigValue, parseRedactList, redact, type RedactRu
 import { allowOf, missingBlocks, missingBlockRefusal, noLocalRefusal, renderLocal, trackedRefusal, unreadableRefusal } from './lib/brieflocal'
 import { cardsOf, syncCardIndex, type CardIndex } from './lib/cardcache'
 import { capLine as capVerdictLine, listed, packSpawn, packVerdict, unpackSpawn } from './lib/verdicttext'
+import { callOfBlock, modReviewAnswer, olderEngineNote, reviewByModLine, reviewByModOn, reviewerStopped, reviewStillRunning, spawnFailedAnswer } from './lib/reviewspawn'
 import { statusRead, unknownStatusNote } from './lib/statusmap'
 import { abortedDeny, budgetDelay, decisionId, isStopped, outOfTimeDeny, stopper, turns, type Stopper } from './lib/serial'
 import { behindLine, changelogSlice, classifyRoot, codeSkewLine, folderVersion, inDevMods, migrateConfig, updateLine, upToDateLine } from './lib/update'
@@ -1016,6 +1017,12 @@ let fallbackBusy = false
 // promptKey → what to record once the spawn hook sees the agent id of a debrief or eval runner the mod started
 const runnerStarted = new Map<string, (agentId: string) => Promise<void>>()
 const selfDecided = new Set<string>() // promptKeys of spawns spawnSelf has decided: the hook passes them through
+// MOD-431: the engine's version, read once per load (undefined: unknown); whether the older-engine note was given this load;
+// the labels whose reviewer the mod is starting now (a second verdict call for the same task waits, it does not start another)
+let engineVersion: string | undefined
+let engineVersionRead = false
+let olderNoteGiven = false
+const reviewStarting = new Set<string>()
 const selfIds = new Map<string, string>() // promptKey → the agent id the hook saw for a spawnSelf spawn
 let lockTail: Promise<unknown> = Promise.resolve()
 let ledgerTail: Promise<unknown> = Promise.resolve()
@@ -7487,6 +7494,19 @@ async function heldSpawn($: Host, spawn: SpawnRecord): Promise<string | undefine
   const held = (await storeGet<SpawnRecord>($, K.spawn(spawn.key)))?.verdictSpawn
   return typeof held === 'string' && held !== '' ? held : undefined
 }
+/** MOD-431: whether the mod starts the reviewer: reviewSpawn is mod and the engine is at the floor. The engine's version is read once per load; a throw counts as unknown. */
+async function reviewByMod($: Host): Promise<boolean> {
+  if (!engineVersionRead) {
+    engineVersionRead = true
+    try {
+      const v = (await $.session.version()).version
+      engineVersion = typeof v === 'string' ? v : undefined
+    } catch {
+      engineVersion = undefined
+    }
+  }
+  return reviewByModOn(cfg.reviewSpawn, engineVersion)
+}
 /** MOD-233: a spawn holds a verdict: its block, or (once posted and a day old) its one-line summary. */
 const hasVerdictText = (s: SpawnRecord): boolean => !!(s.verdictBlock || s.verdictSummary)
 
@@ -7875,10 +7895,20 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   }
   // MOD-21: the reviewer's spawn block rides under the row as a respawn's does; a review that cannot be set up is next=accept, with the reason
   let reviewBlock: string | undefined
+  // MOD-431: with reviewSpawn mod on an engine at the floor the mod starts the reviewer: the row carries a stand-in line, the block is held on the record
+  let byMod = false
   if (advice.kind === 'review') {
     const built = await prepareReview($, spawn, { block: block ?? '', sha: report?.sha?.trim() ?? '', branch: report?.branch?.trim() ?? '', text, lines })
-    if ('block' in built) reviewBlock = built.block
-    else {
+    if ('block' in built) {
+      reviewBlock = built.block
+      byMod = await reviewByMod($)
+      if (cfg.reviewSpawn === 'mod' && !byMod && !olderNoteGiven) {
+        olderNoteGiven = true
+        const note = olderEngineNote(engineVersion)
+        debug($, note)
+        lines = [...lines, note]
+      }
+    } else {
       advice = { kind: 'accept', next: 'accept' }
       lines = [...lines, `note: review not run — ${built.why}`]
     }
@@ -7927,15 +7957,17 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   }
   const verdictRows = contextBlock(verdictLine({ verdict: shownVerdict as Verdict, task: shownLabel, attempt: shownAttempt, budget: spawn.budget, ...(judged?.kind === 'verify' ? { kind: 'verify', counted: countedAtJudge } : {}), usd, usdApprox, model, next, allow, gateNotRerun: gateNotRerun(lines), ...(adv ? { advisor: advisorPart(adv) } : {}), ...(judged?.explore && judged.exploreFrom ? { explore: exploreLabel(judged.exploreFrom, judged.alias, judged.effort) } : {}) }) + downClause, workLine ? [workLine, ...lines] : lines)
   const spawnText = respawn ?? reviewBlock
+  // MOD-431: the stand-in line rides in place of the block when the mod starts the reviewer
+  const shownSpawn = byMod && reviewBlock !== undefined ? reviewByModLine(spawn.task) : spawnText
   // MOD-94: a verdict reached without the store's record says so on its row, and once in the debug log
   const tail = from ? fallbackTail(from) : undefined
   if (from) debug($, fallbackLog(shownLabel, shownAttempt, from))
-  const full = withTailIf(spawnText ? `${verdictRows}\n${spawnText}` : verdictRows, tail)
+  const full = withTailIf(shownSpawn ? `${verdictRows}\n${shownSpawn}` : verdictRows, tail)
   const quiet = quietLine({ task: shownLabel, attempt: shownAttempt, budget: spawn.budget, verdict: rateLimit || blocked ? shownVerdict : verdict, ...(noRepo ? { noRepo } : {}), ...(report?.gate ? { reportGate: report.gate } : {}), alias: spawn.alias, glyph: glyphOf(spawn.alias), ...(usd !== undefined ? { usd, usdApprox } : {}), ...(adv ? { advisor: advisorPart(adv) } : {}), next, lines, allow }) + (pauseCharge ? ` · ${pauseCharge}` : '') + downClause
-  const line = withTailIf([quiet, ...(liveNoteLine ? [liveNoteLine] : []), ...(workLine ? [workLine] : []), ...(spawnText ? [spawnText] : [])].join('\n'), tail)
+  const line = withTailIf([quiet, ...(liveNoteLine ? [liveNoteLine] : []), ...(workLine ? [workLine] : []), ...(shownSpawn ? [shownSpawn] : [])].join('\n'), tail)
   const latest = (await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn
   const { malformed: _old, pausedAs: _pausedAs, pauseCharged: _pc, verdictSpawn: _vsp, ...latestClean } = latest
-  await storeSet($, K.spawn(spawn.key), { ...latestClean, ...(pauseCharge ? { pauseCharged: true } : {}), verdictAttempt: spawn.attempt, lastFailed: spawn.lastFailed, ...packVerdict(full, line, spawnText), ...(malformed && block !== undefined ? { malformed: block } : {}) })
+  await storeSet($, K.spawn(spawn.key), { ...latestClean, ...(pauseCharge ? { pauseCharged: true } : {}), verdictAttempt: spawn.attempt, lastFailed: spawn.lastFailed, ...(byMod && reviewBlock !== undefined ? { verdictBlock: full, verdictLine: line, verdictSpawn: reviewBlock } : packVerdict(full, line, spawnText)), ...(malformed && block !== undefined ? { malformed: block } : {}) })
   await setWorkers($, list => list.map(w => (w.task === spawn.task && w.subtask === spawn.subtask && w.attempt === spawn.attempt ? { ...w, verdict } : w)))
   await setLastVerdict($, { task: shownLabel, attempt: shownAttempt, verdict, next, at: t, text: full })
   // a cardless hand-back is posted, kept and ledgered like any other (GH-1 item 2)
@@ -8277,6 +8309,68 @@ async function pendingWithoutVerifier($: Host, task: string, subtask: string, la
   return { attempt: latest.attempt, sha }
 }
 
+/**
+ * MOD-431 step c: this attempt's review in flight: its attempt record is pending and names an agent. Undefined when none.
+ */
+async function reviewInFlight($: Host, task: string, subtask: string, attempt: number, repo: string | undefined): Promise<{ agentId: string; attempt: number } | undefined> {
+  const rows = await loadAttempts($, { task, repo })
+  const r = [...rows].reverse().find(x => x.kind === 'review' && x.task === task && x.subtask === subtask && x.attempt === attempt && x.verdict === 'pending' && x.agentId !== undefined)
+  return r?.agentId !== undefined ? { agentId: r.agentId, attempt } : undefined
+}
+
+/**
+ * MOD-431: the verdict tool's answer for a consistent verdict with a review due, when the mod starts the reviewer. Step b: the
+ * held spawn block's call is started with $.agent.spawn (the mod's own agent.spawn hook decides it, as for the brain's call); a
+ * refusal answers with the block so the brain can make the call. Then the review in flight is waited for, within leftMs: its
+ * row and the worker's row (neither stand-in nor block) are the answer. Undefined when no review is held or in flight.
+ */
+async function reviewViaMod($: Host, task: string, subtask: string, text: string, leftMs: number): Promise<string | undefined> {
+  const label = taskLabel(task, subtask)
+  const { repo } = await refOf($, task)
+  const latest = attemptsFor(await loadAttempts($, { task, repo }), subtask).at(-1)
+  if (!latest || latest.verdict !== 'consistent') return undefined
+  const spawn = (await spawnByAgent($, latest.agentId)) ?? (latest.toolUseId ? await storeGet<SpawnRecord>($, K.spawn(latest.toolUseId)) : undefined)
+  if (!spawn || spawn.attempt !== latest.attempt || spawn.task !== task || spawn.subtask !== subtask) return undefined
+  const block = await heldSpawn($, spawn)
+  let started = false
+  if (block !== undefined && !reviewStarting.has(label)) {
+    const call = callOfBlock(block)
+    const marker = call ? parseReviewMarker(call.prompt) : undefined
+    if (!call || !marker) return spawnFailedAnswer({ text, task, block, reason: 'the held spawn block is not a review call' })
+    reviewStarting.add(label)
+    let res: AgentSpawnResult
+    try {
+      res = await $.agent.spawn({ prompt: call.prompt, description: call.description, subagentType: call.subagent_type, model: call.model })
+    } catch (err) {
+      res = { deny: String(err) }
+    } finally {
+      reviewStarting.delete(label)
+    }
+    if (res.deny !== undefined) return spawnFailedAnswer({ text, task, block, reason: res.deny })
+    started = true
+  }
+  const answer = (reviewRow: string): string => modReviewAnswer({ text, task, ...(block !== undefined ? { block } : {}), reviewRow })
+  const secs = (waited: number): number => Math.floor(waited / 1000)
+  let waited = 0
+  let stoppedPolls = 0
+  for (;;) {
+    const rev = await reviewInFlight($, task, subtask, latest.attempt, repo)
+    if (!rev) return started ? answer(reviewStillRunning(label, secs(waited))) : undefined
+    const rs = await spawnByAgent($, rev.agentId)
+    if (rs && rs.verdictAttempt === rev.attempt && hasVerdictText(rs)) {
+      const judged = await postedOf($, rs, undefined)
+      if (judged.kind === 'judged') return answer(judged.text)
+    }
+    const running = (await agentList($)).some(a => a.id === rev.agentId && a.status === 'running')
+    stoppedPolls = running ? 0 : stoppedPolls + 1
+    if (stoppedPolls >= 2) return answer(reviewerStopped(label, latest.sha ?? ''))
+    if (waited >= leftMs) return answer(reviewStillRunning(label, secs(waited)))
+    const step = Math.min(pollStep(waited), leftMs - waited)
+    if (!(await pauseOffBudget($, step))) return answer(reviewStillRunning(label, secs(waited)))
+    waited += step
+  }
+}
+
 async function runVerdict($: Host, input: Record<string, unknown>): Promise<string> {
   const parsed = parseVerdictTool(input)
   if ('error' in parsed) return parsed.error
@@ -8288,8 +8382,11 @@ async function runVerdict($: Host, input: Record<string, unknown>): Promise<stri
     const found = await verdictNow($, parsed.task, parsed.subtask)
     if (found.kind === 'none') return noSuchAttempt(label)
     if (found.kind === 'judged') {
-      const lines = [...drainStatus(parsed.task), ...(await commentVerdict($, parsed.task, parsed.subtask, found.text)), ...(await reviewSeenLine($, parsed.task, found.text))]
-      return lines.length > 0 ? `${found.text}\n${lines.join('\n')}` : found.text
+      // MOD-431: a review due on a reviewer the mod starts: the mod starts it (or finds it in flight), waits and answers with both rows
+      const modAnswer = /next=review\b/.test(found.text) && (await reviewByMod($)) ? await reviewViaMod($, parsed.task, parsed.subtask, found.text, Math.max(0, limit - waited)) : undefined
+      const answer = modAnswer ?? found.text
+      const lines = [...drainStatus(parsed.task), ...(await commentVerdict($, parsed.task, parsed.subtask, answer)), ...(await reviewSeenLine($, parsed.task, answer))]
+      return lines.length > 0 ? `${answer}\n${lines.join('\n')}` : answer
     }
     // MOD-301: an attempt pending with no verifier running is said so, never waited on. Seen twice, a second apart: a hand-back's verify starts a moment after its worker ends.
     const idle = await pendingWithoutVerifier($, parsed.task, parsed.subtask, label)
@@ -10141,7 +10238,7 @@ async function statusReport($: Host): Promise<string> {
     `tiers: ${(['economy', 'standard', 'frontier'] as const).map(t => `${t}→${cfg.tierMap[t]}`).join(', ')} · max workers ${maxWorkersSourcedText(cfg.maxWorkers, cfg.maxWorkersByTier, resolvedNow?.sources)} · git guard ${cfg.gitGuard ? `on (${cfg.guardBranches.join(', ')})` : 'off'} · eval ${cfg.autoEval ? 'on' : 'off'}`,
     effortText(cfg.effortByTier, cfg.reviewEffort, cfg.maxEffort),
     nudgeText(cfg.effortNudge),
-    ...(cfg.review !== 'off' ? [`review: ${cfg.review} · ${cfg.reviewTier ? `reviewer at ${cfg.reviewTier}` : "reviewer one tier below the worker's"}`] : []),
+    ...(cfg.review !== 'off' ? [`review: ${cfg.review} · ${cfg.reviewTier ? `reviewer at ${cfg.reviewTier}` : "reviewer one tier below the worker's"}${(await reviewByMod($)) ? ' · started by the mod' : ''}`] : []),
     ...aliasLines(Object.fromEntries((await Promise.all(['haiku', 'sonnet', 'opus'].map(async a => [a, await storeGet<unknown>($, K.alias(a))] as const))).filter(([, v]) => v !== undefined)), await now($)),
     `base: ${cfg.baseRef || 'origin/main → main → origin/master → master'} · repo=here ignore: ${ignoreWithCards(cfg.ignore, cfg.cardDir).join(', ') || '(none)'}`,
   ].join('\n')
@@ -11055,8 +11152,10 @@ async function prepareSpawn($: Host, o: { briefPath: string; subagentType: strin
 /**
  * A spawn the mod makes itself: decided by `decideSpawn`, started with
  * `$.agent.spawn`. MOD-12 (#22): only the debrief and eval runners start this
- * way; the engine steps the mod's own hooks past an agent it spawns, so a
- * worker never does. MOD-15: but for the fallback (selfSpawnReady), which
+ * way. On engines before 2.1.332 the engine stepped the mod's own hooks past an
+ * agent it spawns, so a worker never did; from 2.1.332 the mod's own hooks hear
+ * and see an agent the mod starts (MOD-431: the reviewer under reviewSpawn mod),
+ * and this function is unchanged. MOD-15: but for the fallback (selfSpawnReady), which
  * starts a ready worktree row the brain left unclaimed, knowing what that
  * costs: no git guard, no effort setting, cost only at the end. Should the
  * engine route it back through this plugin's spawn hook, the hook passes it
@@ -11153,6 +11252,8 @@ export const register: Register = (on, opts) => {
   resolvedNow = first.resolved
   // A (re)load starts the per-process memory over; the store keeps what must last.
   templatesLoad = undefined
+  engineVersionRead = false
+  olderNoteGiven = false
   finalizing.clear()
   remembered.clear()
   spawnCache.clear()

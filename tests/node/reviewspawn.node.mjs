@@ -1,0 +1,197 @@
+// MOD-431: the reviewSpawn option's pure helpers (hooks/lib/reviewspawn.ts). Pure: no engine, no `$`.
+// The helpers are read off the module namespace so a missing export fails its own test, not the whole file.
+import { test, expect, describe } from './kit.mjs'
+import * as S from '../../hooks/lib/reviewspawn.ts'
+import * as R from '../../hooks/lib/review.ts'
+import { parseRepoConfig } from '../../hooks/lib/repoconfig.ts'
+
+const TASK = 'MOD-9'
+const LINE = `review: call the verdict tool with task=${TASK}: the mod starts the reviewer and returns its row (reviewSpawn=mod)`
+const CALL = { subagent_type: 'general-purpose', model: 'sonnet', description: 'T review sonnet', prompt: '[[review-of v=1 task=T subtask=main attempt=1]]\nbody' }
+const BLOCK = ['spawn: Agent', '```json', JSON.stringify(CALL, null, 2), '```', 'The reviewer starts when you make this Agent call.'].join('\n')
+const ROW = `T: consistent, reviewed\n${LINE}`
+const REVIEW_ROW = 'T review: confirmed 3, refuted 0'
+
+describe('MOD-431: REVIEW_SPAWN_MIN', () => {
+  test('the floor is 2.1.332', () => {
+    expect(S.REVIEW_SPAWN_MIN).toBe('2.1.332')
+  })
+})
+
+describe('MOD-431: engineAtLeast', () => {
+  test('the floor itself is yes', () => {
+    expect(S.engineAtLeast('2.1.332', '2.1.332')).toBe(true)
+  })
+  test('a later patch is yes', () => {
+    expect(S.engineAtLeast('2.1.400', '2.1.332')).toBe(true)
+  })
+  test('a later minor is yes', () => {
+    expect(S.engineAtLeast('2.2.0', '2.1.332')).toBe(true)
+  })
+  test('a dev build of the floor is yes', () => {
+    expect(S.engineAtLeast('2.1.332-dev.20261128.t1.sha1', '2.1.332')).toBe(true)
+  })
+  test('one patch below is no', () => {
+    expect(S.engineAtLeast('2.1.331', '2.1.332')).toBe(false)
+  })
+  test('a patch 99 is no (compared as numbers, not text)', () => {
+    expect(S.engineAtLeast('2.1.99', '2.1.332')).toBe(false)
+  })
+  test('an empty string is no', () => {
+    expect(S.engineAtLeast('', '2.1.332')).toBe(false)
+  })
+  test('a non-version is no', () => {
+    expect(S.engineAtLeast('abc', '2.1.332')).toBe(false)
+  })
+  test('undefined is no', () => {
+    expect(S.engineAtLeast(undefined, '2.1.332')).toBe(false)
+  })
+})
+
+describe('MOD-431: reviewByModOn', () => {
+  test('mod on the floor is on', () => {
+    expect(S.reviewByModOn('mod', '2.1.332')).toBe(true)
+  })
+  test('mod below the floor is off', () => {
+    expect(S.reviewByModOn('mod', '2.1.331')).toBe(false)
+  })
+  test('mod with an unknown version is off', () => {
+    expect(S.reviewByModOn('mod', undefined)).toBe(false)
+  })
+  test('brain on a new engine is off', () => {
+    expect(S.reviewByModOn('brain', '2.1.400')).toBe(false)
+  })
+  test('an unset mode is off', () => {
+    expect(S.reviewByModOn(undefined, '2.1.400')).toBe(false)
+  })
+})
+
+describe('MOD-431: olderEngineNote', () => {
+  test('names the engine it was given', () => {
+    expect(S.olderEngineNote('2.1.331')).toBe("note: reviewSpawn=mod needs Claude Code 2.1.332 or later (this is 2.1.331); the brain makes the reviewer's call")
+  })
+  test("says 'unknown' for no version", () => {
+    expect(S.olderEngineNote(undefined)).toBe("note: reviewSpawn=mod needs Claude Code 2.1.332 or later (this is unknown); the brain makes the reviewer's call")
+  })
+  test("says 'unknown' for an empty version", () => {
+    expect(S.olderEngineNote('')).toContain('(this is unknown)')
+  })
+})
+
+describe('MOD-431: reviewByModLine', () => {
+  test('the stand-in line names the task and reviewSpawn=mod', () => {
+    expect(S.reviewByModLine(TASK)).toBe(LINE)
+  })
+})
+
+describe('MOD-431: callOfBlock', () => {
+  test('reads the SpawnCall inside a block', () => {
+    expect(S.callOfBlock(BLOCK)).toEqual(CALL)
+  })
+  test('no fence is undefined', () => {
+    expect(S.callOfBlock('spawn: Agent\n{"prompt":"x"}')).toBeUndefined()
+  })
+  test('a JSON that does not parse is undefined', () => {
+    expect(S.callOfBlock('```json\n{not json\n```')).toBeUndefined()
+  })
+  test('a missing prompt is undefined', () => {
+    expect(S.callOfBlock('```json\n' + JSON.stringify({ ...CALL, prompt: undefined }) + '\n```')).toBeUndefined()
+  })
+  test('an empty model is undefined', () => {
+    expect(S.callOfBlock('```json\n' + JSON.stringify({ ...CALL, model: '' }) + '\n```')).toBeUndefined()
+  })
+  test('a non-string description is undefined', () => {
+    expect(S.callOfBlock('```json\n' + JSON.stringify({ ...CALL, description: 3 }) + '\n```')).toBeUndefined()
+  })
+  test('a missing subagent_type is undefined', () => {
+    expect(S.callOfBlock('```json\n' + JSON.stringify({ ...CALL, subagent_type: '' }) + '\n```')).toBeUndefined()
+  })
+  test('round-trips a block made by reviewPlan', () => {
+    const plan = R.reviewPlan({ template: 'review {{id}}', workerTier: 'standard', tierMap: { cheap: 'haiku', standard: 'sonnet', frontier: 'opus', premium: 'fable' }, label: 'T-4', marker: { task: 'T-4', subtask: 'main', attempt: 1, sha: 'abc1234' }, vars: { id: 'T-4' } })
+    const call = S.callOfBlock(plan.block)
+    expect(call).toEqual(plan.call)
+  })
+})
+
+describe('MOD-431: withoutStandIn', () => {
+  test('removes the stand-in line and the break before it', () => {
+    expect(S.withoutStandIn(ROW, TASK)).toBe('T: consistent, reviewed')
+  })
+  test('unchanged when the line is absent', () => {
+    expect(S.withoutStandIn('T: consistent, reviewed', TASK)).toBe('T: consistent, reviewed')
+  })
+  test('a line for another task is not removed', () => {
+    expect(S.withoutStandIn(ROW, 'MOD-1')).toBe(ROW)
+  })
+})
+
+describe('MOD-431: withoutBlock', () => {
+  test('removes the block and the break before it', () => {
+    expect(S.withoutBlock(`T: row\n${BLOCK}`, BLOCK)).toBe('T: row')
+  })
+  test('removes only the first copy', () => {
+    expect(S.withoutBlock(`${BLOCK}\nT: row\n${BLOCK}`, BLOCK)).toBe(`T: row\n${BLOCK}`)
+  })
+  test('unchanged when the block is absent', () => {
+    expect(S.withoutBlock('T: row', BLOCK)).toBe('T: row')
+  })
+})
+
+describe('MOD-431: modReviewAnswer', () => {
+  test('a text holding the stand-in gets the review row in its place', () => {
+    expect(S.modReviewAnswer({ text: ROW, task: TASK, reviewRow: REVIEW_ROW })).toBe(`T: consistent, reviewed\n${REVIEW_ROW}`)
+  })
+  test('a text holding the block gets the block removed and the review row added', () => {
+    expect(S.modReviewAnswer({ text: `T: consistent, reviewed\n${BLOCK}`, task: TASK, block: BLOCK, reviewRow: REVIEW_ROW })).toBe(`T: consistent, reviewed\n${REVIEW_ROW}`)
+  })
+  test('a text holding neither is the text plus the review row', () => {
+    expect(S.modReviewAnswer({ text: 'T: consistent, reviewed', task: TASK, block: BLOCK, reviewRow: REVIEW_ROW })).toBe(`T: consistent, reviewed\n${REVIEW_ROW}`)
+  })
+})
+
+describe('MOD-431: reviewStillRunning', () => {
+  test('says the review is still running and to call verdict again', () => {
+    expect(S.reviewStillRunning('T', 240)).toBe('T: review still running after 240s; call verdict again')
+  })
+})
+
+describe('MOD-431: reviewerStopped', () => {
+  test('names the sha for a fresh review', () => {
+    expect(S.reviewerStopped('T', 'abc1234')).toBe("T: the reviewer stopped without handing back; dispatch verify=abc1234 runs a fresh review")
+  })
+  test("says 'none' for no sha", () => {
+    expect(S.reviewerStopped('T', '')).toBe("T: the reviewer stopped without handing back; dispatch verify=none runs a fresh review")
+  })
+})
+
+describe('MOD-431: spawnFailedAnswer', () => {
+  test('a stand-in text gets the block on a new line, then the could-not-start line', () => {
+    const out = S.spawnFailedAnswer({ text: ROW, task: TASK, block: BLOCK, reason: 'denied by a hook' })
+    expect(out).toBe(`T: consistent, reviewed\n${BLOCK}\nreview: the mod could not start the reviewer (denied by a hook); make the Agent call above`)
+  })
+  test('a text that already holds the block gets no second copy', () => {
+    const out = S.spawnFailedAnswer({ text: `T: row\n${BLOCK}`, task: TASK, block: BLOCK, reason: 'x' })
+    expect(out.split(BLOCK).length - 1).toBe(1)
+  })
+  test('the reason is cut at 200 characters, first line only', () => {
+    const long = 'a'.repeat(300) + '\nsecond line'
+    const out = S.spawnFailedAnswer({ text: ROW, task: TASK, block: BLOCK, reason: long })
+    const last = out.split('\n').at(-1)
+    expect(last).toBe(`review: the mod could not start the reviewer (${'a'.repeat(200)}); make the Agent call above`)
+  })
+})
+
+describe('MOD-431: the reviewSpawn repo key', () => {
+  test('mod is taken from the repo file', () => {
+    expect(parseRepoConfig('{"reviewSpawn":"mod"}').config.reviewSpawn).toBe('mod')
+  })
+  test('brain is taken from the repo file', () => {
+    expect(parseRepoConfig('{"reviewSpawn":"brain"}').config.reviewSpawn).toBe('brain')
+  })
+  test('a wrong value is ignored with the error line', () => {
+    const { config, errors } = parseRepoConfig('{"reviewSpawn":"auto"}')
+    expect(config.reviewSpawn).toBeUndefined()
+    expect(errors.join('\n')).toContain('reviewSpawn')
+    expect(errors.join('\n')).toContain('needs brain or mod (ignored)')
+  })
+})

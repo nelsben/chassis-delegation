@@ -159,6 +159,10 @@ A `budget` that is not `<n>-attempts` falls back to `defaultBudget`; `/dispatch`
 
 Every brief carries one fixed stop rule in its Rules: if the gate or the red test still fails after two rounds of fixes, the worker stops, does not try a third, and hands back with `gate=fail` and one `tried: <what you changed> -> <what still fails>` line per round. A `gate=fail` hand-back is what steps the card up a tier; the stop rule adds no tier of its own, and no option turns it off. The mod counts the `tried:` lines and records them as `tried: <count>` on the attempt record and the ledger row, and the verdict says `tried: 2 rounds before handing back`; the count never changes a verdict, a `next=`, an escalation or a budget.
 
+### Who starts the reviewer
+
+After a consistent verdict with review on, a read-only reviewer checks the hand-back (see [Review](review-and-merge.md#review)). With `reviewSpawn: brain` (the default) the reviewer's Agent call is in the verdict row for the brain to make. With `reviewSpawn: mod` the mod starts the reviewer itself on Claude Code 2.1.332 or later: the row carries one line in its place, and the verdict tool starts the reviewer, waits for it and answers with the worker's row and the review's row. An older engine, a version that cannot be read, or a refused start keeps the Agent call in the row.
+
 ### Spike cards
 
 A spike is a card whose deliverable is answers, not code: it asks questions, and the worker hands back a findings file that cites its sources. Write one by hand or with the card tool (`purpose: "spike"`, with `questions`, `findings`, and optionally `sources` and `verdicts`). The card:

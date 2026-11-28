@@ -414,6 +414,19 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     expect(spawnCallOf(delivered(w))?.model).toBe('opus')
   })
 
+  test('reviewSpawn: mod below 2.1.332 keeps the spawn block and says once that the brain makes the call', async ($, on) => {
+    on('session.version' as never, (() => ({ value: { version: '2.1.331' } })) as never)
+    const w = handBackWorld(on, { gate: 0 })
+    await $.session.start(sessionStart)
+    await set($, 'review', 'on')
+    await set($, 'reviewSpawn', 'mod')
+    await set($, 'verdictVerbosity', 'full')
+    await handBack($)
+    expect(rowsOf(w).join('\n')).toContain('spawn: Agent')
+    expect(rowsOf(w).join('\n')).not.toContain('reviewSpawn=mod)')
+    expect(rowsOf(w).join('\n').split('needs Claude Code 2.1.332 or later').length - 1).toBe(1)
+  })
+
   test('allowFable: off rewrites fable to opus (card, caller, reviewer) and says how to allow it; on keeps it, marks the rows, and leaves a frontier card on opus', async ($, on) => {
     const premium = (task: string) => `[[brief v=1 task=${task} subtask=main purpose=build tier=premium budget=2-attempts]]\nDo it.`
     const marker = '[[review-of v=1 task=T-4 subtask=main attempt=1 worker=agent-4 sha=1234abcd]]\nReview it.'

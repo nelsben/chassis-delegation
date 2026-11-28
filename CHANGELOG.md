@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **`reviewSpawn` (`brain` or `mod`): with `mod`, on Claude Code 2.1.332 or later, the verdict row carries one line in place of the reviewer's spawn block (about 9,000 characters), and the verdict tool starts the reviewer through the engine, waits for it and answers with the worker's row and the review's row; the default, an older engine and a refused start keep the spawn block.** (MOD-431, #618)
+
 ## 0.9.74 — 2026-11-28
 
 ### Changed

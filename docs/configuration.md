@@ -80,6 +80,7 @@ Shows the options in force and where each value came from; works in VS Code.
 | `delegateOnly` | repo | `warn` | `off`, `warn`, `deny`: stops an opus or fable brain editing source. See [The brain's spend](spend.md#the-brains-spend). |
 | `review` | repo | `on-frontier` | `off`, `on`, `on-frontier` (frontier and premium cards only): a read-only reviewer checks each hand-back. See [Review](review-and-merge.md#review). |
 | `reviewTier` | repo | `""` (one below the worker, not below economy) | `economy`, `standard`, `frontier`, `premium`: the reviewer's tier. |
+| `reviewSpawn` | repo | `brain` | `brain` or `mod` (MOD-431): who starts the reviewer. `brain` puts the reviewer's Agent call in the verdict row for the brain to make. `mod` starts it from the verdict tool on Claude Code 2.1.332 or later (one line in the row in place of the call); an older engine or a refused start keeps the call. |
 | `reviewEffort` | repo | `medium` | `low`, `medium`, `high`, `xhigh`, `max`: the effort a reviewer steps at, held to `maxEffort`; the reviewer's spawn notice shows it. `""` in the repo file leaves the engine's default. `/delegation` shows `effort: … · review medium · cap high`. |
 | `autoEscalate` | user | `false` | perform the resume instead of advising it. |
 | `wakeOnVerdict` | user | `false` | on: a verdict row also starts a brain turn. |

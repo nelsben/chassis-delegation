@@ -29,7 +29,7 @@ describe('MOD-12 + MOD-15: the mod spawns no worker but the fallback', () => {
     expect([...new Set(callersIn(planted, SPAWN_SELF))].sort()).toEqual(['drainQueue', ...NAMED])
   })
 
-  test('$.agent.spawn is called only inside spawnSelf', () => {
-    expect([...new Set(callers(/\$\.agent\.spawn\(/g))]).toEqual(['spawnSelf'])
+  test('$.agent.spawn is called only inside spawnSelf and reviewViaMod (MOD-431: the verdict tool starts a reviewer under reviewSpawn mod)', () => {
+    expect([...new Set(callers(/\$\.agent\.spawn\(/g))].sort()).toEqual(['reviewViaMod', 'spawnSelf'])
   })
 })
