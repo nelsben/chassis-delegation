@@ -633,12 +633,16 @@ export function doneStatementCount(lines: readonly string[]): number {
 /** MOD-98: the verbs that make a done-when statement a write: written, changed, created, added, updated (and their kin). */
 const WRITE_VERB = /\b(?:writ(?:e|es|ten|ing)|wrote|chang(?:e|es|ed|ing)|creat(?:e|es|ed|ing)|add(?:s|ed|ing)?|updat(?:e|es|ed|ing)|edit(?:s|ed|ing)?|modif(?:y|ies|ied|ying))\b/i
 
+/** MOD-450: the verbs that make a done-when statement a run or a read of a path (run, pass, exit, read): the path is not written, and the mention is not a warning. */
+const RUN_VERB = /\b(?:run|runs|ran|running|execute|executes|executed|executing|pass|passes|passed|passing|exit|exits|exited|read|reads)\b/i
+
 /** MOD-318: the words that say a path is not written (a forbid, a read-only or untouched path); the negation wins over a write verb in the same window. */
 const NEGATION = /\b(?:forbidden|forbid|untouched|unchanged|not touched|not changed|not written|never written|never changed|stays|left alone|read-only|only read)\b/i
 
 /** MOD-98: whether a done-when statement naming `path` says it is written: a write verb within a few words of the path. MOD-318: 'negated' when a mention says it is not written (and none says it is), 'other' otherwise. */
-function mentionOf(path: string, statements: readonly string[]): 'write' | 'negated' | 'other' {
+function mentionOf(path: string, statements: readonly string[]): 'write' | 'negated' | 'run' | 'other' {
   let negated = false
+  let ran = false
   // the words next to the path, up to the clause end or the next path
   const near = (words: string[]): string[] => {
     const stop = words.findIndex(w => w.includes('/'))
@@ -651,9 +655,10 @@ function mentionOf(path: string, statements: readonly string[]): 'write' | 'nega
       const win = `${before} ${after}`
       if (NEGATION.test(win)) { negated = true; continue }
       if (WRITE_VERB.test(win)) return 'write'
+      if (RUN_VERB.test(win)) ran = true
     }
   }
-  return negated ? 'negated' : 'other'
+  return negated ? 'negated' : ran ? 'run' : 'other'
 }
 
 /**
