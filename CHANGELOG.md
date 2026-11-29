@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **A type-check gate: `node bin/typecheck.mjs <checkout>` type-checks a checkout or a worker's worktree against the main checkout's engine types; this repo's gate map names it `typecheck`.** (MOD-434, #623)
+
+### Fixed
+
+- **With `reviewSpawn` set to `mod`, the line a verdict row carries in place of the reviewer's spawn block names `subtask=<subtask>` when the subtask is not `main`.** (MOD-433, #621)
+
 ## 0.9.75 — 2026-11-28
 
 ### Added
