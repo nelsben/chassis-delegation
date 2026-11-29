@@ -45,6 +45,13 @@ No other line changes, in these files or any other.
 
 The two docs passages and the CHANGELOG bullet read word for word as above, nothing else changed, and the validate gate passes.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 15 s · verify pass reused at merge
+- Test files changed: none
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff. The install.md Every-session row and upgrading.md step 3 carry the card's text word for word; the window reload stays the sure path when the watch switch is off or a code: line still shows. The CHANGELOG bullet is last under Unreleased, Fixed; released sections are untouched. Three files, nothing else. Reviewer: 9 confirmed, 0 refuted, 1 unverifiable (run count). Accept.
