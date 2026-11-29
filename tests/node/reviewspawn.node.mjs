@@ -256,3 +256,22 @@ describe('MOD-433: the stand-in line names the subtask', () => {
     expect(out).toBe(`T: consistent\n${BLOCK}\nreview: the mod could not start the reviewer (nope); make the Agent call above`)
   })
 })
+
+describe('MOD-435: unstartedAnswer', () => {
+  test('the row without the stand-in, the block, then the note', () => {
+    const out = S.unstartedAnswer({ text: ROW, task: TASK, block: BLOCK, reason: 'no held block' })
+    expect(out).toBe(`T: consistent, reviewed\n${BLOCK}\nnote: the mod could not start the reviewer (no held block); make this Agent call`)
+    expect(out.includes('(reviewSpawn=mod)')).toBe(false)
+  })
+  test('a block already in the row is not doubled; the reason is its first line, at most 200 characters', () => {
+    const out = S.unstartedAnswer({ text: `T: consistent\n${BLOCK}\n${LINE}`, task: TASK, block: BLOCK, reason: `${'x'.repeat(300)}\nsecond` })
+    expect(out.split('spawn: Agent').length).toBe(2)
+    expect(out.endsWith(`(${'x'.repeat(200)}); make this Agent call`)).toBe(true)
+  })
+  test('a subtask line is removed too', () => {
+    const line = S.reviewByModLine(TASK, 'b')
+    const out = S.unstartedAnswer({ text: `T: consistent\n${line}`, task: TASK, subtask: 'b', block: BLOCK, reason: 'r' })
+    expect(out.includes(line)).toBe(false)
+    expect(out.includes(BLOCK)).toBe(true)
+  })
+})

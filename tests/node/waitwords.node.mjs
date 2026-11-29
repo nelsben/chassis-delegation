@@ -38,3 +38,26 @@ describe('MOD-418: not a wait', () => {
     "You've hit your usage limit. The suite is still running in the background; resets at 5pm.",
   ]) test(`is not a wait: ${t.slice(0, 60)}`, () => expect(saysWaiting(t)).toBe(false))
 })
+
+// MOD-435: a no-report turn while an agent the worker spawned still runs is a wait
+import { heldByOwnRun, ownRunGoing } from '../../hooks/lib/waitstate.ts'
+describe('MOD-435: ownRunGoing and heldByOwnRun', () => {
+  const kid = (status, parentId = 'agent-4') => ({ id: 'k', status, parentId })
+  test('a running child of the worker counts; another parent, no parent or a finished child does not', () => {
+    expect(ownRunGoing('agent-4', [kid('running')])).toBe(true)
+    expect(ownRunGoing('agent-4', [kid('running', 'agent-9')])).toBe(false)
+    expect(ownRunGoing('agent-4', [{ id: 'k', status: 'running' }])).toBe(false)
+    expect(ownRunGoing('agent-4', [kid('completed')])).toBe(false)
+    expect(ownRunGoing('agent-4', [])).toBe(false)
+  })
+  test('any wording with a running child is held, with no signal it is not', () => {
+    expect(heldByOwnRun('Started the build.', 'agent-4', [kid('running')])).toBe(true)
+    expect(heldByOwnRun('Started the build.', 'agent-4', [])).toBe(false)
+  })
+  test('a report, a pause line or a usage-limit text is never held', () => {
+    const k = [kid('running')]
+    expect(heldByOwnRun(`Done.\n${REPORT}`, 'agent-4', k)).toBe(false)
+    expect(heldByOwnRun('[[pause v=1 task=T-4 reason=my render]]', 'agent-4', k)).toBe(false)
+    expect(heldByOwnRun("You've hit your usage limit. Resets at 5pm.", 'agent-4', k)).toBe(false)
+  })
+})

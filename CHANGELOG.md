@@ -9,6 +9,7 @@
 ### Fixed
 
 - **With `reviewSpawn` set to `mod`, the line a verdict row carries in place of the reviewer's spawn block names `subtask=<subtask>` when the subtask is not `main`.** (MOD-433, #621)
+- **A worker whose turn ends while its own background run goes on is held, not judged no-report; with `reviewSpawn` set to `mod`, a late hand-back starts the reviewer, and a verdict the mod cannot start a reviewer for carries the reviewer's spawn block.** (MOD-435, #626)
 
 ## 0.9.75 — 2026-11-28
 

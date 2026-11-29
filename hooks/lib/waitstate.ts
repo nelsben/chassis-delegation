@@ -42,6 +42,21 @@ export function saysWaiting(text: string): boolean {
   return WAIT_NOUN.test(last) || RUNNING_NOW.test(last) || (WAIT_IT.test(last) && BACKGROUND.test(last))
 }
 
+/** The part of an engine agent listing (`$.agent.list()`) the own-run check reads. */
+export type ListedAgent = { id: string; status: string; parentId?: string }
+
+/** MOD-435: an agent the worker spawned itself (its parentId is the worker) that is still running. */
+export const ownRunGoing = (agentId: string, agents: readonly ListedAgent[]): boolean => agents.some(a => a.parentId === agentId && a.status === 'running')
+
+/**
+ * MOD-435: a turn that ended with no report, no pause line and no usage-limit text while an agent of the worker's own still
+ * runs is a wait (MOD-99), not a no-report. The turn's words are read only as saysWaiting reads them: never matched here.
+ */
+export function heldByOwnRun(text: string, agentId: string, agents: readonly ListedAgent[]): boolean {
+  if (extractReport(text) !== undefined || extractPause(text) !== undefined || detectRateLimit(text) !== undefined) return false
+  return ownRunGoing(agentId, agents)
+}
+
 const minutes = (ms: number): number => Math.max(0, Math.round(ms / MIN_MS))
 
 /** `T-4 waiting on blender-live held by T-1`, else `T-4 waiting on its own background job (3 min)`. */

@@ -82,6 +82,16 @@ export function spawnFailedAnswer(o: { text: string; task: string; subtask?: str
   return `${withBlock}\nreview: the mod could not start the reviewer (${first.slice(0, 200)}); make the Agent call above`
 }
 
+/**
+ * MOD-435: the verdict tool's answer when the verdict row says the mod starts the reviewer and it could neither start one nor find one:
+ * the worker's row (the stand-in line removed), the reviewer's spawn block, then the note, so the brain makes the call. Never the stand-in alone.
+ */
+export function unstartedAnswer(o: { text: string; task: string; subtask?: string; block: string; reason: string }): string {
+  const base = withoutStandIn(o.text, o.task, o.subtask)
+  const first = (o.reason.split('\n')[0] ?? '').slice(0, 200)
+  return `${base.includes(o.block) ? base : `${base}\n${o.block}`}\nnote: the mod could not start the reviewer (${first}); make this Agent call`
+}
+
 /** How many polls in a row the reviewer's agent must be seen not running, with no verdict on its record, before it counts as stopped. */
 export const REVIEW_STOPPED_POLLS = 3
 
