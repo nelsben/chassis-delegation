@@ -5,7 +5,7 @@
 import { isBaseRef, isSha, isTaskId } from './allow'
 import { advisorRuleLine } from './advisor'
 import { blockedLine } from './blocked'
-import { isSpacedPath, listForHeader, parseBudget, parseHeader } from './brief'
+import { isAbsPath, isSpacedPath, listForHeader, parseBudget, parseHeader } from './brief'
 import { worktreePath as worktreePathOf } from './paths'
 import { DEFAULT_AGENT_TYPES, DEFAULT_DOMAINS } from './repoconfig'
 import { FINDINGS_GATE, spikeQuestions } from './spike'
@@ -182,7 +182,7 @@ export function spikeRefusal(card: Card): string | undefined {
   if (spike === undefined) return undefined
   const f = spike.findings
   if (f === '') return 'a spike card names its findings file: findings: <repo path>'
-  if (f.startsWith('/') || f.startsWith('~') || f.split('/').includes('..')) return 'findings: must be a path inside the repo'
+  if (isAbsPath(f) || f.startsWith('~') || f.split('/').includes('..')) return 'findings: must be a path inside the repo'
   if (card.repo === 'none') return 'a spike card writes its findings in a repo: drop repo: none'
   if (!pathMatchesAny(f, card.scope)) return `findings: ${f} is not in the card's scope`
   if (!card.gate.includes(FINDINGS_GATE)) return "a spike card's gate names findings"
