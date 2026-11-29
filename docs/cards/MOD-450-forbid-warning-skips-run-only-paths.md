@@ -45,6 +45,18 @@ The regex's exact spelling within item 1.
 
 A done-when that only runs, passes, exits or reads a forbidden path gives no forbid warning; a write mention and a bare mention keep today's lines; the CHANGELOG line is in; the validate, node and typecheck gates pass.
 
+## Testing
+
+- Planned: tests/node/forbidrun.node.mjs: forbidCollisions with forbid tests/** and done-when 'tests/gate_any.sh runs and passes' gives no warning
+- Red test: failed before the change (.delegation/MOD-450/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 5 s · verify pass reused at merge
+- Gate node: pass · 2418 pass, 0 fail, 1301 skipped (engine tests: claude plugin test runs them) · 20 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 17 s · verify pass reused at merge
+- Test files changed: 1 (tests/node/forbidrun.node.mjs); tests added: 4
+- Worker ran:
+  - node suite for forbidrun.node.mjs alone -> 4 pass, 0 fail.
+  - could not run claude plugin test (engine suite not in this card's gate set; not needed for the pure logic change).
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff of card.ts and the new node test. RUN_VERB is the card's word list as written; mentionOf checks negation, then a write verb, then a run verb, and ranks write over negated over run over other across statements. forbidCollisions treats 'run' as it treats 'negated' (no warning), and forbidFix is untouched. Tests pin a run-only, an exit-only and a read-only mention to no warning, write over run to its own line, and a bare mention to the covers line. Not in scope, seen at this card's own dispatch: the dispatch's separate red_test-outside-scope warning still fires for a path that is only sample text in the red test. Reviewer: 14 confirmed, 0 refuted. Accept.
