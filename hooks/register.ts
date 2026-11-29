@@ -15,7 +15,7 @@ import type { BandItem, DelegationVerdict, DelegationWorker, QueuedSpawn } from 
 import { addBounded, setBounded, MAP_CAPS } from './lib/cut'
 import { blocksFor, openItemLines } from './lib/dashboard'
 import { addDrive, callKind, driveCall, driveLines, driveOutput, driveSpeaks, driveStep, driveTurn, emptyDrive, emptyWatch, ranBefore, freshSessionRow, stampKind, DRIVE_THRESHOLD_TOKENS, FRESH_SESSION_TOKENS, type DriveRecord, type StampKind, type Watch } from './lib/drive'
-import { extractPause, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
+import { extractPause, heldByOwnRun, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
 import { bandTree, nudgeBandTree, rationBandTree } from './lib/band'
 import { lockHeld, writeWithRetry } from './lib/storewrite'
 import { describesWork, nudgeLine, parentNudge } from './lib/landnudge'
@@ -414,7 +414,7 @@ import { dropLocalQuotes, gitConfigValue, parseRedactList, redact, type RedactRu
 import { allowOf, missingBlocks, missingBlockRefusal, noLocalRefusal, renderLocal, trackedRefusal, unreadableRefusal } from './lib/brieflocal'
 import { cardsOf, syncCardIndex, type CardIndex } from './lib/cardcache'
 import { capLine as capVerdictLine, listed, packSpawn, packVerdict, unpackSpawn } from './lib/verdicttext'
-import { callOfBlock, modReviewAnswer, olderEngineNote, reviewByModLine, reviewByModOn, reviewerStopped, reviewStillRunning, reviewWaitStep, spawnFailedAnswer } from './lib/reviewspawn'
+import { callOfBlock, modReviewAnswer, olderEngineNote, reviewByModLine, reviewByModOn, reviewerStopped, reviewStillRunning, reviewWaitStep, spawnFailedAnswer, unstartedAnswer, withoutStandIn } from './lib/reviewspawn'
 import { statusRead, unknownStatusNote } from './lib/statusmap'
 import { abortedDeny, budgetDelay, decisionId, isStopped, outOfTimeDeny, stopper, turns, type Stopper } from './lib/serial'
 import { behindLine, changelogSlice, classifyRoot, codeSkewLine, folderVersion, inDevMods, migrateConfig, updateLine, upToDateLine } from './lib/update'
@@ -2668,6 +2668,14 @@ async function noteUsage($: Host) {
 async function agentList($: Host): Promise<{ id: string; status: string; description: string }[]> {
   try {
     return (await $.agent.list()).map(a => ({ id: a.id, status: a.status, description: a.description }))
+  } catch {
+    return []
+  }
+}
+/** MOD-435: the engine's agent listing with each agent's parent (the subagent that spawned it), for the own-run check. */
+async function agentTree($: Host): Promise<{ id: string; status: string; parentId?: string }[]> {
+  try {
+    return (await $.agent.list()).map(a => ({ id: a.id, status: a.status, ...(typeof a.parentId === 'string' ? { parentId: a.parentId } : {}) }))
   } catch {
     return []
   }
@@ -7492,6 +7500,21 @@ const renderedOf = (s: SpawnRecord): Rendered => {
   const full = unpackSpawn(s.verdictBlock ?? s.verdictSummary ?? '', s.verdictSpawn)
   return { full, line: unpackSpawn(s.verdictLine ?? full.split('\n')[0] ?? '', s.verdictSpawn) }
 }
+/**
+ * MOD-435: a verify's verdict row that holds the reviewer's spawn block (reviewSpawn mod) is kept on the worker's own record too, and is the
+ * worker's posted row for that attempt: the verdict tool reads the worker's record, not the verify's, and would otherwise answer with the
+ * attempt's earlier row and never start the reviewer.
+ */
+async function mirrorVerifyReview($: Host, verify: SpawnRecord, rendered: Rendered): Promise<void> {
+  const mine = await storeGet<SpawnRecord>($, K.spawn(verify.key))
+  const held = mine?.verdictSpawn
+  if (!mine || typeof held !== 'string' || held === '' || !verify.agentId) return
+  const worker = await storedSpawnByAgent($, verify.agentId)
+  if (!worker || worker.key === verify.key || worker.attempt !== verify.attempt || worker.task !== verify.task || worker.subtask !== verify.subtask) return
+  await storeSet($, K.spawn(worker.key), { ...worker, verdictAttempt: worker.attempt, ...(mine.verdictBlock !== undefined ? { verdictBlock: mine.verdictBlock } : {}), ...(mine.verdictLine !== undefined ? { verdictLine: mine.verdictLine } : {}), verdictSpawn: held })
+  spawnCache.delete(verify.agentId)
+  await storeSet($, K.postedRow(await attemptKey($, worker)), packSpawn(deliveryFor(cfg.verbosity, rendered).row ?? rendered.line, held))
+}
 /** MOD-426: the spawn block the stored spawn record holds now (non-empty only; read fresh from the store). */
 async function heldSpawn($: Host, spawn: SpawnRecord): Promise<string | undefined> {
   const held = (await storeGet<SpawnRecord>($, K.spawn(spawn.key)))?.verdictSpawn
@@ -8386,6 +8409,30 @@ async function reviewViaMod($: Host, task: string, subtask: string, text: string
   }
 }
 
+/**
+ * MOD-435: a judged consistent row that carries the stand-in line, when reviewViaMod could neither start the reviewer (no held
+ * block) nor find one: the row, the reviewer's spawn block (built as a brain-mode verdict builds it) and a note, so the verdict
+ * tool never answers with the stand-in alone. Undefined when the row has no stand-in, a start is under way, or the attempt is gone.
+ */
+async function unstartedReview($: Host, task: string, subtask: string, text: string): Promise<string | undefined> {
+  const label = taskLabel(task, subtask)
+  if (reviewStarting.has(label) || !text.includes(reviewByModLine(task, subtask))) return undefined
+  const { repo } = await refOf($, task)
+  const latest = attemptsFor(await loadAttempts($, { task, repo }), subtask).at(-1)
+  if (!latest || latest.verdict !== 'consistent') return undefined
+  const spawn = (await spawnByAgent($, latest.agentId)) ?? (latest.toolUseId ? await storeGet<SpawnRecord>($, K.spawn(latest.toolUseId)) : undefined)
+  const sha = latest.sha ?? ''
+  const base = withoutStandIn(text, task, subtask)
+  if (!spawn || spawn.attempt !== latest.attempt || spawn.task !== task || spawn.subtask !== subtask) return `${base}\nnote: the mod could not start the reviewer (its record is gone); dispatch verify=${sha === '' ? 'none' : sha} runs a fresh review`
+  const said = spawn.agentId ? await workerText($, spawn.agentId, '') : ''
+  const block = extractReport(said) ?? ''
+  const report = block !== '' ? parseReport(block) : undefined
+  const built = await prepareReview($, spawn, { block, sha: report?.sha?.trim() || sha, branch: report?.branch?.trim() ?? '', text: said })
+  if ('why' in built) return `${base}\nnote: the mod could not start the reviewer (${built.why.split('\n')[0]?.slice(0, 200) ?? ''}); dispatch verify=${sha === '' ? 'none' : sha} runs a fresh review`
+  debug($, `${label}: no held reviewer block and no reviewer found; the verdict carries a rebuilt spawn block`)
+  return unstartedAnswer({ text, task, subtask, block: built.block, reason: 'the held spawn block is gone and no reviewer was found' })
+}
+
 async function runVerdict($: Host, input: Record<string, unknown>): Promise<string> {
   const parsed = parseVerdictTool(input)
   if ('error' in parsed) return parsed.error
@@ -8398,7 +8445,9 @@ async function runVerdict($: Host, input: Record<string, unknown>): Promise<stri
     if (found.kind === 'none') return noSuchAttempt(label)
     if (found.kind === 'judged') {
       // MOD-431: a review due on a reviewer the mod starts: the mod starts it (or finds it in flight), waits and answers with both rows
-      const modAnswer = /next=review\b/.test(found.text) && (await reviewByMod($)) ? await reviewViaMod($, parsed.task, parsed.subtask, found.text, Math.max(0, limit - waited)) : undefined
+      const byMod = /next=review\b/.test(found.text) && (await reviewByMod($))
+      // MOD-435: neither started nor found: the row carries the reviewer's spawn block and a note, never the stand-in alone
+      const modAnswer = byMod ? ((await reviewViaMod($, parsed.task, parsed.subtask, found.text, Math.max(0, limit - waited))) ?? (await unstartedReview($, parsed.task, parsed.subtask, found.text))) : undefined
       const answer = modAnswer ?? found.text
       const lines = [...drainStatus(parsed.task), ...(await commentVerdict($, parsed.task, parsed.subtask, answer)), ...(await reviewSeenLine($, parsed.task, answer))]
       return lines.length > 0 ? `${answer}\n${lines.join('\n')}` : answer
@@ -9715,6 +9764,7 @@ async function runVerifyDispatch($: Host, id: string, sha: string): Promise<stri
     ...(other ? { repo: other.path } : {}),
   }
   const rendered = await finalize($, spawn, report)
+  await mirrorVerifyReview($, spawn, rendered)
   const rejudged = target.rejudge ? [`re-judging attempt ${attempt}/${spawn.budget} at ${sha}`] : []
   return [...rejudged, ...(redNote ? [redNote] : []), `${head}: no spawn — the verifier ran on ${here ? `the shared checkout ${root}` : `worktree ${repo}`} at ${sha.slice(0, 7)} (base ${delta.base})`, `synthetic report: ${report}`, rendered.full].join('\n')
 }
@@ -11620,7 +11670,8 @@ export const register: Register = (on, opts) => {
       const foreground = spawn !== undefined && [...waiting].some(id => id === spawn?.key || resumeCalls.get(id) === spawn?.key)
       // MOD-99 (#161): a briefed background worker that ends a turn saying it waits, with no report, is waiting, not handing back
       let waitedOnly = false
-      if (!warned && spawn && !spawn.adhoc && !spawn.review && !foreground && spawn.verdictAttempt !== spawn.attempt && saysWaiting(await saidOnce())) {
+      // MOD-435: or its turn ended with no report while an agent it spawned itself still runs ($.agent.list's parentId): the same wait
+      if (!warned && spawn && !spawn.adhoc && !spawn.review && !foreground && spawn.verdictAttempt !== spawn.attempt && (saysWaiting(await saidOnce()) || (extractReport(await saidOnce()) === undefined && heldByOwnRun(await saidOnce(), agentId, await agentTree($))))) {
         waitedOnly = true
         await noteWait($, spawn, agentId)
       }
