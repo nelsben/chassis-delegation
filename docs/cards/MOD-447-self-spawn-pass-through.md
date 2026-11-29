@@ -58,6 +58,20 @@ Whether `selfKey` adds a prefix; the counter's name; the exact debug wording; th
 
 The mod's own `agent.spawn` hook passes a `spawnSelf` spawn through whatever `cwd` the engine hands it, so a dispatch under `workerSpawn: mod` starts the worker instead of timing out; the queue's `promptKey` is unchanged; a live mismatch leaves a debug line with both cwds. All gates pass.
 
+## Testing
+
+- Planned: tests/node/selfspawn.node.mjs: selfKey gives the same key for one prompt whatever cwd is given, absent or with a trailing slash
+- Red test: failed before the change (.delegation/MOD-447/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 12 s · verify pass reused at merge
+- Gate node: pass · 2411 pass, 0 fail, 1287 skipped (engine tests: claude plugin test runs them) · 24 s · verify pass reused at merge
+- Gate test: pass · 2413 pass, 0 fail, Ran 2413 tests across 116 files. [205.97s] · 3.4 min · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 13 s · verify pass reused at merge
+- Test files changed: 2 (tests/node/selfspawn.node.mjs, tests/workerspawn.test.ts); tests added: 4
+- Worker ran:
+  - `claude plugin test <dir> tests/workerspawn.test.ts` -> the file argument does not narrow the run; the whole engine suite ran (about 5 minutes) and passed
+  - could not run the engine test against the old code (it would hang or deny on the old key), so I have not confirmed it fails there
+  - the unmatched-spawn debug line also fires for a brain spawn that arrives during a `spawnSelf` turn. It is debug only and changes no behaviour.
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff of register.ts and scheduler.ts. spawnSelf and the mod's own agent.spawn hook now key selfDecided and selfIds by selfKey(prompt), so a folder the engine changes or drops no longer misses the pass-through and no longer waits behind the spawnTurns turn spawnSelf holds. promptKey is unchanged and still keys runnerStarted. Two debug lines leave evidence for the next live failure: a pass-through whose folder differs, and an unmatched spawn while a spawnSelf turn is open (debug only, no change to the decision). The reviewer's one misreport is the card's own wrong premise that promptKey keys the queue (the queue is keyed by task and subtask); the code is right. The engine test re-raises the spawn with a changed folder while the mod's own spawn is in flight. It was not seen to fail on the old code, and the live proof waits for 0.9.78 to load. Review: 16 confirmed, 0 refuted, 4 unverifiable, 1 misreported. Accept.
