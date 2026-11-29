@@ -180,3 +180,29 @@ describe('MOD-440 (#635): a ready worktree row is started by the mod under worke
     expect(row).not.toContain("outside the mod's hooks")
   })
 })
+
+describe('MOD-447 (#648): the mod\'s own spawn is passed through by its prompt alone', () => {
+  test('mod at 2.1.332: the engine raises the mod\'s spawn hook for the worker spawn with another folder; the dispatch still answers 4. started and records startedBy mod', BRIEFS, async ($, on) => {
+    on('session.version' as never, (() => ({ value: { version: '2.1.332' } })) as never)
+    const w = world(on as never, { files: cardFiles(), dirs: cardDirs, run: () => undefined, store: offered, skip: ['agent.spawn'] })
+    // from 2.1.332 the engine hands a spawn the mod made back to the mod's own hook, with a folder that is not the one it passed
+    let raised = 0
+    ;(on as unknown as (n: string, h: unknown) => void)('agent.spawn', async (_$h: unknown, e: Record<string, unknown>, next: { origin?: { plugin?: string } }) => {
+      if (next.origin?.plugin === 'chassis-delegation' && raised === 0) {
+        raised += 1
+        const again = await $.agent.spawn(spawnInput({ prompt: e.prompt, description: e.description, model: e.model, cwd: `${String(e.cwd)}/`, tool_use_id: '' }))
+        return again
+      }
+      w.spawns.push({ ...e })
+      return { model: String(e.model ?? ''), agentId: `agent-${w.spawns.length}` }
+    })
+    await $.session.start(sessionStart)
+    await set($, 'workerSpawn', 'mod')
+    const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
+    expect(text).toContain('4. started:')
+    expect(text).not.toContain('ran out of time')
+    expect(raised).toBe(1)
+    const recs = (w.store.get(`delegation.tasks.BE-101@${ROOT}`) ?? []) as Record<string, unknown>[]
+    expect(recs[0]).toMatchObject({ attempt: 1, kind: 'spawn', startedBy: 'mod' })
+  })
+})
