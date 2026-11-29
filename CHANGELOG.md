@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The type-check gate uses the newest engine types it can find (the checkout's, the main checkout's, the folders or files named in `CHASSIS_TYPES`, and the single file the engine writes for the plugin-authoring skill) and prints the version and source it used.** (MOD-438, #631)
+
 ## 0.9.76 — 2026-11-28
 
 ### Added
