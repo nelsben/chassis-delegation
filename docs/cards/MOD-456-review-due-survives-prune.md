@@ -108,6 +108,19 @@ Run each changed test file alone and `node bin/typecheck.mjs .` in the foregroun
 - The CHANGELOG line is in.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/retentionawait.node.mjs: awaitingTasks over a ledger whose latest row for T-1 is a consistent verdict with next review, and no merged row after it, gives T-1
+- Red test: failed before the change (.delegation/MOD-456/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 11 s · verify pass reused at merge
+- Gate node: pass · 2436 pass, 0 fail, 1305 skipped (engine tests: claude plugin test runs them) · 23 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 6 s · verify pass reused at merge
+- Gate test: pass · 2431 pass, 0 fail, Ran 2431 tests across 119 files. [311.47s] · 5.2 min · verify pass reused at merge
+- Test files changed: 3 (tests/node/retentionawait.node.mjs, tests/node/reviewspawn.node.mjs, tests/reviewgone.test.ts); tests added: 22
+- Worker ran:
+  - `claude plugin test` on a scratch copy of the plugin holding only `tests/reviewgone.test.ts` (the runner takes a folder, not a file) -> 4 pass; the same four fa
+  - could not run an engine test of `pruneOnce` keeping an awaiting task under store pressure (the card's test list has none; `awaitingTasks` is covered by the pure
+
 ## Review
 
 Brain review (Opus 5.5): diff read whole. awaitingTasks is pure and matches the card (latest next row by at, file order on ties, merged at or after takes it out); pruneOnce adds it to open with a debug line on a failed ledger read. judgedFromLedger rebuilds the attempt from the newest spawn row and its verdict row without the verdictAfter refusal, skips an attempt the ledger already reviewed, and is read only when loadAttempts gives nothing, so runVerdict's order is unchanged. unstartedReview now also acts on a ledger-answered row (fallbackTail), and both the gone and failed notes advise dispatching again instead of verify=. Reviewer caveat accepted as a known gap, not a defect: with every record gone, a reviewer started earlier whose review row is not yet written is not seen, so a second block can be offered; narrow window, card it if seen. No engine test of the prune keeping an awaiting task (the card listed none).
