@@ -245,9 +245,9 @@ import { ceilingMs, gateIdOf, gateOutput, gateProgressText, pastCeilingWith, spa
 import { landedSha, predatesSpawn, mergedVerdict, noVerifierRunning, reopensAfterNoReport, reopensAfterPauseCap, noSuchAttempt, parseVerdictTool, rowRaceOpen, SLEEP_UNAVAILABLE, stillVerifying, VERDICT_TOOL, verdictFailLine, verdictRule, pollStep } from './lib/verdicttool'
 import { headMove, rebasedText, unverifiedWorkLine, type HeadMove } from './lib/rebase'
 import { glyphIssues, modelGlyph, parseGlyphs, withGlyph, type GlyphMap } from './lib/glyph'
-import { PRESSURE_BYTES, PRESSURE_TEXT_MS, SizeEstimate, TARGET_BYTES, WATCH_SCAN_MS, entryBytes, isPruneRecord, prunedLine, refusedRow, refusedWritesLine, retentionPlan, scanDue, slimSpawns, storeBytes, storeLine, type PruneRecord, type StoreEntry } from './lib/retention'
+import { PRESSURE_BYTES, PRESSURE_TEXT_MS, SizeEstimate, TARGET_BYTES, WATCH_SCAN_MS, awaitingTasks, entryBytes, isPruneRecord, prunedLine, refusedRow, refusedWritesLine, retentionPlan, scanDue, slimSpawns, storeBytes, storeLine, type PruneRecord, type StoreEntry } from './lib/retention'
 import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type MigrationPlan } from './lib/taskkeys'
-import { fallbackLog, fallbackTail, fieldsOfRow, latestSpawnRow, ledgerJudgedLine, parseLedger, spawnRow, verdictAfter, withTail, type Fallback, type LedgerRow, type RowQuery } from './lib/storeloss'
+import { fallbackLog, fallbackTail, fieldsOfRow, isSpawnRow, latestSpawnRow, ledgerJudgedLine, parseLedger, spawnRow, verdictAfter, withTail, type Fallback, type LedgerRow, type RowQuery, type SpawnRow } from './lib/storeloss'
 import { closesTask, handedBackRow, plainTaskOf, postsRows, runningSection, startedRow, type RunningWorker, type StartKind } from './lib/rows'
 import { cardsHandedBack, nudgeDown, nudgeText, nudgeUp, type EffortNudge } from './lib/nudge'
 import { deliveryFor, parseVerbosity, quietLine, reviewLine, shortNext, type Rendered, type Verbosity } from './lib/quiet'
@@ -416,7 +416,7 @@ import { dropLocalQuotes, gitConfigValue, parseRedactList, redact, type RedactRu
 import { allowOf, missingBlocks, missingBlockRefusal, noLocalRefusal, renderLocal, trackedRefusal, unreadableRefusal } from './lib/brieflocal'
 import { cardsOf, syncCardIndex, type CardIndex } from './lib/cardcache'
 import { capLine as capVerdictLine, listed, packSpawn, packVerdict, unpackSpawn } from './lib/verdicttext'
-import { callOfBlock, engineAtLeast, REVIEW_SPAWN_MIN, modReviewAnswer, olderEngineNote, reviewByModLine, reviewByModOn, reviewerStopped, reviewStillRunning, reviewWaitStep, spawnFailedAnswer, unstartedAnswer, withoutStandIn, workerByModOn } from './lib/reviewspawn'
+import { callOfBlock, engineAtLeast, REVIEW_SPAWN_MIN, modReviewAnswer, olderEngineNote, reviewByModLine, reviewByModOn, reviewerStopped, reviewStillRunning, reviewWaitStep, spawnFailedAnswer, unstartedAnswer, unstartedFailedAnswer, unstartedGoneAnswer, withoutStandIn, workerByModOn } from './lib/reviewspawn'
 import { statusRead, unknownStatusNote } from './lib/statusmap'
 import { abortedDeny, budgetDelay, decisionId, isStopped, outOfTimeDeny, stopper, turns, type Stopper } from './lib/serial'
 import { behindLine, changelogSlice, classifyRoot, codeSkewLine, compareVersions, folderVersion, inDevMods, isVersion, migrateConfig, updateLine, upgradeNote, upgradeSteps, upToDateLine } from './lib/update'
@@ -1258,8 +1258,15 @@ async function pruneOnce($: Host, at: 'start' | 'verdict'): Promise<void> {
   try {
     const entries = await storeEntries($)
     const live = await liveState($)
-    const open = [...live.workers.flatMap(w => [w.label, w.spawn.task]), ...live.pending.map(p => p.task), ...(await readQueue($)).map(q => q.task), ...finalizing.keys()]
     const t = await now($)
+    // MOD-456 (#662): a task whose latest verdict waits on its review or its merge is open too: it needs its attempt records for both
+    let awaiting: string[] = []
+    try {
+      awaiting = awaitingTasks((await ledgerOf($)).rows, t)
+    } catch (err) {
+      debug($, `store prune: ledger not read for the tasks that await a review or merge: ${String(err)}`)
+    }
+    const open = [...live.workers.flatMap(w => [w.label, w.spawn.task]), ...live.pending.map(p => p.task), ...(await readQueue($)).map(q => q.task), ...finalizing.keys(), ...awaiting]
     const sid = await sessionIdOf($)
     const keep = sid ? ['recent', 'debrief', 'friction', 'merged', 'notes'].map(f => `delegation.${f}.${sid}`) : []
     const plan = retentionPlan({ entries, open, now: t, keep })
@@ -8612,7 +8619,11 @@ async function reviewAgentOf($: Host, task: string, subtask: string, attempt: nu
 async function reviewViaMod($: Host, task: string, subtask: string, text: string, leftMs: number): Promise<string | undefined> {
   const label = taskLabel(task, subtask)
   const { repo } = await refOf($, task)
-  const latest = attemptsFor(await loadAttempts($, { task, repo }), subtask).at(-1)
+  // MOD-456 (#662): the attempt records are gone (a prune): the ledger names the attempt; the held block and a reviewer in flight are looked for as before
+  const stored = attemptsFor(await loadAttempts($, { task, repo }), subtask).at(-1)
+  const fromLedger = stored ? undefined : await judgedFromLedger($, task, subtask)
+  if (fromLedger?.reviewed) return undefined
+  const latest = stored ?? fromLedger?.latest
   if (!latest || latest.verdict !== 'consistent') return undefined
   const spawn = (await spawnByAgent($, latest.agentId)) ?? (latest.toolUseId ? await storeGet<SpawnRecord>($, K.spawn(latest.toolUseId)) : undefined)
   if (!spawn || spawn.attempt !== latest.attempt || spawn.task !== task || spawn.subtask !== subtask) return undefined
@@ -8675,20 +8686,25 @@ async function reviewViaMod($: Host, task: string, subtask: string, text: string
  */
 async function unstartedReview($: Host, task: string, subtask: string, text: string): Promise<string | undefined> {
   const label = taskLabel(task, subtask)
-  if (reviewStarting.has(label) || !text.includes(reviewByModLine(task, subtask))) return undefined
+  // MOD-456: a row the ledger answered (its store had no record) carries no stand-in line, but is the same row
+  if (reviewStarting.has(label) || !(text.includes(reviewByModLine(task, subtask)) || text.includes(fallbackTail('ledger')))) return undefined
   const { repo } = await refOf($, task)
-  const latest = attemptsFor(await loadAttempts($, { task, repo }), subtask).at(-1)
-  if (!latest || latest.verdict !== 'consistent') return undefined
-  const spawn = (await spawnByAgent($, latest.agentId)) ?? (latest.toolUseId ? await storeGet<SpawnRecord>($, K.spawn(latest.toolUseId)) : undefined)
+  const stored = attemptsFor(await loadAttempts($, { task, repo }), subtask).at(-1)
+  // MOD-456 (#662): no attempt record (a prune took it): the ledger's spawn row and verdict row give the attempt and its spawn
+  const fromLedger = stored ? undefined : await judgedFromLedger($, task, subtask)
+  if (fromLedger?.reviewed) return undefined
+  const latest = stored ?? fromLedger?.latest
+  if (!latest) return unstartedGoneAnswer({ text, task, subtask })
+  if (latest.verdict !== 'consistent') return undefined
+  const spawn = fromLedger ? fromLedger.spawn : (await spawnByAgent($, latest.agentId)) ?? (latest.toolUseId ? await storeGet<SpawnRecord>($, K.spawn(latest.toolUseId)) : undefined)
   const sha = latest.sha ?? ''
-  const base = withoutStandIn(text, task, subtask)
-  if (!spawn || spawn.attempt !== latest.attempt || spawn.task !== task || spawn.subtask !== subtask) return `${base}\nnote: the mod could not start the reviewer (its record is gone); dispatch verify=${sha === '' ? 'none' : sha} runs a fresh review`
+  if (!spawn || spawn.attempt !== latest.attempt || spawn.task !== task || spawn.subtask !== subtask) return unstartedGoneAnswer({ text, task, subtask })
   const said = spawn.agentId ? await workerText($, spawn.agentId, '') : ''
   const block = extractReport(said) ?? ''
   const report = block !== '' ? parseReport(block) : undefined
   const built = await prepareReview($, spawn, { block, sha: report?.sha?.trim() || sha, branch: report?.branch?.trim() ?? '', text: said })
-  if ('why' in built) return `${base}\nnote: the mod could not start the reviewer (${built.why.split('\n')[0]?.slice(0, 200) ?? ''}); dispatch verify=${sha === '' ? 'none' : sha} runs a fresh review`
-  debug($, `${label}: no held reviewer block and no reviewer found; the verdict carries a rebuilt spawn block`)
+  if ('why' in built) return unstartedFailedAnswer({ text, task, subtask, why: built.why })
+  debug($, `${label}: no held reviewer block and no reviewer found; the verdict carries a rebuilt spawn block${fromLedger ? ' (from the ledger)' : ''}`)
   return unstartedAnswer({ text, task, subtask, block: built.block, reason: 'the held spawn block is gone and no reviewer was found' })
 }
 
@@ -9140,16 +9156,48 @@ async function ledgerSpawn($: Host, q: RowQuery, rows?: readonly LedgerRow[]): P
   if (ledger.length === 0) return undefined
   const row = latestSpawnRow(ledger, q)
   if (!row || verdictAfter(ledger, row)) return undefined
+  const spawn = spawnOfRow(row)
+  remember(spawn)
+  return { ...spawn, fallback: 'ledger' }
+}
+
+/** A ledger spawn row rebuilt as a spawn record (not remembered). */
+function spawnOfRow(row: SpawnRow): SpawnRecord {
   const f = fieldsOfRow(row)
-  const spawn: SpawnRecord = {
+  return {
     ...f,
     tier: f.tier as Tier,
     adhoc: false,
     description: f.description ?? taskLabel(f.task, f.subtask),
     subagentType: f.subagentType ?? 'general-purpose',
   }
-  remember(spawn)
-  return { ...spawn, fallback: 'ledger' }
+}
+
+/**
+ * MOD-456 (#662): the attempt the ledger says was judged, for a review whose store records are gone: the newest spawn row for the
+ * task and subtask, rebuilt as a spawn record (it is judged, so ledgerSpawn would refuse it, and it is not remembered), and the
+ * attempt's own fields from that row and the newest verdict row for the attempt (`verdict`, and the `sha` the verifier judged).
+ * `reviewed`: the ledger already holds a review row for the attempt (a review is not started twice). Undefined when the ledger has no
+ * spawn row for it or no verdict row after it.
+ */
+async function judgedFromLedger($: Host, task: string, subtask: string): Promise<{ latest: { attempt: number; sha?: string; agentId?: string; toolUseId?: string; verdict: string }; spawn: SpawnRecord; reviewed: boolean } | undefined> {
+  const { rows } = await ledgerOf($)
+  const row = latestSpawnRow(rows, { task, subtask })
+  if (!row) return undefined
+  const at = rows.indexOf(row)
+  const v = [...rows.slice(at < 0 ? 0 : at + 1)].reverse().find(r => !isSpawnRow(r) && typeof r.verdict === 'string' && r.kind !== 'review' && r.task === row.task && (r.subtask ?? 'main') === row.subtask && r.attempt === row.attempt && !r.replay)
+  if (!v) return undefined
+  return {
+    latest: {
+      attempt: row.attempt,
+      verdict: v.verdict as string,
+      ...(typeof v.sha === 'string' && v.sha !== '' ? { sha: v.sha } : {}),
+      ...(row.agentId ? { agentId: row.agentId } : {}),
+      ...(row.toolUseId ? { toolUseId: row.toolUseId } : {}),
+    },
+    spawn: spawnOfRow(row),
+    reviewed: rows.slice(at < 0 ? 0 : at + 1).some(r => r.kind === 'review' && r.task === row.task && (r.subtask ?? 'main') === row.subtask && r.attempt === row.attempt && !r.replay),
+  }
 }
 
 // ---- part 5D: the git guard ---------------------------------------------------------------

@@ -311,3 +311,29 @@ describe('MOD-439: the workerSpawn repo key', () => {
     expect(mergeConfig({}, {}, {}).workerSpawn).toBe('brain')
   })
 })
+
+describe('MOD-456: the notes when the reviewer cannot be started and the record is gone', () => {
+  test('the gone note drops the stand-in and says to dispatch the task again', () => {
+    const out = S.unstartedGoneAnswer({ text: ROW, task: TASK })
+    expect(out).toBe(`T: consistent, reviewed\nnote: the mod could not start the reviewer (its attempt record is gone and the ledger names none); dispatch ${TASK} again to give it a fresh record`)
+    expect(out).not.toContain('(reviewSpawn=mod)')
+    expect(out).not.toContain('verify=')
+  })
+  test('a row that is only the stand-in gives the note alone', () => {
+    const out = S.unstartedGoneAnswer({ text: LINE, task: TASK })
+    expect(out.startsWith('\nnote:')).toBe(false)
+    expect(out.startsWith('note: the mod could not start the reviewer (its attempt record is gone')).toBe(true)
+  })
+  test('the failed note carries the first line of the reason, cut to 200, and the dispatch-again advice', () => {
+    const out = S.unstartedFailedAnswer({ text: ROW, task: TASK, why: `the review template could not be read\nsecond line${'x'.repeat(300)}` })
+    expect(out).toBe(`T: consistent, reviewed\nnote: the mod could not start the reviewer (the review template could not be read); dispatch ${TASK} again to give it a fresh record`)
+    const long = S.unstartedFailedAnswer({ text: ROW, task: TASK, why: 'y'.repeat(300) })
+    expect(long).toContain(`(${'y'.repeat(200)});`)
+    expect(long).not.toContain('verify=')
+  })
+  test('a subtask stand-in is removed too', () => {
+    const line = `review: call the verdict tool with task=${TASK} subtask=api: the mod starts the reviewer and returns its row (reviewSpawn=mod)`
+    const out = S.unstartedGoneAnswer({ text: `T: consistent\n${line}`, task: TASK, subtask: 'api' })
+    expect(out).not.toContain('reviewSpawn=mod')
+  })
+})
