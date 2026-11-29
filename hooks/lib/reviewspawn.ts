@@ -22,6 +22,9 @@ export function engineAtLeast(version: string | undefined, min: string): boolean
 /** The mod starts the reviewer: the option is `mod` and the engine is at or above the floor. */
 export const reviewByModOn = (mode: string | undefined, version: string | undefined): boolean => mode === 'mod' && engineAtLeast(version, REVIEW_SPAWN_MIN)
 
+/** MOD-439: the mod starts a dispatched worker: workerSpawn is `mod` and the engine is at or above the same floor as the reviewer's. */
+export const workerByModOn = (mode: string | undefined, version: string | undefined): boolean => mode === 'mod' && engineAtLeast(version, REVIEW_SPAWN_MIN)
+
 /** The note said once per load when the option is `mod` on an engine below the floor (or one whose version cannot be read). */
 export const olderEngineNote = (version: string | undefined): string =>
   `note: reviewSpawn=mod needs Claude Code ${REVIEW_SPAWN_MIN} or later (this is ${version ? version : 'unknown'}); the brain makes the reviewer's call`

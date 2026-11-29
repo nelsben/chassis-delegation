@@ -16,7 +16,8 @@ const enclosing = (src, at) => {
 const callersIn = (src, pattern) => [...src.matchAll(pattern)].map(m => enclosing(src, m.index))
 const callers = pattern => callersIn(source, pattern)
 const SPAWN_SELF = /(?<!function )\bspawnSelf\(\$/g
-const NAMED = ['selfSpawnReady', 'startDebrief', 'startEvalRunner']
+// MOD-439: dispatchBody starts a dispatched worker under workerSpawn mod (the worktree card, on 2.1.332 or later)
+const NAMED = ['dispatchBody', 'selfSpawnReady', 'startDebrief', 'startEvalRunner']
 
 describe('MOD-12 + MOD-15: the mod spawns no worker but the fallback', () => {
   test('spawnSelf is called only by the debrief and eval runners and the ready-row fallback', () => {
@@ -26,7 +27,7 @@ describe('MOD-12 + MOD-15: the mod spawns no worker but the fallback', () => {
   test('the check fails on any other caller: a fourth function calling spawnSelf is not the named three', () => {
     const planted = `${source}\nasync function drainQueue($) {\n  return spawnSelf($, {})\n}\n`
     expect([...new Set(callersIn(planted, SPAWN_SELF))].sort()).not.toEqual(NAMED)
-    expect([...new Set(callersIn(planted, SPAWN_SELF))].sort()).toEqual(['drainQueue', ...NAMED])
+    expect([...new Set(callersIn(planted, SPAWN_SELF))].sort()).toEqual(['drainQueue', ...NAMED].sort())
   })
 
   test('$.agent.spawn is called only inside spawnSelf and reviewViaMod (MOD-431: the verdict tool starts a reviewer under reviewSpawn mod)', () => {

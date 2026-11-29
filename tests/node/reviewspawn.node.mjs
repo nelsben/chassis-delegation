@@ -3,7 +3,7 @@
 import { test, expect, describe } from './kit.mjs'
 import * as S from '../../hooks/lib/reviewspawn.ts'
 import * as R from '../../hooks/lib/review.ts'
-import { parseRepoConfig } from '../../hooks/lib/repoconfig.ts'
+import { parseRepoConfig, mergeConfig } from '../../hooks/lib/repoconfig.ts'
 
 const TASK = 'MOD-9'
 const LINE = `review: call the verdict tool with task=${TASK}: the mod starts the reviewer and returns its row (reviewSpawn=mod)`
@@ -273,5 +273,41 @@ describe('MOD-435: unstartedAnswer', () => {
     const out = S.unstartedAnswer({ text: `T: consistent\n${line}`, task: TASK, subtask: 'b', block: BLOCK, reason: 'r' })
     expect(out.includes(line)).toBe(false)
     expect(out.includes(BLOCK)).toBe(true)
+  })
+})
+
+describe('MOD-439: workerByModOn, the workerSpawn floor is the reviewSpawn floor', () => {
+  test('workerByModOn mod on 2.1.332 is true', () => {
+    expect(S.workerByModOn('mod', '2.1.332')).toBe(true)
+  })
+  test('workerByModOn mod on 2.1.331 is false', () => {
+    expect(S.workerByModOn('mod', '2.1.331')).toBe(false)
+  })
+  test('workerByModOn brain on a new engine is false', () => {
+    expect(S.workerByModOn('brain', '2.1.400')).toBe(false)
+  })
+  test('workerByModOn mod with an unreadable version is false', () => {
+    expect(S.workerByModOn('mod', undefined)).toBe(false)
+  })
+  test('workerByModOn mod on 2.1.400 and 2.2.0 is true', () => {
+    expect(S.workerByModOn('mod', '2.1.400')).toBe(true)
+    expect(S.workerByModOn('mod', '2.2.0')).toBe(true)
+  })
+})
+
+describe('MOD-439: the workerSpawn repo key', () => {
+  test('mod is taken from the repo file', () => {
+    expect(parseRepoConfig('{"workerSpawn":"mod"}').config.workerSpawn).toBe('mod')
+  })
+  test('brain is taken from the repo file', () => {
+    expect(parseRepoConfig('{"workerSpawn":"brain"}').config.workerSpawn).toBe('brain')
+  })
+  test('a wrong value is ignored with the line the card gives', () => {
+    const { config, errors } = parseRepoConfig('{"workerSpawn":"x"}')
+    expect(config.workerSpawn).toBeUndefined()
+    expect(errors.join('\n')).toContain('workerSpawn: needs brain or mod (ignored)')
+  })
+  test('resolves to brain by default', () => {
+    expect(mergeConfig({}, {}, {}).workerSpawn).toBe('brain')
   })
 })

@@ -477,6 +477,16 @@
       ],
       "default": "brain"
     },
+    "workerSpawn": {
+      "type": "string",
+      "title": "Worker start (brain | mod)",
+      "description": "Who starts a dispatched worker. brain (the default): dispatch prints the worker's Agent call for the brain to make. mod: on Claude Code 2.1.332 or later a real dispatch of a worktree card starts the worker itself and answers with its agent id; repo=here, repo=none, a dry run, a queued card, an older engine, an unreadable version or a refused start keep the Agent call. A value here wins over the repo file (.chassis-delegation.json)",
+      "options": [
+        "brain",
+        "mod"
+      ],
+      "default": "brain"
+    },
     "reviewTier": {
       "type": "string",
       "title": "Reviewer tier",
