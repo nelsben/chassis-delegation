@@ -95,6 +95,21 @@ export function unstartedAnswer(o: { text: string; task: string; subtask?: strin
   return `${base.includes(o.block) ? base : `${base}\n${o.block}`}\nnote: the mod could not start the reviewer (${first}); make this Agent call`
 }
 
+const withNote = (base: string, note: string): string => (base === '' ? note : `${base}\n${note}`)
+
+/**
+ * MOD-456 (#662): the note when the verdict row says the mod starts the reviewer and neither the store nor the ledger holds the attempt:
+ * the row (the stand-in line removed) and one line that says how to recover. `dispatch verify=` writes no store record, so it is not the advice.
+ */
+export function unstartedGoneAnswer(o: { text: string; task: string; subtask?: string }): string {
+  return withNote(withoutStandIn(o.text, o.task, o.subtask), `note: the mod could not start the reviewer (its attempt record is gone and the ledger names none); dispatch ${o.task} again to give it a fresh record`)
+}
+
+/** MOD-456: the same note when the review block could not be built (`why` is the first line of the reason, cut to 200 characters). */
+export function unstartedFailedAnswer(o: { text: string; task: string; subtask?: string; why: string }): string {
+  return withNote(withoutStandIn(o.text, o.task, o.subtask), `note: the mod could not start the reviewer (${(o.why.split('\n')[0] ?? '').slice(0, 200)}); dispatch ${o.task} again to give it a fresh record`)
+}
+
 /** How many polls in a row the reviewer's agent must be seen not running, with no verdict on its record, before it counts as stopped. */
 export const REVIEW_STOPPED_POLLS = 3
 

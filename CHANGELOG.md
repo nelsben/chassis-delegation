@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A task waiting on its review or merge keeps its records through a store prune, and with `reviewSpawn` mod the verdict tool rebuilds a pruned attempt from the ledger.** (MOD-456, #662)
+
 ## 0.9.78 — 2026-11-29
 
 ### Added

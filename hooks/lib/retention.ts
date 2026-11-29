@@ -179,6 +179,36 @@ function openTasks(entries: readonly StoreEntry[], open: Iterable<string>, now: 
   return out
 }
 
+/** The first words of a verdict row's `next` that mean the task still waits on someone: its review, an accept or approve call, a resume, a verify or a check. `stop` and anything else do not. */
+const AWAITING_WORDS = new Set(['review', 'accept', 'approve', 'resume', 'verify', 'check'])
+
+/**
+ * MOD-456 (#662): the tasks that wait on their review or their merge, read from the ledger's rows (file order). A task is in it when
+ * its latest row carrying `next` (latest by `at`, by file order when two tie) is within RETAIN_MS of `now`, the first word of that
+ * `next` is review, accept, approve, resume, verify or check, and no `kind: 'merged'` row for the task has an `at` at or after it.
+ * Such a task needs its attempt records for both the review and the merge, so the prune keeps them (pruneOnce adds these to `open`).
+ */
+export function awaitingTasks(rows: readonly Record<string, unknown>[], now: number): string[] {
+  const latest = new Map<string, { at: number; next: string }>()
+  const mergedAt = new Map<string, number>()
+  for (const r of rows) {
+    if (!r || typeof r !== 'object' || typeof r.task !== 'string' || typeof r.at !== 'number' || !Number.isFinite(r.at)) continue
+    if (r.kind === 'merged') mergedAt.set(r.task, Math.max(mergedAt.get(r.task) ?? r.at, r.at))
+    if (typeof r.next !== 'string') continue
+    const was = latest.get(r.task)
+    if (!was || r.at >= was.at) latest.set(r.task, { at: r.at, next: r.next })
+  }
+  const out: string[] = []
+  for (const [task, { at, next }] of latest) {
+    if (now - at > RETAIN_MS) continue
+    if (!AWAITING_WORDS.has(next.trim().split(/\s+/)[0] ?? '')) continue
+    const m = mergedAt.get(task)
+    if (m !== undefined && m >= at) continue
+    out.push(task)
+  }
+  return out
+}
+
 const byAge = (a: Meta, b: Meta): number => (a.ts as number) - (b.ts as number) || (a.task ?? '').localeCompare(b.task ?? '') || a.key.localeCompare(b.key)
 
 /**
