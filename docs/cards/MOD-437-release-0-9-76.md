@@ -24,6 +24,16 @@ The fixes in MOD-433 (#621) and MOD-435 (#626) reach adopters only in a tagged v
 - No other file changes.
 - The validate and node gates are green.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 36 s · verify pass reused at merge
+- Gate node: pass · 2350 pass, 0 fail, 1253 skipped (engine tests: claude plugin test runs them) · 41 s · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - could not run engine suite claude plugin test (ran past 180 s, moved to background, stopped before finishing)
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff: the version is 0.9.76 in all three places, the CHANGELOG heading is dated, and the upgrading section is word for word and in the right place. Nothing else changed. Reviewer: 10 confirmed, 0 refuted, 3 unverifiable.
