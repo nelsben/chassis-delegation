@@ -60,6 +60,19 @@ Where in `retireCheck` the ledger read sits and how the module map for item 2 is
 
 An owed row retires when the ledger records its task merged after its last attempt, from any session; when the task has no attempt records and its card reads merged; and a verdict row written after the task retired carries no owed advice. An owed row with no merge evidence stays. All gates pass.
 
+## Testing
+
+- Planned: tests/owed.test.ts: an owed resume row whose task has a ledger merged row newer than its last attempt, written by another session, is gone from the next /delegation snapshot
+- Red test: failed before the change (.delegation/MOD-448/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 4 s · verify pass reused at merge
+- Gate node: pass · 2411 pass, 0 fail, 1296 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate test: pass · 2422 pass, 0 fail, Ran 2422 tests across 117 files. [133.34s] · 2.2 min · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 4 s · verify pass reused at merge
+- Test files changed: 1 (tests/owed.test.ts); tests added: 9
+- Worker ran:
+  - `claude plugin test --file tests/owed.test.ts <worktree>` -> the `--file` filter narrows the run to that one file; 9 of 9 pass after the change.
+  - `node bin/typecheck.mjs .` -> exit 0.
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff of register.ts. An owed row's retire check (no repo named, not card-only) now reads the repo's ledger: a merged row for the task, from any session and not older than the last attempt, patches that attempt retired merged, clears the owed row and writes no accept row. With no attempt record it reads the card instead, at most once per 15 minutes per task (noRecordCardAt). An unreadable ledger changes nothing. The check a hand-back runs is unchanged. owedUnlessRetired drops owed from a verdict, review or over-spend row written after the last worker attempt is retired; the verdict line itself stays, and ad hoc spawns keep their owed. Five of the nine new tests in tests/owed.test.ts failed first. Review: 13 confirmed, 0 refuted, 2 unverifiable. Accept.
