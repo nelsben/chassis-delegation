@@ -19,6 +19,7 @@ import { addDrive, callKind, driveCall, driveLines, driveOutput, driveSpeaks, dr
 import { extractPause, heldByOwnRun, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
 import { bandTree, nudgeBandTree, rationBandTree } from './lib/band'
 import { lockHeld, writeWithRetry } from './lib/storewrite'
+import { restoreReload, snapshotReload, type ReloadSnapshot } from './lib/reloadstate'
 import { describesWork, nudgeLine, parentNudge } from './lib/landnudge'
 import { bashCommits, bashWrites, emptyBrain, brainCompacted, brainEdit, brainFamily, brainLine, brainSummary, brainTurn, brainWindow, delegateDecision, DELEGATE_DENY, isRestricted, PREMIUM_POSTURE, toolPath, warnRow, WRITE_TOOLS, brainStamp, type BrainRecord, type BrainFamily, type BrainStamp } from './lib/brain'
 import { paneTree, type PaneTable, type PaneView } from './lib/pane'
@@ -425,6 +426,8 @@ type Host = EngineInterface
 
 const PLUGIN = 'chassis-delegation'
 const WORKERS = { plugin: 'chassis-delegation', key: 'workers' } as const
+/** MOD-454: the snapshot of the held state a plugin reload restores from. */
+const RELOAD = { plugin: 'chassis-delegation', key: 'reload' } as const
 const LAST_VERDICT = { plugin: 'chassis-delegation', key: 'lastVerdict' } as const
 const QUEUE = { plugin: 'chassis-delegation', key: 'queue' } as const
 const SPEND = { plugin: 'chassis-delegation', key: 'spend' } as const
@@ -1026,6 +1029,10 @@ let fallbackTimer: { cancel: () => void } | undefined
 /** MOD-99: a briefed worker that is waiting without a hand-back, by agent id, and the timer that calls it stalled. */
 const waitStates = new Map<string, WaitState>()
 const waitTimers = new Map<string, { cancel: () => void }>()
+/** MOD-454: the `reload` snapshot's writes, one chain (a later snapshot never lands before an earlier one); whether this process has restored its state yet; the loads count. */
+let reloadTail: Promise<unknown> = Promise.resolve()
+let reloadRestored = false
+let reloadLoads = 1
 let fallbackBusy = false
 let modStartBusy = false // MOD-440: a mod start of ready rows is running
 let modStartAgain = false // MOD-440: rows turned ready while it ran: it looks again
@@ -2998,9 +3005,11 @@ async function readyRows($: Host, exclude?: string): Promise<string[]> {
   }
   const stillReady = new Set(ready.map(r => r.label))
   for (const label of [...announced]) if (!stillReady.has(label)) announced.delete(label)
+  saveReload($)
   await noteReady($, ready.map(r => r.label), true)
   const fresh = ready.filter(r => !announced.has(r.label))
   for (const r of fresh) announced.add(r.label)
+  saveReload($)
   // MOD-440: under workerSpawn mod a ready worktree row is started by the mod at once; its line says so
   const byMod = new Set<string>()
   if (fresh.length > 0 && (await workerByMod($))) {
@@ -3183,12 +3192,102 @@ async function appendRow($: Host, row: string) {
   }
 }
 
+/**
+ * MOD-454 item 3: the `reload` key gets the snapshot of the held state after each write to it. The snapshot is taken now and
+ * written in order on one chain; a failed write is one debug line. Silent before this process restored its state, so a fresh
+ * process never overwrites a snapshot it has not read.
+ */
+function saveReload($: Host): void {
+  if (!reloadRestored) return
+  const snap = snapshotReload({ loads: reloadLoads, heldWakes, wakeSeq, messaged, rateHeld, nudgedUp, nudgeOpen, commentedVerdicts, announced, waitStates })
+  reloadTail = reloadTail.then(() => $.state.set(RELOAD, snap)).catch(err => debug($, `reload snapshot not written: ${String(err)}`))
+}
+
+/** MOD-454 item 5: the land repo is the session root's origin, read as the land path reads it; a failure leaves it as it was. */
+async function readLandRepoAtStart($: Host): Promise<void> {
+  try {
+    const root = (await $.session.root()).replace(/\/+$/, '')
+    const origin = gitConfigValue((await readText($, `${root}/.git/config`)) ?? '', 'remote "origin"', 'url')
+    landRepo = ownerRepoOf(origin ?? '') ?? ''
+  } catch (err) {
+    debug($, `land repo not read at start: ${String(err)}`)
+  }
+}
+
+/**
+ * MOD-454 item 4: the restore at session.start, before anything else there reads the held state. No snapshot (or a malformed
+ * one) is a fresh process: loads 1, empty lists. A snapshot is a reload: its variables are set back and it is written with
+ * loads + 1; a restored wake's spawn is read from the store (gone: the wake still delivers its text and ready lines); each
+ * restored wait re-arms its stall timer for the time it has left. Then the held wakes flush when no turn is open, and a reload
+ * with a worker or a pending verdict says so once (item 6).
+ */
+async function restoreReloadState($: Host): Promise<void> {
+  let prior: ReloadSnapshot | undefined
+  try {
+    prior = restoreReload((await $.state.get(RELOAD)).value)
+  } catch (err) {
+    debug($, `reload snapshot not read: ${String(err)}`)
+  }
+  reloadRestored = true
+  if (prior === undefined) {
+    reloadLoads = 1
+    saveReload($)
+    await reloadTail
+    return
+  }
+  reloadLoads = prior.loads + 1
+  wakeSeq = prior.wakeSeq
+  messaged = new Map(prior.messaged)
+  rateHeld = prior.rateHeld
+  nudgeOpen = prior.nudgeOpen
+  const refill = (set: Set<string>, xs: string[]): void => {
+    set.clear()
+    for (const x of xs) set.add(x)
+  }
+  refill(nudgedUp, prior.nudgedUp)
+  refill(commentedVerdicts, prior.commented)
+  refill(announced, prior.announced)
+  waitStates.clear()
+  for (const [agentId, state] of prior.waits) waitStates.set(agentId, state)
+  heldWakes = []
+  for (const w of prior.wakes) {
+    const spawn = w.spawnKey !== undefined ? await storeGet<SpawnRecord>($, K.spawn(w.spawnKey)) : undefined
+    heldWakes.push({ text: w.text, ready: w.ready, seq: w.seq, ...(w.read !== undefined ? { read: w.read } : {}), ...(spawn ? { spawn } : {}) })
+  }
+  saveReload($)
+  await reloadTail
+  // MOD-454 item 4: one stall timer per restored wait, armed as noteWait arms one, for the time the wait has left
+  for (const timer of waitTimers.values()) timer.cancel()
+  waitTimers.clear()
+  if (cfg.waitStallMs > 0) {
+    const t = await now($)
+    for (const [agentId, state] of prior.waits) {
+      const spawn = await spawnByAgent($, agentId)
+      if (spawn === undefined) continue
+      try {
+        waitTimers.set(agentId, $.clock.after(Math.max(0, state.since + cfg.waitStallMs - t), () => void stallCheck($, spawn, agentId)))
+      } catch (err) {
+        debug($, `reload: stall timer not armed: ${String(err)}`)
+      }
+    }
+  }
+  if (!turnOpen && prior.wakes.length > 0) await flushWakes($)
+  // MOD-454 item 6: a reload while a worker ran or a verdict is pending says so once
+  try {
+    const live = await liveState($)
+    const labels = [...live.workers.map(w => w.label), ...live.pending.map(p => p.task)]
+    if (labels.length > 0) await wakeBrain($, `chassis-delegation: the mod reloaded while ${labels.join(', ')} ran; if a verdict does not arrive, call the verdict tool for it`)
+  } catch (err) {
+    debug($, `reload: live state not read: ${String(err)}`)
+  }
+}
+
 /** MOD-99: the worker is no longer waiting (it resumed or handed back): the next wait speaks again. */
-function clearWait(agentId: string | undefined): void {
+function clearWait($: Host, agentId: string | undefined): void {
   if (!agentId) return
-  waitStates.delete(agentId)
   waitTimers.get(agentId)?.cancel()
   waitTimers.delete(agentId)
+  if (waitStates.delete(agentId)) saveReload($)
 }
 
 /** MOD-99: the resource a waiting worker's card names and another live worker holds, if any. */
@@ -3214,6 +3313,7 @@ async function noteWait($: Host, spawn: SpawnRecord, agentId: string): Promise<v
   const prev = waitStates.get(agentId)
   const step = waitStep(prev, t, cfg.waitStallMs / MIN_MS, label, prev ? undefined : await waitHeldBy($, spawn, label))
   waitStates.set(agentId, step.state)
+  saveReload($)
   if (step.say === undefined) {
     debug($, `${label} still waiting: wake held`)
     return
@@ -3255,6 +3355,7 @@ async function wakeBrain($: Host, text: string, spawn?: SpawnRecord, ready = '')
   // MOD-51: the held entry keeps the verdict row and its ready lines apart, so a dropped verdict leaves the ready lines
   if (turnOpen) {
     heldWakes.push({ text, ready, seq: ++wakeSeq, ...(spawn ? { spawn } : {}) })
+    saveReload($)
     return
   }
   await submitWake($, [text, ready].filter(Boolean).join('\n'))
@@ -3277,6 +3378,7 @@ async function flushWakes($: Host): Promise<void> {
   heldWakes = []
   const sent = messaged
   messaged = new Map()
+  saveReload($)
   const keep: string[] = []
   for (const h of held) {
     const spawn = h.spawn
@@ -7946,7 +8048,10 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   const report = block ? parseReport(block) : undefined
   // MOD-56: a worker's hand-back with no report that names a usage limit
   const rateLimit = !spawn.adhoc ? detectRateLimit(text) : undefined
-  if (rateLimit) rateHeld = { at: await now($), ...(rateLimit.resetsAt ? { resetsAt: rateLimit.resetsAt } : {}) }
+  if (rateLimit) {
+    rateHeld = { at: await now($), ...(rateLimit.resetsAt ? { resetsAt: rateLimit.resetsAt } : {}) }
+    saveReload($)
+  }
   let verdict: Verdict
   let lines: string[] = []
   let liveNoteLine: string | undefined
@@ -8236,7 +8341,8 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   const shownVerdict = rateLimit ? rateLimitedVerdict(rateLimit) : blocked ? blocked : noRepo ? `${verdict} (no repo)` : verdict
   // MOD-114: this attempt's hand-back is judged now; the accept of another task, with no cards hand-back waiting, says the judgment work is over
   const wasNudged = nudgedUp.delete(await attemptKey($, spawn))
-  const down = !wasNudged && !spawn.adhoc && advice.kind === 'accept' ? nudgeDownNow() : undefined
+  saveReload($)
+  const down = !wasNudged && !spawn.adhoc && advice.kind === 'accept' ? nudgeDownNow($) : undefined
   const downClause = down ? ` · ${down}` : ''
   // GH-104: work present rides under the verdict line in both forms
   const workLine = work ? workPresentLine(work) : undefined
@@ -8774,9 +8880,10 @@ const nudgedUp = new Set<string>() // attempt keys whose hand-back nudged up, un
 let nudgeOpen = false // an up nudge was posted and no down has followed
 
 /** The down clause when the judgment work is over, else undefined; posting it closes the nudge. */
-function nudgeDownNow(): string | undefined {
+function nudgeDownNow($: Host): string | undefined {
   if (!nudgeOpen || nudgedUp.size > 0 || cfg.effortNudge.cards.trim() === '') return undefined
   nudgeOpen = false
+  saveReload($)
   return nudgeDown(cfg.effortNudge)
 }
 
@@ -8837,6 +8944,7 @@ async function commentVerdict($: Host, task: string, subtask: string, row: strin
     const key = `${task}/${subtask}/${attempt}`
     if (commentedVerdicts.has(key)) return []
     commentedVerdicts.add(key)
+    saveReload($)
     return await commentOnCardIssue($, { task, fileId: taskLabel(task, subtask).replace(/\//g, '-'), attempt, kind: 'verdict', text: verdictComment(row) })
   } catch (err) {
     debug($, `status: verdict comment skipped: ${String(err)}`)
@@ -8861,7 +8969,7 @@ async function postStarted($: Host, i: { label: string; task: string; repo?: str
   const effort = effortLabel(clampEffort(i.explore ? i.explore.effort : effortFor(i.tier, await storeGet<string>($, K.effort(i.task, startRepo)), cfg.effortByTier), cfg.maxEffort))
   const why = reasonsCut((await storeGet<string>($, K.tierReason(i.task, startRepo))) || '', (await storeGet<string>($, K.effortReason(i.task, startRepo))) || '')
   // a resume of a nudged task is not the end of its judgment: no down nudge on it
-  const nudge = i.kind === 'resumed' ? undefined : nudgeDownNow()
+  const nudge = i.kind === 'resumed' ? undefined : nudgeDownNow($)
   const { explore: _explore, ...startedFields } = i
   await appendRow($, startedRow({ ...startedFields, glyph: glyphOf(i.alias), ...(effort ? { effort } : {}), ...(i.explore ? { explore: i.explore.label } : {}), ...(why ? { why } : {}), ...(nudge ? { nudge } : {}) }))
 }
@@ -8889,6 +8997,7 @@ async function postHandedBack($: Host, spawn: SpawnRecord, text = '') {
   if (up) {
     nudgedUp.add(key)
     nudgeOpen = true
+    saveReload($)
   }
   await appendRow($, handedBackRow({ label: taskLabel(spawn.task, spawn.subtask), alias: spawn.alias, glyph: glyphOf(spawn.alias), minutes: waitedMinutes(spawn.at ?? t, t), ...(usd !== undefined ? { usd } : {}), ...(up ? { nudge: nudgeUp(cfg.effortNudge) } : {}) }))
 }
@@ -11294,6 +11403,7 @@ async function decideSpawn($: Host, e: SpawnEvent, start: (alias: string, cwd?: 
       ...advisorFields,
     }
     rateHeld = undefined // MOD-56: the brain dispatched again
+    saveReload($)
     if (adhoc) await storeSet($, K.adhoc, [...((await storeGet<AttemptRecord[]>($, K.adhoc)) ?? []), rec].slice(-200))
     else await saveAttempts($, { task, repo: other?.path ?? p.repo }, [...records, rec])
     const spawn: SpawnRecord = {
@@ -11716,7 +11826,7 @@ export const register: Register = (on, opts) => {
   liveNotes.clear()
   spawnGen += 1
   posted.clear()
-  commentedVerdicts.clear()
+  commentedVerdicts.clear() // MOD-454: no snapshot write here: the restore at session.start fills it from the store
 
   // ---- agent.spawn: tier, budget, record, drift --------------------------------------
   on('agent.spawn', async ($, e, next) => {
@@ -12078,7 +12188,7 @@ export const register: Register = (on, opts) => {
         if (spawn.adhoc ? hasReport : !foreground || hasReport) {
           const tokens = e.usage ? e.usage.input_tokens + e.usage.output_tokens : undefined
           await postHandedBack($, spawn, text)
-          clearWait(agentId)
+          clearWait($, agentId)
           const rendered = await finalize($, spawn, text, { tokens })
           handbacks.delete(e.agentId)
           if (!foreground && (await claimPost($, spawn))) {
@@ -12142,7 +12252,10 @@ export const register: Register = (on, opts) => {
   // ---- turn.step: a worker steps at the effort its tier (or its card) names (MOD-13) ----
   on('turn.step', async function* ($, e, next) {
     // MOD-62: a main-loop step (no agentId) carries every row appended before it; a subagent's step never counts
-    if (!e.agentId && turnOpen) for (const h of heldWakes) h.read = true
+    if (!e.agentId && turnOpen && heldWakes.length > 0) {
+      for (const h of heldWakes) h.read = true
+      saveReload($)
+    }
     // MOD-344: the brain's own effort for the turn its record is stamped with
     if (!e.agentId) brainEffort = e.effort
     if (!e.agentId) brainSteps++
@@ -12206,7 +12319,8 @@ export const register: Register = (on, opts) => {
       const out = await next(x)
       if (out.isDelivered) {
         messaged.set(agentId ?? address, { seq: ++wakeSeq, at: await now($) })
-        clearWait(agentId ?? address) // MOD-99: a resumed worker's next wait speaks again
+        saveReload($)
+        clearWait($, agentId ?? address) // MOD-99: a resumed worker's next wait speaks again
       }
       return out
     }
@@ -12235,6 +12349,8 @@ export const register: Register = (on, opts) => {
 
   // ---- session.start: the commands and tools, the repo file, agent types, probes -------
   on('session.start', async ($, e, next) => {
+    await readLandRepoAtStart($) // MOD-454 item 5: before the restore, which may flush a held wake
+    await restoreReloadState($) // MOD-454 item 4: before any other code here reads the held state
     // MOD-239: the brain key is read once here; counts held from an earlier start are dropped (the store keeps its own)
     drivePending = undefined
     issueStates.clear() // MOD-350

@@ -95,6 +95,20 @@ export type DelegationBrain = {
   byModel: Record<string, { usd: number; tokens: number; turns: number }>
 }
 
+/** MOD-454: what a plugin reload keeps of the mod's held state (hooks/lib/reloadstate.ts writes and reads it). */
+export type ReloadSnapshot = {
+  loads: number
+  wakes: { text: string; ready: string; seq: number; read?: boolean; spawnKey?: string }[]
+  wakeSeq: number
+  messaged: [string, { seq: number; at: number }][]
+  rateHeld?: { at: number; resetsAt?: string }
+  nudgedUp: string[]
+  nudgeOpen: boolean
+  commented: string[]
+  announced: string[]
+  waits: [string, { since: number; stalled?: true }][]
+}
+
 declare module 'claude-code' {
   interface PluginState {
     'chassis-delegation': {
@@ -108,6 +122,8 @@ declare module 'claude-code' {
       spend: { t: number; usd: number }[]
       /** GH-113: the brain's own spend and edits, from its main-loop turns. */
       brain: DelegationBrain
+      /** MOD-454: the snapshot a plugin reload restores from; null in a fresh process. */
+      reload: ReloadSnapshot | null
     }
   }
 }
