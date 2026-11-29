@@ -278,7 +278,7 @@ import {
   outdirRule,
   reviewReadable,
 } from './lib/review'
-import { alreadyQueuedDeny, countTiers, limitSourceText, maxWorkersSourcedText, enqueue, fallbackDelay, fallbackDue, fallbackKind, fallbackRow, hasSlot, isFinalDeny, isQueuedDeny, parseReadyFallbackMinutes, planQueue, promptKey, heldLine, queuedDeny, queuedIndex, queuedText, readyCount, readyLine, readyWaitLine, resourceBlock, resourceDeny, runningDeny, startingOthers, tierFree, tierFull, waitedMinutes, waitsText, type FallbackKind, type ResourceWait, type TierCounts, type Wanting } from './lib/scheduler'
+import { alreadyQueuedDeny, countTiers, limitSourceText, maxWorkersSourcedText, enqueue, fallbackDelay, fallbackDue, fallbackKind, fallbackRow, hasSlot, isFinalDeny, isQueuedDeny, parseReadyFallbackMinutes, planQueue, promptKey, heldLine, modNotStartedRow, modReadyLine, modStartedRow, queuedDeny, queuedIndex, queuedText, readyCount, readyLine, readyWaitLine, resourceBlock, resourceDeny, runningDeny, startingOthers, tierFree, tierFull, waitedMinutes, waitsText, type FallbackKind, type ResourceWait, type TierCounts, type Wanting } from './lib/scheduler'
 import {
   aliasOf,
   CLASSIFIER_LABELS,
@@ -414,7 +414,7 @@ import { dropLocalQuotes, gitConfigValue, parseRedactList, redact, type RedactRu
 import { allowOf, missingBlocks, missingBlockRefusal, noLocalRefusal, renderLocal, trackedRefusal, unreadableRefusal } from './lib/brieflocal'
 import { cardsOf, syncCardIndex, type CardIndex } from './lib/cardcache'
 import { capLine as capVerdictLine, listed, packSpawn, packVerdict, unpackSpawn } from './lib/verdicttext'
-import { callOfBlock, modReviewAnswer, olderEngineNote, reviewByModLine, reviewByModOn, reviewerStopped, reviewStillRunning, reviewWaitStep, spawnFailedAnswer, unstartedAnswer, withoutStandIn, workerByModOn } from './lib/reviewspawn'
+import { callOfBlock, engineAtLeast, REVIEW_SPAWN_MIN, modReviewAnswer, olderEngineNote, reviewByModLine, reviewByModOn, reviewerStopped, reviewStillRunning, reviewWaitStep, spawnFailedAnswer, unstartedAnswer, withoutStandIn, workerByModOn } from './lib/reviewspawn'
 import { statusRead, unknownStatusNote } from './lib/statusmap'
 import { abortedDeny, budgetDelay, decisionId, isStopped, outOfTimeDeny, stopper, turns, type Stopper } from './lib/serial'
 import { behindLine, changelogSlice, classifyRoot, codeSkewLine, folderVersion, inDevMods, migrateConfig, updateLine, upToDateLine } from './lib/update'
@@ -1020,6 +1020,8 @@ let fallbackTimer: { cancel: () => void } | undefined
 const waitStates = new Map<string, WaitState>()
 const waitTimers = new Map<string, { cancel: () => void }>()
 let fallbackBusy = false
+let modStartBusy = false // MOD-440: a mod start of ready rows is running
+let modStartAgain = false // MOD-440: rows turned ready while it ran: it looks again
 // promptKey → what to record once the spawn hook sees the agent id of a debrief or eval runner the mod started
 const runnerStarted = new Map<string, (agentId: string) => Promise<void>>()
 const selfDecided = new Set<string>() // promptKeys of spawns spawnSelf has decided: the hook passes them through
@@ -2940,7 +2942,7 @@ const hhmm = (ms: number): string => {
  * unclaimed past readyFallbackMinutes is started by the fallback (selfSpawnReady).
  */
 async function readyRows($: Host, exclude?: string): Promise<string[]> {
-  const ready = (await readyQueued($, exclude)).map(q => ({ label: queuedLabel(q), task: q.task }))
+  const ready = (await readyQueued($, exclude)).map(q => ({ label: queuedLabel(q), task: q.task, q }))
   // MOD-56: while the last worker stopped on a usage limit, a queued task is held, not announced ready (nothing is marked announced)
   if (rateHeld) {
     const at = hhmm(rateHeld.at)
@@ -2951,7 +2953,82 @@ async function readyRows($: Host, exclude?: string): Promise<string[]> {
   await noteReady($, ready.map(r => r.label), true)
   const fresh = ready.filter(r => !announced.has(r.label))
   for (const r of fresh) announced.add(r.label)
-  return fresh.map(r => readyLine(r.label, r.task))
+  // MOD-440: under workerSpawn mod a ready worktree row is started by the mod at once; its line says so
+  const byMod = new Set<string>()
+  if (fresh.length > 0 && (await workerByMod($))) {
+    for (const r of fresh) if ((await queuedKind($, r.q)) === 'worktree') byMod.add(r.label)
+  }
+  if (byMod.size > 0) armModStart($)
+  return fresh.map(r => (byMod.has(r.label) ? modReadyLine(r.label) : readyLine(r.label, r.task)))
+}
+
+/**
+ * MOD-440: arms the start of the ready worktree rows the mod starts (workerSpawn
+ * mod). The start does not run inside the hook that found the rows ready: it
+ * goes through the spawn queue from a timer of its own, as the fallback does.
+ */
+function armModStart($: Host): void {
+  if (modStartBusy) {
+    modStartAgain = true
+    return
+  }
+  try {
+    $.clock.after(0, () => void modStartReady($))
+  } catch (err) {
+    debug($, `mod start not armed: ${String(err)}`)
+  }
+}
+
+/**
+ * MOD-440: starts the worktree rows that are ready now, head first and at most
+ * as many as are ready (each start takes a slot, so the next look sees fewer),
+ * through spawnSelf with startedBy mod and no fallback source. The row posted
+ * names the agent; nothing wakes the brain for a start. A refusal posts
+ * modNotStartedRow and wakes the brain with it: the row stays as the brain's
+ * call and the fallback left it. A row the brain spawned meanwhile is no
+ * longer queued and is not seen. Nothing starts while a usage limit holds.
+ */
+async function modStartReady($: Host): Promise<void> {
+  if (modStartBusy) {
+    modStartAgain = true
+    return
+  }
+  modStartBusy = true
+  try {
+    if (!(await workerByMod($))) return
+    const tried = new Set<string>()
+    for (let guard = 0; guard < 20; guard++) {
+      if (rateHeld) break // MOD-56: the mod does not start a task into a usage limit
+      const head = (await readyQueued($)).find(q => !tried.has(queuedLabel(q)))
+      if (!head) break
+      const label = queuedLabel(head)
+      tried.add(label)
+      if ((await queuedKind($, head)) !== 'worktree') continue
+      let res: AgentSpawnResult
+      try {
+        res = await spawnSelf($, { prompt: head.prompt, description: head.description, subagentType: head.subagentType, ...(head.cwd ? { cwd: head.cwd } : {}), startedBy: 'mod' })
+      } catch (err) {
+        res = { deny: String(err) }
+      }
+      if (res.deny !== undefined) {
+        debug($, `ready ${label}: the mod's start was refused: ${res.deny}`)
+        const text = modNotStartedRow(label, head.task, res.deny)
+        await appendRow($, text)
+        await wakeBrain($, '', undefined, text)
+        continue
+      }
+      const spawn = await spawnByAgent($, res.agentId)
+      await appendRow($, modStartedRow({ label, attempt: spawn?.attempt ?? 1, budget: spawn?.budget ?? cfg.defaultBudget, ...(res.agentId ? { agentId: res.agentId } : {}), ...(spawn?.alias ? { alias: spawn.alias } : {}) }))
+    }
+  } catch (err) {
+    debug($, `mod start failed: ${String(err)}`)
+  } finally {
+    modStartBusy = false
+    if (modStartAgain) {
+      modStartAgain = false
+      armModStart($)
+    }
+  }
 }
 
 /**
@@ -11249,9 +11326,10 @@ async function prepareSpawn($: Host, o: { briefPath: string; subagentType: strin
  * way. On engines before 2.1.332 the engine stepped the mod's own hooks past an
  * agent it spawns, so a worker never did; from 2.1.332 the mod's own hooks hear
  * and see an agent the mod starts (MOD-431: the reviewer under reviewSpawn mod),
- * and this function is unchanged. MOD-15: but for the fallback (selfSpawnReady), which
- * starts a ready worktree row the brain left unclaimed, knowing what that
- * costs: no git guard, no effort setting, cost only at the end. Should the
+ * and this function is unchanged. MOD-15: the fallback (selfSpawnReady) starts a
+ * ready worktree row the brain left unclaimed; below 2.1.332 that worker runs
+ * outside the mod's hooks (no git guard, no effort setting, cost only at the
+ * end), from 2.1.332 the hooks reach it (MOD-440). Should the
  * engine route it back through this plugin's spawn hook, the hook passes it
  * through untouched (it is decided already) and reports the agent id it saw;
  * else the id comes from the call's result, else from `$.agent.list()` (the
@@ -11284,8 +11362,9 @@ async function spawnSelf($: Host, input: { prompt: string; description: string; 
  * MOD-15: the fallback. A ready worktree row the brain left unclaimed for
  * readyFallbackMinutes is started the way every queued row was before MOD-12:
  * `spawnSelf` with the row's own prompt and folder, the same tier, budget, slot
- * and record as the brain's spawn, recorded with source `fallback`. The worker
- * runs outside the mod's hooks, and the row posted says so. Refused (the engine
+ * and record as the brain's spawn, recorded with source `fallback`. Below 2.1.332
+ * the worker runs outside the mod's hooks, and the row posted says so; from
+ * 2.1.332 the hooks reach it and the row says its hand-back wakes this session. Refused (the engine
  * busy, a budget spent, work present), nothing starts; a refusal retrying cannot
  * cure took the row off the queue (gateSpawn), and the brain is told. True when started.
  */
@@ -11305,7 +11384,8 @@ async function selfSpawnReady($: Host, head: QueuedSpawn, waited: number): Promi
     return false
   }
   const spawn = await spawnByAgent($, res.agentId)
-  await appendRow($, fallbackRow({ label, waited, attempt: spawn?.attempt ?? 1, budget: spawn?.budget ?? cfg.defaultBudget, ...(res.agentId ? { agentId: res.agentId } : {}), ...(spawn?.alias ? { alias: spawn.alias } : {}) }))
+  const inHooks = engineAtLeast(await engineVersionOnce($), REVIEW_SPAWN_MIN)
+  await appendRow($, fallbackRow({ label, waited, attempt: spawn?.attempt ?? 1, budget: spawn?.budget ?? cfg.defaultBudget, ...(res.agentId ? { agentId: res.agentId } : {}), ...(spawn?.alias ? { alias: spawn.alias } : {}), ...(inHooks ? { inHooks: true } : {}) }))
   return true
 }
 

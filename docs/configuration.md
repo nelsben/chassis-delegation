@@ -87,7 +87,7 @@ Shows the options in force and where each value came from; works in VS Code.
 | `wakeOnVerdict` | user | `false` | on: a verdict row also starts a brain turn. |
 | `landNudge` | user | `true` | one band line for the brain: a prompt that describes work and a turn that lands nothing, and a merge finish whose parent has open tasks. Off draws and records neither. |
 | `postFindings` | user | `ask` | `ask`, `auto`, `off`; `/config` only. See [Posting the findings](#posting-the-findings). |
-| `readyFallbackMinutes` | user | `10` | minutes a `ready:` row waits before the mod starts it itself. `0` = off. |
+| `readyFallbackMinutes` | user | `10` | minutes a `ready:` row waits before the mod starts it itself. `0` = off. With `workerSpawn: mod` on Claude Code 2.1.332 or later a ready worktree row is started at once. |
 | `waitStallMin` | user | `20` | minutes without a hand-back before `<id> stalled <n> min; resume or stop it`. `0` = off. |
 | `applyAmends` | user | `true` | append `scope+=` / `forbid+=` blocks to the brief before verifying. Off lists every block and applies none, whatever `scopeAmends` says. |
 | `landAuto` | user | `false` | off (the default, MOD-208): `/delegation land` and the `land` tool write the body, show the issue (title, type, parent, the `gh` line) and file nothing until the `land` tool is called again with `confirm: true` (`--confirm` for the command) after your yes; the land nudge says propose. On (`/delegation config landAuto on`): they file the issue at once. |
