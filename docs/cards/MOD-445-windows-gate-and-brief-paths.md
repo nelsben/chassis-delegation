@@ -72,6 +72,19 @@ The module variable's name and where in the session.start hook it is read, as lo
 
 On a host whose engine reports `windows`, a gateMap `test@win32` command runs wherever the card names `test`, and on any other host the plain `test` runs; an unknown suffix is a named config error. A drive-letter brief path is found whole in the spawn prompt, resolved as absolute and matched as handed, and a drive-letter `repo=` counts as another repo. POSIX behaviour is unchanged. All gates pass.
 
+## Testing
+
+- Planned: tests/node/platform.node.mjs: findBriefPath('Your brief is the file C:\\w\\.delegation\\briefs\\T-1.brief.md.') returns the drive-letter path whole
+- Red test: failed before the change (.delegation/MOD-445/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2399 pass, 0 fail, 1284 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate test: pass · 2410 pass, 0 fail, Ran 2410 tests across 116 files. [155.73s] · 2.6 min · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 5 s · verify pass reused at merge
+- Test files changed: 2 (tests/node/platform.node.mjs, tests/platform.test.ts); tests added: 16
+- Worker ran:
+  - `tests/platform.test.ts` alone, from a scratch copy of the repo holding only that test file, because `claude plugin test` has no file filter -> 3 pass.
+  - `node tests/node/run.mjs tests/node/platform.node.mjs` -> 13 pass.
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff. gateMapFor resolves `<id>@<platform>` keys once, at readConfig, loadTarget and setupGateMap, from a host platform read once from session.info (windows→win32, macos→darwin, linux and wsl→linux); an own-platform key overrides the plain one and other platforms' keys are dropped. An unknown suffix and an `_empty` naming an `@` key are named config errors. isAbsPath covers drive-letter brief paths, repo= and findings=. The card's own red test passed before the change (the old relative fallback returned a bare drive path whole); the worker's other red tests failed first, as the red file shows. Review: 18 confirmed, 0 refuted, 2 unverifiable. Accept.
