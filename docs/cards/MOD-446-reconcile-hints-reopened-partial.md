@@ -90,6 +90,17 @@ How the broad count is computed and stored inside `reconcileOf`; whether the reo
 
 A reconcile report never names a broad merged card on each no-match row and lists it once instead; a no-match row has no close line; a parent or sub-issue reopened by hand is listed as reopened and never closed, dry run or confirm; an issue named by a `partial: true` merged card is listed as partly done and never closed; done rows carry the card title; the dry run ends with the confirm-calls line when there is a live close. All gates pass.
 
+## Testing
+
+- Planned: tests/node/reconcile.node.mjs: reconcileText prints no '# gh issue close' line for a no-match row
+- Red test: failed before the change (.delegation/MOD-446/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 20 s · verify pass reused at merge
+- Gate node: pass · 2408 pass, 0 fail, 1286 skipped (engine tests: claude plugin test runs them) · 45 s · verify pass reused at merge
+- Gate test: pass · 2412 pass, 0 fail, Ran 2412 tests across 116 files. [279.38s] · 4.7 min · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 8 s · verify pass reused at merge
+- Test files changed: 5 (tests/allow.test.ts, tests/node/reconcile.node.mjs, tests/node/reconcileall.node.mjs, tests/node/reconcilematch.node.mjs, tests/reconcile.test.ts); tests added: 12
+- Attempts: 2
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff of reconcile.ts and register.ts. A no-match row no longer gets a commented not-planned close line. A merged card whose scope overlaps 3 or more no-match rows and more than half of them is listed once as broad and named on no row; each row names its first overlapping card that is not broad. The reconcile view adds stateReason, and a reopened sub-issue or root that would have been proposed for a close is listed as reopened by hand and left open; because it is not in the done list, it also blocks the root's close. A merged card with partial: true lists its issue as partly done and left open. Done rows end with the card title, cut at 80 characters. The dry run ends with the confirm-calls line at treeImportBatch. allow.ts gains one more exact, read-only gh issue view field list (the existing one plus stateReason), pinned in tests/allow.test.ts and granted by amend. Attempt 1's one refute (a five-cell row in the four-column contracts table, placed before fixes) was fixed in attempt 2 with the row I dictated; the re-check confirmed 5 and refuted none. Follow-up, not in this card: merge finish still closes a partial card's own issue. Accept.
