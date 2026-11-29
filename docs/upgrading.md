@@ -10,6 +10,10 @@
 4. **Check the version.** `/delegation` prints `mod: chassis-delegation <version> loaded from <folder>`. A `code: running X, folder holds Y` line means a reload is still owed. Then run `/delegation setup` in the repo: in a set-up repo it changes no file.
 5. **Read your step** below for what to do.
 
+### From 0.9.75 to 0.9.76
+
+No action needed. With `reviewSpawn` set to `mod`, a verdict the mod cannot start the reviewer for now carries the reviewer's spawn block and a note, in place of a line that pointed back at the verdict tool, and a `dispatch verify=<sha>` re-judge starts the reviewer as a hand-back does. A worker whose turn ends while an agent it started is still running is held as waiting, not judged no-report. Detail: [CHANGELOG 0.9.76](../CHANGELOG.md).
+
 ### From 0.9.74 to 0.9.75
 
 No action needed. A new option, `reviewSpawn` (default `brain`), decides who starts the reviewer when `review` is on. Set it to `mod` in a session on Claude Code 2.1.332 or later and a verdict row carries one line in place of the reviewer's spawn block: call the verdict tool, and it starts the reviewer, waits for it and answers with the worker's row and the review's row. On an older engine, or when the engine refuses the start, the spawn block comes back as before and the brain makes the call. The `mod` setting is new: try it in one repo first. Detail: [CHANGELOG 0.9.75](../CHANGELOG.md).
