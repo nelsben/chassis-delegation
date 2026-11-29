@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Dispatch, the card tool and merge warn when another session acted as brain in the same repo within the hour, and a dispatch warns when the card's id is already used by another card on the base. The card tool also numbers past ids already used on origin/main or by a remote agent branch. Nothing is refused.** (MOD-444, #640)
 - **When a repo's session first runs a newer version of the mod, the brain is shown what to do for each version since the one that repo last ran, taken from `docs/upgrading.md`, at the first prompt after the load.** (MOD-443, #639)
 
 ## 0.9.77 — 2026-11-28

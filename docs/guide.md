@@ -212,6 +212,10 @@ A worker that hands back a report after a `no-report` on the same attempt, from 
 
 Engine-suite gates (`claude plugin test`) run one at a time, so nine lanes with that gate queue behind each other. When a dispatch queues or starts a lane and three or more live or queued briefed lanes have an engine gate, its result adds `<k> lanes share the engine gate; it runs one at a time: expect verdict waits`. When the verifier's gate is red or times out and the machine is loaded at that moment (the 1-minute load is at least twice the core count), the verdict adds `machine loaded (load <x> on <n> cores): may be load, not the change; re-run with /dispatch <ID> --verify <sha> once it drops`; the verdict itself is unchanged. Re-run it that way once the load drops. Workers are told to run a gate that fails with timeouts once more on its own before handing back gate=fail. The load is read with `sysctl -n vm.loadavg hw.ncpu` (macOS) or `/proc/loadavg` and `nproc` (Linux); a read that fails means no words, never a failed verdict.
 
+### Two brains in one repo
+
+If another session acted as brain in the same repo within the hour, a dispatch, a card write and a merge prepare each say so, once per 30 minutes per other session. A dispatch also warns when its card id is already used by another card on the base. The three tools warn; nothing is refused. Limits: a new conversation in the same window is warned for up to an hour; the record is `<root>/.delegation/brains.json`, so this covers one machine sharing one checkout; the id check covers what has reached the base, not branches nobody pushed.
+
 ## Lessons
 
 One committed file per domain, `<cardDir>/lessons/<domain>.md`, appended to every brief in that domain under
