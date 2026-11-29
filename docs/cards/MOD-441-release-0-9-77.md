@@ -24,6 +24,17 @@ The type-check fix in MOD-438 (#631) and the `workerSpawn` option in MOD-439 (#6
 - No other file changes.
 - The validate and node gates are green.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2368 pass, 0 fail, 1265 skipped (engine tests: claude plugin test runs them) · 9 s · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - node bin/typecheck.mjs . -> exit 0
+  - could not run claude plugin test (not in the card's gate list; validate and node were the gates)
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff: 0.9.77 in all three places, the CHANGELOG heading dated with nothing else changed, and the upgrading section word for word above 0.9.76's. Five files, nothing else. Reviewer: 6 confirmed, 0 refuted, 2 unverifiable. Accept.
