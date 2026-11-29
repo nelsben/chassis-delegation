@@ -147,6 +147,19 @@ Run each changed test file alone and `node bin/typecheck.mjs .` in the foregroun
 - The CHANGELOG line is in.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/reloadstate.node.mjs: restoreReload(snapshotReload(vars)) gives back the held wakes (with their seq and spawn key), rateHeld, nudgedUp, nudgeOpen, the commented keys, announced and the wait states
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 6 s · verify pass reused at merge
+- Gate node: pass · 2440 pass, 0 fail, 1308 skipped (engine tests: claude plugin test runs them) · 18 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 5 s · verify pass reused at merge
+- Gate test: pass · 2434 pass, 0 fail, Ran 2434 tests across 120 files. [170.26s] · 2.8 min · verify pass reused at merge
+- Test files changed: 2 (tests/node/reloadstate.node.mjs, tests/reloadstate.test.ts); tests added: 7
+- Worker ran:
+  - claude plugin test (full engine suite, no per-file filter exists) -> 2434 tests, 0 fail, the three MOD-454 engine tests pass; the first run had one failure in m
+  - could not run tests/reloadstate.test.ts alone (claude plugin test takes a folder, no file filter); the full run covers it
+
 ## Review
 
 Brain review (Opus 5.5): diff read whole (Haiku explore attempt). reloadstate.ts is pure: the snapshot caps each list to its newest entries as the card's table says, and restore drops malformed entries and gives undefined without a numeric loads. saveReload snapshots at call time onto one promise chain and stays silent until this process has restored, so a fresh start never overwrites an unread snapshot. It is called after every write the card names: held wakes push and flush, messaged, rateHeld set and clear, nudgedUp and nudgeOpen, commentedVerdicts, announced, waitStates in noteWait and clearWait, and the read flags on turn.step. The restore runs first in session.start, after the land repo is read. A restored wake re-reads its spawn by K.spawn(spawn.key), which is the form the rest of register.ts uses. Stall timers are re-armed for the time left. The held wakes flush when no turn is open, and the reload line goes out once when a worker or verdict is live. announced is not seeded from readyRows. No debounce. Known limit (card design): $.state outlives a process within the same session, so a reopened session also counts as a reload.
