@@ -37,7 +37,7 @@ describe('MOD-190: /delegation land', () => {
     expect(body.includes('MOD-3')).toBe(false)
     expect(body.includes('MOD-2')).toBe(false)
     expect(body.includes(ABS)).toBe(false)
-    expect([...w.files.keys()].filter(k => k.startsWith(`${ROOT}/.delegation/`) && !k.startsWith(LANDED))).toEqual([])
+    expect([...w.files.keys()].filter(k => k.startsWith(`${ROOT}/.delegation/`) && !k.startsWith(LANDED) && !k.endsWith('/seen-version'))).toEqual([]) // MOD-443: session.start writes the seen-version marker
     expect(w.spawns.length).toBe(0)
     expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
   })

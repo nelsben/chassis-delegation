@@ -9,6 +9,7 @@
 3. **Reload.** This applies at every version. A folder under `~/.claude/dev-mods` reloads when the turn ends; run the pull from inside that session. Any other folder (`--plugin-dir`, `CLAUDE_CODE_PLUGIN_DIRS`) needs the window reloaded (VS Code: Developer: Reload Window; terminal: restart `claude`).
 4. **Check the version.** `/delegation` prints `mod: chassis-delegation <version> loaded from <folder>`. A `code: running X, folder holds Y` line means a reload is still owed. Then run `/delegation setup` in the repo: in a set-up repo it changes no file.
 5. **Read your step** below for what to do.
+6. **From this version on, the mod reads your step to the session.** The first prompt after a repo's session loads a newer version, the brain is shown the step for each version since the one that repo last ran (the newest twelve), and tells you what is owed. The last version a repo ran is kept in `.delegation/seen-version`.
 
 ### From 0.9.76 to 0.9.77
 

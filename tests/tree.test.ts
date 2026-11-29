@@ -53,7 +53,7 @@ describe('MOD-194: tree', () => {
     expect(viaCmd).toBe(viaTool)
   })
 
-  const noFiles = (w: { files: Map<string, string> }) => [...w.files.keys()].some(k => k.startsWith(`${ROOT}/.delegation/`))
+  const noFiles = (w: { files: Map<string, string> }) => [...w.files.keys()].some(k => k.startsWith(`${ROOT}/.delegation/`) && !k.endsWith('/seen-version')) // MOD-443: the marker session.start writes is not a file the command wrote
   test('a failing gh gives one line with its stderr and writes nothing', async ($, on) => {
     const w = setup(on, async argv => (argv[0] === 'gh' ? { exitCode: 1, stdout: '', stderr: 'boom: not found' } : undefined))
     await $.session.start(sessionStart)

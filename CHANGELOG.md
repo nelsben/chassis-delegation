@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **When a repo's session first runs a newer version of the mod, the brain is shown what to do for each version since the one that repo last ran, taken from `docs/upgrading.md`, at the first prompt after the load.** (MOD-443, #639)
+
 ## 0.9.77 — 2026-11-28
 
 ### Added
