@@ -57,6 +57,19 @@ How the resolved options reach the verdict path (a field on the spawn record or 
 
 For a card of another repo, the verdict path uses that repo's `review` and `reviewSpawn` where its config sets them and the session's otherwise; the dispatch prints the note only when they differ; a card of the session's own repo behaves as before; the two docs rows and the CHANGELOG line are in; all gates pass.
 
+## Testing
+
+- Planned: tests/node/reviewrepo.node.mjs: reviewOptsOf takes review and reviewSpawn from the target's own settings when set, and the session's for each one the target leaves unset
+- Red test: failed before the change (.delegation/MOD-449/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 5 s · verify pass reused at merge
+- Gate node: pass · 2414 pass, 0 fail, 1301 skipped (engine tests: claude plugin test runs them) · 12 s · verify pass reused at merge
+- Gate test: pass · 2427 pass, 0 fail, Ran 2427 tests across 118 files. [159.69s] · 2.7 min · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 6 s · verify pass reused at merge
+- Test files changed: 2 (tests/node/reviewrepo.node.mjs, tests/reviewrepo.test.ts); tests added: 8
+- Worker ran:
+  - `claude plugin test --file tests/reviewrepo.test.ts` -> 5 pass
+  - engine suite run once in the foreground, it took 245 s and moved to the background after 180 s -> 2427 pass, 0 fail, no timeouts, so no re-run
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff of register.ts, repoconfig.ts, configuration.md and CHANGELOG.md. reviewOptsOf takes each option from the card's repo when its config sets it, else the session's. loadTarget sets the two fields only when the repo file has the key. reviewOptsFor resolves from the spawn record's repo, falls back to the session's on a failed read with a debug line, and is used at the verdict's reviewDue, the reviewer-start check and the verdict tool's reviewByMod. The /delegation status line still shows the session's. The dispatch note prints after the repo: line only when a value differs, word for word as the card says. Nit, not a defect: the local reviewLine in dispatchBody shadows the imported quiet.ts reviewLine inside that block. Reviewer: 20 confirmed, 0 refuted, 2 unverifiable (the worker's own run logs). Accept.
