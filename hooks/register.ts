@@ -79,6 +79,7 @@ import {
   extractReport,
   findBriefPath,
   briefHanded,
+  isAbsPath,
   resolveBriefPath,
   inlineHeaderMissing,
   lacksLine,
@@ -251,7 +252,7 @@ import { closesTask, handedBackRow, plainTaskOf, postsRows, runningSection, star
 import { cardsHandedBack, nudgeDown, nudgeText, nudgeUp, type EffortNudge } from './lib/nudge'
 import { deliveryFor, parseVerbosity, quietLine, reviewLine, shortNext, type Rendered, type Verbosity } from './lib/quiet'
 import { liveInWorktree, liveProcessLine } from './lib/liveproc'
-import { DEFAULT_CARD_DIR, fillMergeCheck, ignoreWithCards, isGitRef, mergeCheckRefusal, mergeChecksFor, mergeConfig, parseRepoConfig, REPO_CONFIG_FILE, resolveIssueRepo, type Effective, type MergeStyle, type RepoConfig, type ReviewMode, type ReviewSpawnMode, type WorkerSpawnMode } from './lib/repoconfig'
+import { DEFAULT_CARD_DIR, fillMergeCheck, gateMapFor, ignoreWithCards, isGitRef, mergeCheckRefusal, mergeChecksFor, mergeConfig, parseRepoConfig, platformOf, REPO_CONFIG_FILE, resolveIssueRepo, type Effective, type GatePlatform, type MergeStyle, type RepoConfig, type ReviewMode, type ReviewSpawnMode, type WorkerSpawnMode } from './lib/repoconfig'
 import { isRepoPath, normRepoPath, NOT_A_CHECKOUT, repoFolderName, repoPathCheck, sessionCardsFor, withRepoName } from './lib/paths'
 import {
   matchReview,
@@ -809,6 +810,7 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
     return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback
   }
   const eff = resolved.eff
+  const gateMap = gateMapFor(eff.gateMap, hostPlatform) // MOD-445: `<id>@<platform>` keys resolved for this host
   const issues = resolveIssueRepo(eff, modManifest ?? undefined)
   return {
     errors: resolved.errors,
@@ -848,11 +850,11 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       glyphsText: str('modelGlyphs'),
       classifierSecondOpinion: o.classifierSecondOpinion !== false,
       guardBranches: parseGuardBranches(str('guardBranches')),
-      gateMap: eff.gateMap,
+      gateMap,
       refusedGates: eff.refusedGates,
       mergeCheckMap: eff.mergeCheckMap,
       statusMap: eff.statusMap,
-      gateTemplates: gateTemplatesOf(eff.gateMap),
+      gateTemplates: gateTemplatesOf(gateMap),
       agentTypes: eff.agentTypes,
       tierMap: eff.tierMap,
       evalCommand: eff.evalCommand,
@@ -917,6 +919,9 @@ let resolvedNow: Resolved | undefined
 let repoText: string | null | undefined
 /** MOD-18: the loaded copy's manifest as last read, which names the mod's own repository: undefined = not read yet, null = unreadable. */
 let modManifest: string | null | undefined
+/** MOD-445 (#641): the host's platform as a gateMap platform, read once from session.info (undefined: unknown, or the read failed). */
+let hostPlatform: GatePlatform | undefined
+let hostPlatformRead = false
 let cfg: Config = readConfig({}, {}).cfg
 /** MOD-78: the glyph for an alias or model id ('' with modelGlyphs off). */
 const glyphOf = (alias: string | undefined): string => (cfg.glyphs === 'off' || !alias ? '' : modelGlyph(alias, cfg.glyphs))
@@ -1494,6 +1499,7 @@ async function configSignature($: Host, paths: string[]): Promise<string | undef
 }
 
 async function loadRepoConfig($: Host, force = false): Promise<void> {
+  await hostPlatformOnce($) // MOD-445: a reload mid-session reaches here without a session.start
   let root: string
   try {
     root = await $.session.root()
@@ -1613,7 +1619,7 @@ async function loadTarget($: Host, path: string): Promise<Target> {
   const parsed = text === undefined ? { config: {} as RepoConfig, errors: [] as string[] } : parseRepoConfig(text)
   for (const err of parsed.errors) debug($, `${path}/${REPO_CONFIG_FILE}: ${err}`)
   const eff = mergeConfig(parsed.config, {})
-  let gateMap = eff.gateMap
+  let gateMap = gateMapFor(eff.gateMap, hostPlatform) // MOD-445
   let detected = false
   if (Object.keys(gateMap).length === 0) {
     const found = await detectGateIn($, path)
@@ -1654,7 +1660,7 @@ function registerTaskRepo(task: string, t: Target, gateIds: readonly string[]): 
  */
 async function adoptRepo($: Host, task: string, header: BriefHeader | undefined): Promise<Target | undefined> {
   const value = header?.repo
-  if (!value || !value.startsWith('/')) return undefined
+  if (!value || !isAbsPath(value)) return undefined
   let root = ''
   try {
     root = (await $.session.root()).replace(/\/+$/, '')
@@ -4325,7 +4331,7 @@ async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; id: s
         log.push(`## ${gid}: not run (${why})`)
         return writeLog().then(() => `${id}: gate findings not run at ${short} (${why}); not pushed`)
       }
-      if (findingsPath.startsWith('/') || findingsPath.split('/').includes('..')) return bad('findings= must be a path inside the repo')
+      if (isAbsPath(findingsPath) || findingsPath.split('/').includes('..')) return bad('findings= must be a path inside the repo')
       const spike = spikeQuestions(card.body)
       if ('error' in spike) return bad(spike.error)
       let text: string | undefined
@@ -6770,7 +6776,7 @@ async function readRed($: Host, path: string): Promise<RedEvidence> {
 /** The worker's own worktree: the header's repo=, else the spawn's cwd, else the sibling worktree, else the root. */
 async function workerRepo($: Host, spawn: Pick<SpawnRecord, 'cwd' | 'task' | 'replay'>, headerRepo: string | undefined, root: string): Promise<string> {
   // MOD-44: repo=<checkout> names the repo the task is for; its worktree is the sibling <repo>-<id> (an older repo=<dir> is the tree itself)
-  if (headerRepo && headerRepo.startsWith('/')) {
+  if (headerRepo && isAbsPath(headerRepo)) {
     const sibling = worktreePath(headerRepo.replace(/\/+$/, ''), spawn.task, spawn.replay)
     return (await exists($, sibling)) ? sibling : headerRepo
   }
@@ -7560,7 +7566,7 @@ async function briefForReport($: Host, spawn: SpawnRecord, report: ReturnType<ty
   const text = await readText($, briefPath)
   const header = text !== undefined ? parseHeader(text) : undefined
   if (!header || header.task !== task) return undefined
-  const repo = header.repo?.startsWith('/') ? header.repo : undefined
+  const repo = header.repo !== undefined && isAbsPath(header.repo) ? header.repo : undefined
   const before = (await loadAttempts($, { task, repo })).filter(r => (r as HereRecord).adhoc !== true)
   const attempt = nextAttempt(before, subtask)
   const spend = spendOf(header)
@@ -7679,6 +7685,19 @@ async function engineVersionOnce($: Host): Promise<string | undefined> {
     }
   }
   return engineVersion
+}
+/** MOD-445 (#641): the host's platform, read once per load from session.info; a throw leaves it unknown and says so once. */
+async function hostPlatformOnce($: Host): Promise<GatePlatform | undefined> {
+  if (!hostPlatformRead) {
+    hostPlatformRead = true
+    try {
+      hostPlatform = platformOf(await $.session.info())
+    } catch (err) {
+      hostPlatform = undefined
+      debug($, `gateMap: the host platform is unknown (${String(err)}); a <id>@<platform> key is left out`)
+    }
+  }
+  return hostPlatform
 }
 /** MOD-431: whether the mod starts the reviewer: reviewSpawn is mod and the engine is at the floor. */
 async function reviewByMod($: Host): Promise<boolean> {
@@ -10087,7 +10106,7 @@ async function gatherSetup($: Host, root: string): Promise<SetupProbe> {
 async function setupGateMap($: Host, root: string): Promise<Record<string, string>> {
   const text = await readText($, `${root}/${REPO_CONFIG_FILE}`)
   const parsed = text === undefined ? { config: {} as RepoConfig } : parseRepoConfig(text)
-  return { ...mergeConfig(parsed.config, {}).gateMap }
+  return gateMapFor(mergeConfig(parsed.config, {}).gateMap, hostPlatform) // MOD-445
 }
 
 /** MOD-285: the reads for setup's tree group: read-only gh calls, run the way the tree tool runs gh issue view. Any failure is one skipped line. */
@@ -10891,7 +10910,7 @@ async function planSpawn($: Host, e: SpawnEvent): Promise<SpawnPlan> {
   const lane: Lane | undefined = replay && named ? { replay: true, ...(await replayBase($, named)) } : undefined
   // MOD-97 (#163): the ladder of the repo the brief names (another local repo keys its own)
   const named0 = (fileHeader ?? header)?.repo
-  const repo = !adhoc && named0 !== undefined && named0.startsWith('/') ? named0 : undefined
+  const repo = !adhoc && named0 !== undefined && isAbsPath(named0) ? named0 : undefined
   const records = adhoc ? [] : (await loadAttempts($, { task, repo })).filter(r => (r as HereRecord).adhoc !== true)
   // MOD-12: no folder on the call, a brief /dispatch prepared: its worktree (the root for repo=here)
   const cwd = e.cwd ?? (!adhoc && named ? (await storeGet<{ cwd?: string }>($, K.handoff(named)))?.cwd : undefined)
@@ -10969,7 +10988,7 @@ async function gateSpawn($: Host, p: SpawnPlan, item: Omit<QueuedSpawn, 'task' |
     s?.check()
     if (work) {
       const last = attemptsFor(p.records, p.subtask, p.lane).at(-1)
-      await recordWorkPresent($, { task: p.task, subtask: p.subtask, tier: last?.tier ?? 'standard', alias: last?.alias ?? cfg.tierMap.standard, purpose: p.header?.purpose ?? 'build', ...(p.named ? { briefPath: p.named } : {}), ...((fileHeader ?? p.header)?.repo?.startsWith('/') ? { repo: (fileHeader ?? p.header)?.repo } : {}) }, work, p.lane)
+      await recordWorkPresent($, { task: p.task, subtask: p.subtask, tier: last?.tier ?? 'standard', alias: last?.alias ?? cfg.tierMap.standard, purpose: p.header?.purpose ?? 'build', ...(p.named ? { briefPath: p.named } : {}), ...(isAbsPath((fileHeader ?? p.header)?.repo ?? '') ? { repo: (fileHeader ?? p.header)?.repo } : {}) }, work, p.lane)
       const deny = workPresentDeny(p.label, p.task, work)
       debug($, deny)
       await dropQueued($, p.task, p.subtask)
@@ -10978,7 +10997,7 @@ async function gateSpawn($: Host, p: SpawnPlan, item: Omit<QueuedSpawn, 'task' |
   }
   // 2F: a briefed spawn takes a worker slot or waits in the queue; an ad hoc one never waits.
   const repo = (p.briefText !== undefined ? parseHeader(p.briefText)?.repo : undefined) ?? p.header?.repo
-  return claimSlot($, { ...item, ...(p.cwd ? { cwd: p.cwd } : {}), ...(repo?.startsWith('/') ? { repo } : {}), task: p.task, subtask: p.subtask, at: p.t }, p.label, claim, p.resources, pickFor(p, item.model).tier, s)
+  return claimSlot($, { ...item, ...(p.cwd ? { cwd: p.cwd } : {}), ...(repo !== undefined && isAbsPath(repo) ? { repo } : {}), task: p.task, subtask: p.subtask, at: p.t }, p.label, claim, p.resources, pickFor(p, item.model).tier, s)
 }
 
 /**
@@ -11543,6 +11562,8 @@ export const register: Register = (on, opts) => {
   userText = undefined
   userOpts = {}
   lockedFields = new Set()
+  hostPlatform = undefined // MOD-445: read again at the next session.start or config load
+  hostPlatformRead = false
   const first = readConfig(options, repoLayer)
   cfg = first.cfg
   resolvedNow = first.resolved
@@ -12075,6 +12096,7 @@ export const register: Register = (on, opts) => {
     drivePending = undefined
     issueStates.clear() // MOD-350
     seatWarnedAt.clear() // MOD-444
+    await hostPlatformOnce($) // MOD-445: before this hook's first config load
     workCache = undefined // MOD-353
     workUi = { closed: new Set(), shown: new Set(), query: '', states: new Set(), showDone: false } // MOD-354
     workView = 'list' // MOD-357

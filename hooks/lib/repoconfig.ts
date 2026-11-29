@@ -277,6 +277,41 @@ const mergeCheckResult = (cmd: string): { ok: true } | { ok: false; reason: stri
   return why === undefined ? { ok: true } : { ok: false, reason: why }
 }
 
+/** MOD-445 (#641): the platforms a gateMap key `<id>@<platform>` may name; WSL counts as linux. */
+export const GATE_PLATFORMS = ['win32', 'darwin', 'linux'] as const
+export type GatePlatform = (typeof GATE_PLATFORMS)[number]
+
+/** MOD-445: the engine's `platform` (SessionInfo) as a gateMap platform; unknown, absent or anything else is undefined. */
+export function platformOf(info: { platform?: unknown } | undefined): GatePlatform | undefined {
+  switch (info?.platform) {
+    case 'windows':
+      return 'win32'
+    case 'macos':
+      return 'darwin'
+    case 'linux':
+    case 'wsl':
+      return 'linux'
+    default:
+      return undefined
+  }
+}
+
+/**
+ * MOD-445: the gateMap as one host reads it. Every key without `@` is kept; a key `<id>@<platform>` of this host sets `<id>`
+ * (over a plain `<id>`, whichever comes first); every other `@` key is left out, all of them when the platform is unknown.
+ * The merged map only: layers keep merging key by key, so an `@` key of any layer reaches here.
+ */
+export function gateMapFor(map: Readonly<Record<string, string>>, platform: GatePlatform | undefined): Record<string, string> {
+  const out: Record<string, string> = {}
+  const own: Record<string, string> = {}
+  for (const [k, v] of Object.entries(map)) {
+    const at = k.lastIndexOf('@')
+    if (at < 0) out[k] = v
+    else if (platform !== undefined && k.slice(at + 1) === platform) own[k.slice(0, at)] = v
+  }
+  return { ...out, ...own }
+}
+
 /** A map of strings, `_`-keys (comments) skipped, non-strings named. */
 function stringMap(key: string, v: unknown, errors: string[], where: string, refused?: Record<string, string>): Record<string, string> | undefined {
   if (!isObject(v)) {
@@ -288,7 +323,10 @@ function stringMap(key: string, v: unknown, errors: string[], where: string, ref
     if (k.startsWith('_') && !(key === 'gateMap' && k === EMPTY_GATE_KEY)) continue
     if (typeof x !== 'string') errors.push(`${key}.${k}${where}: not a string (ignored)`)
     else if (key === 'gateMap' && k === EMPTY_GATE_KEY) out[k] = x // MOD-122: a gate id, checked below against the map
-    else {
+    else if (key === 'gateMap' && k.includes('@') && (k.startsWith('@') || !(GATE_PLATFORMS as readonly string[]).includes(k.slice(k.lastIndexOf('@') + 1)))) {
+      // MOD-445: `<id>@<platform>` names win32, darwin or linux
+      errors.push(`${key}.${k}${where}: unknown platform ${JSON.stringify(k.slice(k.lastIndexOf('@') + 1))} (use win32, darwin or linux; ignored)`)
+    } else {
       // GH-11: a gate command the allowlist would refuse at verify time is refused now
       const c = key === 'gateMap' ? checkGateEntry(x) : key === 'mergeCheckMap' ? mergeCheckResult(x) : undefined
       if (c && !c.ok) {
@@ -300,7 +338,7 @@ function stringMap(key: string, v: unknown, errors: string[], where: string, ref
   // MOD-122: _empty names a gate id the same map has (not a command)
   if (key === 'gateMap' && EMPTY_GATE_KEY in out) {
     const id = (out[EMPTY_GATE_KEY] as string).trim()
-    if (id !== EMPTY_GATE_KEY && Object.prototype.hasOwnProperty.call(out, id)) out[EMPTY_GATE_KEY] = id
+    if (id !== EMPTY_GATE_KEY && !id.includes('@') && Object.prototype.hasOwnProperty.call(out, id)) out[EMPTY_GATE_KEY] = id // MOD-445: an `@` key is no gate id every host has
     else {
       errors.push(`gateMap.${EMPTY_GATE_KEY}${where}: ${JSON.stringify(id)} names no gate id in the map (ignored)`)
       delete out[EMPTY_GATE_KEY]

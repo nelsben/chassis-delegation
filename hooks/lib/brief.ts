@@ -198,20 +198,25 @@ export const noBriefLine = (why?: string): string => `note: no brief file named 
 /** `why` for an incomplete inline header: the fields it lacks. */
 export const lacksLine = (missing: readonly string[]): string => `the inline header lacks ${missing.join(' and ')}`
 
+/** MOD-445 (#641): a path is absolute when it starts with `/` or a drive letter, `:` and `\` or `/` (`C:\w`, `c:/w`). */
+export const isAbsPath = (p: string): boolean => p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p)
+
 /**
  * The first `….brief.md` path the text names: an absolute one wins (MOD-135: else the first relative one, such as
  * `.delegation/briefs/T-1.brief.md` or `./.delegation/briefs/T-1.brief.md`), with the same delimiters for both.
+ * MOD-445: an absolute path may begin with a drive letter (`C:\w\T-1.brief.md`, `C:/w/T-1.brief.md`), and `\` and `/` may mix.
  */
 export function findBriefPath(text: string): string | undefined {
   // MOD-268: a quoted absolute path may hold spaces
-  const quoted = /(["'`])(\/[^"'`\n]*?\.brief\.md)\1/.exec(text)
+  const quoted = /(["'`])((?:[A-Za-z]:[\\/]|\/)[^"'`\n]*?\.brief\.md)\1/.exec(text)
   if (quoted) return quoted[2] as string
-  const abs = /(?:^|[\s"'`(<[])(\/[^\s"'`<>()[\]]*?\.brief\.md)(?![A-Za-z0-9_-])/.exec(text)
+  const abs = /(?:^|[\s"'`(<[])((?:[A-Za-z]:[\\/]|\/)[^\s"'`<>()[\]]*?\.brief\.md)(?![A-Za-z0-9_-])/.exec(text)
   if (abs) return abs[1] as string
-  // MOD-268: an unquoted absolute path with single spaces inside a segment, never a space before a `/` (that starts another path)
-  const spaced = /(?:^|[\s"'`(<[])(\/(?:[^\s"'`<>()[\]]| (?![\s/]))*?\.brief\.md)(?![A-Za-z0-9_-])/.exec(text)
+  // MOD-268: an unquoted absolute path with single spaces inside a segment, never a space before a `/` or `\` (that starts another path)
+  const spaced = /(?:^|[\s"'`(<[])((?:[A-Za-z]:[\\/]|\/)(?:[^\s"'`<>()[\]]| (?![\s/\\]))*?\.brief\.md)(?![A-Za-z0-9_-])/.exec(text)
   if (spaced) return spaced[1] as string
-  const rel = /(?:^|[\s"'`(<[])([^\s"'`<>()[\]/][^\s"'`<>()[\]]*?\.brief\.md)(?![A-Za-z0-9_-])/.exec(text)
+  // a relative path never starts as a drive path (the absolute patterns above are the ones that read those)
+  const rel = /(?:^|[\s"'`(<[])(?![A-Za-z]:[\\/])([^\s"'`<>()[\]/][^\s"'`<>()[\]]*?\.brief\.md)(?![A-Za-z0-9_-])/.exec(text)
   return rel ? (rel[1] as string) : undefined
 }
 
@@ -229,8 +234,8 @@ export function briefHanded(prompt: string, path: string): boolean {
  * else the session root, and is refused (undefined) when `..` climbs out of that folder.
  */
 export function resolveBriefPath(path: string, cwd: string | undefined, root: string): string | undefined {
-  if (path.startsWith('/')) return path
-  const base = (cwd && cwd.startsWith('/') ? cwd : root).replace(/\/+$/, '')
+  if (isAbsPath(path)) return path
+  const base = (cwd && isAbsPath(cwd) ? cwd : root).replace(/[\\/]+$/, '')
   const kept: string[] = []
   for (const seg of path.split('/')) {
     if (seg === '' || seg === '.') continue
