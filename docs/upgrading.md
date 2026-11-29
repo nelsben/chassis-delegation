@@ -10,6 +10,10 @@
 4. **Check the version.** `/delegation` prints `mod: chassis-delegation <version> loaded from <folder>`. A `code: running X, folder holds Y` line means a reload is still owed. Then run `/delegation setup` in the repo: in a set-up repo it changes no file.
 5. **Read your step** below for what to do.
 
+### From 0.9.76 to 0.9.77
+
+No action needed. A new `workerSpawn` option (default `brain`, which keeps today's behaviour): set to `mod` on Claude Code 2.1.332 or later, a real dispatch of a worktree card starts the worker itself, and a queued worktree card is started as soon as a slot frees. The type-check gate now uses the newest engine types it can find and prints which. Detail: [CHANGELOG 0.9.77](../CHANGELOG.md).
+
 ### From 0.9.75 to 0.9.76
 
 No action needed. With `reviewSpawn` set to `mod`, a verdict the mod cannot start the reviewer for now carries the reviewer's spawn block and a note, in place of a line that pointed back at the verdict tool, and a `dispatch verify=<sha>` re-judge starts the reviewer as a hand-back does. A worker whose turn ends while an agent it started is still running is held as waiting, not judged no-report. Detail: [CHANGELOG 0.9.76](../CHANGELOG.md).
