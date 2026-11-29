@@ -2,9 +2,9 @@
 import { test, expect, describe } from './kit.mjs'
 
 const lib = () => import('../../hooks/lib/reconcile.ts')
-const empty = { done: [], childrenDone: [], cardsDone: [], openCards: [], closedOpen: [], noMatch: [], notRead: [] }
-const partA = { number: 5, title: 'Export', result: { done: [{ number: 61, title: 'Fix header', card: 'MOD-9', pr: 41 }], childrenDone: [], cardsDone: [], openCards: [], closedOpen: [], noMatch: [{ number: 63, title: 'Odd', }], notRead: [] } }
-const partB = { number: 9, title: 'Import', result: { done: [{ number: 71, title: 'Parse', card: 'MOD-3' }], childrenDone: [], cardsDone: [], openCards: [], closedOpen: [], noMatch: [{ number: 73, title: 'Stray' }], notRead: [74] } }
+const empty = { done: [], childrenDone: [], cardsDone: [], openCards: [], partlyDone: [], reopened: [], broad: [], closedOpen: [], noMatch: [], notRead: [] }
+const partA = { number: 5, title: 'Export', result: { done: [{ number: 61, title: 'Fix header', card: 'MOD-9', pr: 41 }], childrenDone: [], cardsDone: [], openCards: [], partlyDone: [], reopened: [], broad: [], closedOpen: [], noMatch: [{ number: 63, title: 'Odd', }], notRead: [] } }
+const partB = { number: 9, title: 'Import', result: { done: [{ number: 71, title: 'Parse', card: 'MOD-3' }], childrenDone: [], cardsDone: [], openCards: [], partlyDone: [], reopened: [], broad: [], closedOpen: [], noMatch: [{ number: 73, title: 'Stray' }], notRead: [74] } }
 
 describe('epicsOf', () => {
   test('orders descending (newest first) and keeps number and title', async () => {
@@ -19,9 +19,9 @@ describe('epicsOf', () => {
 })
 
 describe('reconcileAllText', () => {
-  test('headings, lists unchanged, one close block with done first then not planned', async () => {
+  test('headings, lists unchanged, one close block with done first, then the confirm line', async () => {
     const { reconcileAllText } = await lib()
-    const t = reconcileAllText([partA, partB], 'o/r')
+    const t = reconcileAllText([partA, partB], 'o/r', 50)
     const lines = t.split('\n')
     expect(lines).toContain('## #5 Export')
     expect(lines).toContain('## #9 Import')
@@ -29,19 +29,19 @@ describe('reconcileAllText', () => {
     expect(lines).toContain('#74 — not read: run /delegation tree reconcile 9')
     const first = lines.indexOf("gh issue close 61 --repo o/r --comment 'done in MOD-9 (#41)'")
     const second = lines.indexOf("gh issue close 71 --repo o/r --comment 'done in MOD-3'")
-    const third = lines.indexOf("# gh issue close 63 --repo o/r --comment 'not planned'")
+    const third = lines.indexOf('--confirm runs these 2 closes in one call')
     expect(first).toBeGreaterThan(lines.indexOf('## #9 Import'))
     expect(first < second && second < third).toBe(true)
     expect(lines.filter(l => l === '').length).toBe(1)
   })
   test('an empty epic prints nothing to reconcile and no close block', async () => {
     const { reconcileAllText } = await lib()
-    const t = reconcileAllText([{ number: 5, title: 'Export', result: empty }], 'o/r')
+    const t = reconcileAllText([{ number: 5, title: 'Export', result: empty }], 'o/r', 50)
     expect(t).toBe('## #5 Export\nnothing to reconcile')
   })
   test('a not-read child prints the per-epic row and no run-level not-read line', async () => {
     const { reconcileAllText } = await lib()
-    const t = reconcileAllText([partB], 'o/r')
+    const t = reconcileAllText([partB], 'o/r', 50)
     expect(t).toContain('#74 — not read: run /delegation tree reconcile 9')
     expect(t).not.toContain('epics (')
     expect(t.split('\n').some(l => l.startsWith('not read:'))).toBe(false)
@@ -51,20 +51,20 @@ describe('reconcileAllText', () => {
 describe('MOD-362: reconcileAllText with open parents', () => {
   test('a part with only childrenDone, or only a root, is not nothing to reconcile', async () => {
     const { reconcileAllText } = await lib()
-    const a = reconcileAllText([{ number: 5, title: 'E', result: { ...empty, childrenDone: [{ number: 7, title: 'S', total: 2 }] } }], 'o/r')
+    const a = reconcileAllText([{ number: 5, title: 'E', result: { ...empty, childrenDone: [{ number: 7, title: 'S', total: 2 }] } }], 'o/r', 50)
     expect(a).toContain('#7 S — open, all 2 sub-issues closed')
     expect(a).not.toContain('nothing to reconcile')
-    const b = reconcileAllText([{ number: 5, title: 'E', result: { ...empty, root: { number: 5, title: 'E', total: 1, after: [] } } }], 'o/r')
+    const b = reconcileAllText([{ number: 5, title: 'E', result: { ...empty, root: { number: 5, title: 'E', total: 1, after: [] } } }], 'o/r', 50)
     expect(b).toContain('#5 E — open, all 1 sub-issues closed')
     expect(b).not.toContain('nothing to reconcile')
   })
   test('the close block keeps a part root line after that parts sub-issue lines, live before commented', async () => {
     const { reconcileAllText } = await lib()
     const part = { number: 5, title: 'E', result: { ...empty, noMatch: [{ number: 9, title: 'N' }], childrenDone: [{ number: 7, title: 'S', total: 2 }], root: { number: 5, title: 'E', total: 3, after: [7] } } }
-    const lines = reconcileAllText([part], 'o/r').split('\n')
+    const lines = reconcileAllText([part], 'o/r', 50).split('\n')
     const i7 = lines.indexOf("gh issue close 7 --repo o/r --comment 'all 2 sub-issues done'")
     const i5 = lines.indexOf("gh issue close 5 --repo o/r --comment 'all 3 sub-issues done'")
-    const i9 = lines.indexOf("# gh issue close 9 --repo o/r --comment 'not planned'")
+    const i9 = lines.indexOf('--confirm runs these 2 closes in one call')
     expect(i7 > 0 && i7 < i5 && i5 < i9).toBe(true)
   })
 })

@@ -230,7 +230,7 @@ import { releasePlan, rewriteBlocked } from './lib/blocked'
 import { TREE_TOOL, treeOf, treeText, type TreeCard } from './lib/tree'
 import { actionLine, askedOn, findItem, parseWorkIssues, updatedText, workAction, workActivity, workBoard, workModel, workRows, workText, WORK_LIST_LIMIT, WORK_TTL_MS, type WorkAsked, type WorkCard, type BoardCol, type WorkIssue, type WorkModel, type WorkState } from './lib/work'
 import { workTree, type WorkHandlers, type WorkView } from './lib/workpane'
-import { cardsComment, childrenComment, doneComment, epicsOf, landedFor, mergedCards, parseReconcileArgs, reconcileAllText, reconcileOf, reconcileText, type MergedCard, type ReconSub, type Reconciled } from './lib/reconcile'
+import { cardsComment, childrenComment, doneComment, epicsOf, isReopened, landedFor, partialOf, mergedCards, parseReconcileArgs, reconcileAllText, reconcileOf, reconcileText, type MergedCard, type ReconSub, type Reconciled } from './lib/reconcile'
 import { TREE_IMPORT_TOOL, countsLine, parseTreeImportArgs, parseTreeImportTool, parseTreePlan, planFileOf, rateLimited, setIssueAt, treeBatch, treeCounts, treeLines, type TreeNode } from './lib/landtree'
 import { doneBeforeFiling, withClosedLine, doneTasks, freeName, issueLineOf, issueUrlOf, planKey, planLineOf, subIssuesOf, withoutIssueLine, LAND_PLAN_TOOL, LAND_TOOL, parsePlan, type PlanItem, landedBody, openCards, parentHint, parseLandArgs, parseLandTool, parseProject, type LandArgs, type LandCard } from './lib/land'
 import { suggest as suggestPair, suggestionLine, type AdaptiveMode } from './lib/adaptive'
@@ -5600,7 +5600,7 @@ async function reconcileWith($: Host, a: ReturnType<typeof parseReconcileArgs>):
   let viewsRun = 0
   const view = async (n: number): Promise<{ json: Record<string, unknown> } | { why: string }> => {
     if ('all' in a && viewsRun++ > 0) await pauseOffBudget($, 250)
-    const r = await run($, ['gh', 'issue', 'view', String(n), '--repo', ownerRepo, '--json', 'number,title,state,labels,body,subIssues'], { cwd: root, timeoutMs: 60000 })
+    const r = await run($, ['gh', 'issue', 'view', String(n), '--repo', ownerRepo, '--json', 'number,title,state,labels,body,subIssues,stateReason'], { cwd: root, timeoutMs: 60000 })
     if (!r.ok) return { why: `gh did not run: ${r.why.trim().slice(0, 400)}` }
     if (r.exitCode !== 0) return { why: `gh issue view failed: ${(r.stderr || r.stdout).trim().slice(0, 400) || '(nothing on stderr)'}` }
     try {
@@ -5627,12 +5627,12 @@ async function reconcileWith($: Host, a: ReturnType<typeof parseReconcileArgs>):
     if (epics.length === 0) return `tree reconcile all: no open type:epic issue on ${ownerRepo}; name one: /delegation tree reconcile <n>`
   }
   const cardDir = cardDirPath(root, cfg.cardDir)
-  const cardsById = new Map<string, { status?: string; issue?: number; parent?: number; scope: string[] }>()
+  const cardsById = new Map<string, { status?: string; issue?: number; parent?: number; scope: string[]; title?: string; partial?: boolean }>()
   try {
     for (const { card: c } of await indexedCards($, cardDir)) {
       const ref = issueRef(c.fields.issue, ownerRepo)
       const parentRef = issueRef(c.fields.parent, ownerRepo)
-      cardsById.set(c.id, { status: c.status, scope: c.scope, ...(ref !== undefined ? { issue: ref } : {}), ...(parentRef !== undefined ? { parent: parentRef } : {}) })
+      cardsById.set(c.id, { status: c.status, scope: c.scope, title: c.title, ...(partialOf(c.fields.partial) ? { partial: true } : {}), ...(ref !== undefined ? { issue: ref } : {}), ...(parentRef !== undefined ? { parent: parentRef } : {}) })
     }
   } catch {
     // no card folder: no cards
@@ -5672,16 +5672,17 @@ async function reconcileWith($: Host, a: ReturnType<typeof parseReconcileArgs>):
           const own = subsOf(v.json.subIssues)
           if (own.length > 0) sub.subIssues = own.map(c => ({ number: c.number as number, state: typeof c.state === 'string' ? c.state : '' }))
           if (cutShort(v.json.subIssues)) sub.partial = true
+          if (isReopened(v.json.stateReason)) sub.reopened = true // MOD-446: reopened by hand
         }
       }
       subs.push(sub)
     }
     const rootTitle = typeof parent.json.title === 'string' ? parent.json.title : epic.title
     const rootState = typeof parent.json.state === 'string' ? parent.json.state : ''
-    parts.push({ number: epic.number, title: epic.title, result: reconcileOf({ subs, inFlight, merged, openParents, root: { number: epic.number, title: rootTitle, state: rootState, partial: cutShort(parent.json.subIssues) } }) })
+    parts.push({ number: epic.number, title: epic.title, result: reconcileOf({ subs, inFlight, merged, openParents, root: { number: epic.number, title: rootTitle, state: rootState, partial: cutShort(parent.json.subIssues), reopened: isReopened(parent.json.stateReason) } }) })
   }
   const head = 'all' in a ? `reconcile all (${ownerRepo})` : `reconcile #${epics[0]!.number} (${ownerRepo})`
-  if (!a.confirm) return 'all' in a ? [head, reconcileAllText(parts, ownerRepo)].join('\n') : [head, reconcileText(parts[0]!.result, ownerRepo)].join('\n')
+  if (!a.confirm) return 'all' in a ? [head, reconcileAllText(parts, ownerRepo, cfg.treeImportBatch)].join('\n') : [head, reconcileText(parts[0]!.result, ownerRepo, cfg.treeImportBatch)].join('\n')
   const lines: string[] = [head]
   let landed: { name: string; text: string }[] = []
   const folder = `${root}/.delegation/landed`

@@ -48,17 +48,18 @@ describe('MOD-288: reconcileText', () => {
   test('rows, then the close lines for done and the commented ones for no match', async () => {
     const { reconcileOf, reconcileText } = await lib()
     const r = reconcileOf({ subs, inFlight: new Set([64]), merged })
-    const lines = reconcileText(r, 'o/r').split('\n')
+    const lines = reconcileText(r, 'o/r', 50).split('\n')
     expect(lines).toContain('#61 Fix export header — done in MOD-9 (#41)')
     expect(lines).toContain('#62 Closed story — closed, 2 children open (#70, #72)')
     expect(lines).toContain('#63 Nothing like it — no match')
     expect(lines).toContain("gh issue close 61 --repo o/r --comment 'done in MOD-9 (#41)'")
-    expect(lines).toContain("# gh issue close 63 --repo o/r --comment 'not planned'")
+    expect(lines.some(l => l.startsWith('# gh issue close'))).toBe(false) // MOD-446: no close line for a no-match row
+    expect(lines).toContain('--confirm runs this close in one call')
     expect(lines.some(l => l.startsWith('gh issue close 62') || l.startsWith('gh issue close 63'))).toBe(false)
   })
   test('not read rows say run again', async () => {
     const { reconcileText } = await lib()
-    const t = reconcileText({ done: [], childrenDone: [], cardsDone: [], openCards: [], closedOpen: [], noMatch: [], notRead: [8, 9] }, 'o/r')
+    const t = reconcileText({ done: [], childrenDone: [], cardsDone: [], openCards: [], partlyDone: [], reopened: [], broad: [], closedOpen: [], noMatch: [], notRead: [8, 9] }, 'o/r', 50)
     expect(t).toContain('#8 — not read: run again')
   })
 })
@@ -128,26 +129,26 @@ describe('MOD-362: childrenDone and root', () => {
   const sub = (extra = {}) => ({ number: 70, title: 'Story', state: 'OPEN', subIssues: closedKids, ...extra })
   const run = (subs, extra = {}) => lib().then(({ reconcileOf }) => reconcileOf({ subs, inFlight: none, merged: [], ...extra }))
   test('an open sub-issue with two closed sub-issues and no card is childrenDone', async () => {
-    expect(await run([sub()])).toEqual({ done: [], childrenDone: [{ number: 70, title: 'Story', total: 2 }], cardsDone: [], openCards: [], closedOpen: [], noMatch: [], notRead: [] })
+    expect(await run([sub()])).toEqual({ done: [], childrenDone: [{ number: 70, title: 'Story', total: 2 }], cardsDone: [], openCards: [], partlyDone: [], reopened: [], broad: [], closedOpen: [], noMatch: [], notRead: [] })
   })
   test('one sub-issue open, or none: noMatch', async () => {
     const open = await run([sub({ subIssues: [closedKids[0], { number: 81, state: 'OPEN' }] })])
-    expect(open).toEqual({ done: [], childrenDone: [], cardsDone: [], openCards: [], closedOpen: [], noMatch: [{ number: 70, title: 'Story' }], notRead: [] })
+    expect(open).toEqual({ done: [], childrenDone: [], cardsDone: [], openCards: [], partlyDone: [], reopened: [], broad: [], closedOpen: [], noMatch: [{ number: 70, title: 'Story' }], notRead: [] })
     const bare = await run([sub({ subIssues: [] })])
     expect(bare.noMatch).toEqual([{ number: 70, title: 'Story' }])
     expect(bare.childrenDone).toEqual([])
   })
   test('in openParents: openCards with the ids of the open cards under it', async () => {
     const r = await run([sub()], { openParents: new Map([[70, ['B-2']]]) })
-    expect(r).toEqual({ done: [], childrenDone: [], cardsDone: [], openCards: [{ number: 70, title: 'Story', cards: ['B-2'] }], closedOpen: [], noMatch: [], notRead: [] })
+    expect(r).toEqual({ done: [], childrenDone: [], cardsDone: [], openCards: [{ number: 70, title: 'Story', cards: ['B-2'] }], partlyDone: [], reopened: [], broad: [], closedOpen: [], noMatch: [], notRead: [] })
   })
   test('a merged card naming it as parent, under closed sub-issues: childrenDone, not done (MOD-364)', async () => {
     const r = await run([sub()], { merged: [{ id: 'MOD-1', parent: 70, scope: ['a'] }] })
-    expect(r).toEqual({ done: [], childrenDone: [{ number: 70, title: 'Story', total: 2 }], cardsDone: [], openCards: [], closedOpen: [], noMatch: [], notRead: [] })
+    expect(r).toEqual({ done: [], childrenDone: [{ number: 70, title: 'Story', total: 2 }], cardsDone: [], openCards: [], partlyDone: [], reopened: [], broad: [], closedOpen: [], noMatch: [], notRead: [] })
   })
   test('in flight, and read false: as today', async () => {
-    expect(await run([sub()], { inFlight: new Set([70]) })).toEqual({ done: [], childrenDone: [], cardsDone: [], openCards: [], closedOpen: [], noMatch: [], notRead: [] })
-    expect(await run([sub({ read: false })])).toEqual({ done: [], childrenDone: [], cardsDone: [], openCards: [], closedOpen: [], noMatch: [], notRead: [70] })
+    expect(await run([sub()], { inFlight: new Set([70]) })).toEqual({ done: [], childrenDone: [], cardsDone: [], openCards: [], partlyDone: [], reopened: [], broad: [], closedOpen: [], noMatch: [], notRead: [] })
+    expect(await run([sub({ read: false })])).toEqual({ done: [], childrenDone: [], cardsDone: [], openCards: [], partlyDone: [], reopened: [], broad: [], closedOpen: [], noMatch: [], notRead: [70] })
   })
   const root = { number: 50, title: 'Epic', state: 'OPEN' }
   test('root with every sub-issue closed has after empty', async () => {
@@ -172,7 +173,7 @@ describe('MOD-362: childrenDone and root', () => {
   })
   test('a sub-issue with a partial list is noMatch; a partial root gives no root', async () => {
     const r = await run([sub({ partial: true })])
-    expect(r).toEqual({ done: [], childrenDone: [], cardsDone: [], openCards: [], closedOpen: [], noMatch: [{ number: 70, title: 'Story' }], notRead: [] })
+    expect(r).toEqual({ done: [], childrenDone: [], cardsDone: [], openCards: [], partlyDone: [], reopened: [], broad: [], closedOpen: [], noMatch: [{ number: 70, title: 'Story' }], notRead: [] })
     expect((await run([{ number: 69, title: 'C', state: 'CLOSED' }], { root: { ...root, partial: true } })).root).toBeUndefined()
   })
   test('reconcileText: row order, root row, counts line, close lines', async () => {
@@ -181,12 +182,12 @@ describe('MOD-362: childrenDone and root', () => {
       done: [{ number: 61, title: 'Fix', card: 'MOD-9', pr: 41 }],
       childrenDone: [{ number: 72, title: 'Story', total: 2 }],
       cardsDone: [], openCards: [],
-      closedOpen: [{ number: 62, title: 'Closed story', open: [70] }],
+      partlyDone: [], reopened: [], broad: [], closedOpen: [{ number: 62, title: 'Closed story', open: [70] }],
       noMatch: [{ number: 63, title: 'Odd' }],
       notRead: [64],
       root: { number: 50, title: 'Epic', total: 4, after: [61, 72] },
     }
-    expect(reconcileText(r, 'o/r').split('\n')).toEqual([
+    expect(reconcileText(r, 'o/r', 50).split('\n')).toEqual([
       '#61 Fix — done in MOD-9 (#41)',
       '#72 Story — open, all 2 sub-issues closed',
       '#62 Closed story — closed, 1 children open (#70)',
@@ -198,16 +199,16 @@ describe('MOD-362: childrenDone and root', () => {
       "gh issue close 61 --repo o/r --comment 'done in MOD-9 (#41)'",
       "gh issue close 72 --repo o/r --comment 'all 2 sub-issues done'",
       "gh issue close 50 --repo o/r --comment 'all 4 sub-issues done'",
-      "# gh issue close 63 --repo o/r --comment 'not planned'",
+      '--confirm runs these 3 closes in one call',
     ])
-    const plain = reconcileText({ ...r, done: [], childrenDone: [], cardsDone: [], openCards: [], closedOpen: [], noMatch: [], notRead: [], root: { number: 50, title: 'Epic', total: 1, after: [] } }, 'o/r').split('\n')
+    const plain = reconcileText({ ...r, done: [], childrenDone: [], cardsDone: [], openCards: [], partlyDone: [], reopened: [], broad: [], closedOpen: [], noMatch: [], notRead: [], root: { number: 50, title: 'Epic', total: 1, after: [] } }, 'o/r', 50).split('\n')
     expect(plain[0]).toBe('#50 Epic — open, all 1 sub-issues closed')
     expect(plain[1]).toBe('0 done elsewhere · 1 open with every sub-issue closed · 0 closed with open children · 0 no match')
   })
 })
 
 describe('MOD-364: a card that names a sub-issue only as parent', () => {
-  const empty = { done: [], childrenDone: [], cardsDone: [], openCards: [], closedOpen: [], noMatch: [], notRead: [] }
+  const empty = { done: [], childrenDone: [], cardsDone: [], openCards: [], partlyDone: [], reopened: [], broad: [], closedOpen: [], noMatch: [], notRead: [] }
   const sub = (extra = {}) => ({ number: 70, title: 'Story', state: 'OPEN', ...extra })
   const run = (subs, extra = {}) => lib().then(({ reconcileOf }) => reconcileOf({ subs, inFlight: new Set(), merged: [], ...extra }))
   const closedKids = [{ number: 80, state: 'CLOSED' }, { number: 81, state: 'CLOSED' }]
@@ -255,11 +256,11 @@ describe('MOD-364: a card that names a sub-issue only as parent', () => {
       childrenDone: [{ number: 72, title: 'Story', total: 2 }],
       cardsDone: [{ number: 71, title: 'Parse', cards: [{ id: 'A-1', pr: 3 }, { id: 'A-2' }] }, { number: 74, title: 'Lone', cards: [{ id: 'A-9' }] }],
       openCards: [{ number: 73, title: 'Wait', cards: ['B-1', 'B-2', 'B-3', 'B-4'] }, { number: 75, title: 'Soon', cards: ['C-1'] }],
-      closedOpen: [{ number: 62, title: 'Closed story', open: [70] }],
+      partlyDone: [], reopened: [], broad: [], closedOpen: [{ number: 62, title: 'Closed story', open: [70] }],
       noMatch: [{ number: 63, title: 'Odd' }],
       notRead: [64],
     }
-    expect(reconcileText(r, 'o/r').split('\n')).toEqual([
+    expect(reconcileText(r, 'o/r', 50).split('\n')).toEqual([
       '#61 Fix — done in MOD-9 (#41)',
       '#72 Story — open, all 2 sub-issues closed',
       '#71 Parse — 2 merged cards under it, none open (A-1, A-2): check its done-when, then close it by number',
@@ -275,13 +276,13 @@ describe('MOD-364: a card that names a sub-issue only as parent', () => {
       "gh issue close 72 --repo o/r --comment 'all 2 sub-issues done'",
       "# gh issue close 71 --repo o/r --comment 'done in A-1, A-2'",
       "# gh issue close 74 --repo o/r --comment 'done in A-9'",
-      "# gh issue close 63 --repo o/r --comment 'not planned'",
+      '--confirm runs these 2 closes in one call',
     ])
   })
   test('reconcileText counts line with neither new segment, and with only open cards', async () => {
     const { reconcileText } = await lib()
-    expect(reconcileText(empty, 'o/r')).toBe('0 done elsewhere · 0 open with every sub-issue closed · 0 closed with open children · 0 no match')
-    const open = reconcileText({ ...empty, openCards: [{ number: 75, title: 'Soon', cards: ['C-1'] }] }, 'o/r').split('\n')
+    expect(reconcileText(empty, 'o/r', 50)).toBe('0 done elsewhere · 0 open with every sub-issue closed · 0 closed with open children · 0 no match')
+    const open = reconcileText({ ...empty, openCards: [{ number: 75, title: 'Soon', cards: ['C-1'] }] }, 'o/r', 50).split('\n')
     expect(open).toEqual(['#75 Soon — 1 card under it still open (C-1)', '0 done elsewhere · 0 open with every sub-issue closed · 0 closed with open children · 0 no match · 1 with open cards under it'])
   })
 })
@@ -305,5 +306,95 @@ describe('MOD-364: parseReconcileArgs --only', () => {
   test('the usage line names --only', async () => {
     const { RECONCILE_USAGE } = await lib()
     expect(RECONCILE_USAGE).toBe('/delegation tree reconcile <n>|all [--confirm [--only <n,n,…>]]')
+  })
+})
+
+describe('MOD-446: no close line for a no-match row', () => {
+  test("reconcileText prints no '# gh issue close' line for a no-match row", async () => {
+    const { reconcileOf, reconcileText } = await lib()
+    const r = reconcileOf({ subs: [{ number: 63, title: 'Nothing like it', state: 'OPEN', body: '```scope\nsrc/other/**\n```' }], inFlight: new Set(), merged: [] })
+    const text = reconcileText(r, 'o/r', 50)
+    expect(text.split('\n').some(l => l.startsWith('# gh issue close'))).toBe(false)
+  })
+})
+
+describe('MOD-446: broad overlap, reopened, partly done, titles, confirm line', () => {
+  const scoped = (number, scope) => ({ number, title: `Row ${number}`, state: 'OPEN', body: `\`\`\`scope\n${scope}\n\`\`\`` })
+  test('a card overlapping 3 or more no-match rows, more than half, is named on no row and listed once', async () => {
+    const { reconcileOf, reconcileText } = await lib()
+    const merged = [{ id: 'MOD-1', scope: ['src/**'] }, { id: 'MOD-2', scope: ['lib/special.ts'] }]
+    const subsIn = [scoped(1, 'src/a.ts'), scoped(2, 'src/b.ts'), scoped(3, 'src/c.ts'), scoped(4, 'src/d.ts\nlib/special.ts')]
+    const r = reconcileOf({ subs: subsIn, inFlight: new Set(), merged })
+    expect(r.broad).toEqual([{ card: 'MOD-1', count: 4 }])
+    expect(r.noMatch.map(n => n.overlap)).toEqual([undefined, undefined, undefined, 'MOD-2'])
+    const lines = reconcileText(r, 'o/r', 50).split('\n')
+    expect(lines).toContain("MOD-1's scope overlaps 4 of the 4 no-match rows above; not named on each")
+    expect(lines.some(l => l.includes('(scope overlaps MOD-1)'))).toBe(false)
+  })
+  test('two no-match rows overlapping one card: it is still named', async () => {
+    const { reconcileOf } = await lib()
+    const r = reconcileOf({ subs: [scoped(1, 'src/a.ts'), scoped(2, 'src/b.ts')], inFlight: new Set(), merged: [{ id: 'MOD-1', scope: ['src/**'] }] })
+    expect(r.broad).toEqual([])
+    expect(r.noMatch.map(n => n.overlap)).toEqual(['MOD-1', 'MOD-1'])
+  })
+  test('reopened by hand with every sub-issue closed: the reopened row, no close line', async () => {
+    const { reconcileOf, reconcileText } = await lib()
+    const closedKids = [{ number: 80, state: 'CLOSED' }, { number: 81, state: 'CLOSED' }]
+    const r = reconcileOf({ subs: [{ number: 70, title: 'Story', state: 'OPEN', subIssues: closedKids, reopened: true }], inFlight: new Set(), merged: [] })
+    expect(r.reopened).toEqual([{ number: 70, title: 'Story', why: 'all 2 sub-issues closed' }])
+    expect(r.childrenDone).toEqual([])
+    const text = reconcileText(r, 'o/r', 50)
+    expect(text).toContain('#70 Story — reopened by hand, left open (all 2 sub-issues closed)')
+    expect(text.includes('gh issue close 70')).toBe(false)
+  })
+  test('reopened with a merged card naming it: why is done in MOD-9 (#41), no close line', async () => {
+    const { reconcileOf, reconcileText } = await lib()
+    const r = reconcileOf({ subs: [{ number: 61, title: 'Fix', state: 'OPEN', reopened: true }], inFlight: new Set(), merged: [{ id: 'MOD-9', pr: 41, issue: 61, scope: ['a'] }] })
+    expect(r.done).toEqual([])
+    const text = reconcileText(r, 'o/r', 50)
+    expect(text).toContain('#61 Fix — reopened by hand, left open (done in MOD-9 (#41))')
+    expect(text.includes('gh issue close 61')).toBe(false)
+  })
+  test('a reopened root gives the reopened row last and no root close line', async () => {
+    const { reconcileOf, reconcileText } = await lib()
+    const subs = [{ number: 69, title: 'C', state: 'CLOSED' }, { number: 72, title: 'D', state: 'CLOSED' }]
+    const r = reconcileOf({ subs, inFlight: new Set(), merged: [], root: { number: 50, title: 'Epic', state: 'OPEN', reopened: true } })
+    expect(r.root).toBeUndefined()
+    expect(r.reopened).toEqual([{ number: 50, title: 'Epic', why: 'all 2 sub-issues closed' }])
+    const lines = reconcileText(r, 'o/r', 50).split('\n')
+    expect(lines[lines.length - 2]).toBe('#50 Epic — reopened by hand, left open (all 2 sub-issues closed)') // listed last, above the counts line
+    expect(lines.some(l => l === '#50 Epic — reopened by hand, left open (all 2 sub-issues closed)')).toBe(true)
+    expect(lines.some(l => l.startsWith('gh issue close 50'))).toBe(false)
+  })
+  test('a merged card marked partial: true naming the sub-issue: partly done, no close line, the root stays unproposed', async () => {
+    const { reconcileOf, reconcileText } = await lib()
+    const sub = { number: 80, title: 'Half', state: 'OPEN' }
+    const r = reconcileOf({ subs: [sub], inFlight: new Set(), merged: [{ id: 'MOD-5', pr: 12, issue: 80, scope: ['a'], partial: true }], root: { number: 50, title: 'Epic', state: 'OPEN' } })
+    expect(r.partlyDone).toEqual([{ number: 80, title: 'Half', card: 'MOD-5', pr: 12 }])
+    expect(r.done).toEqual([])
+    expect(r.root).toBeUndefined()
+    const text = reconcileText(r, 'o/r', 50)
+    expect(text).toContain('#80 Half — partly done in MOD-5 (#12): the card says partial: true; left open')
+    expect(text.includes('gh issue close 80')).toBe(false)
+  })
+  test('a done row ends with the card title; an 81-character title is cut to 80 and an ellipsis; no title gives today row', async () => {
+    const { reconcileOf, reconcileText } = await lib()
+    const titled = reconcileOf({ subs: [{ number: 61, title: 'Fix', state: 'OPEN' }], inFlight: new Set(), merged: [{ id: 'MOD-9', pr: 41, issue: 61, scope: ['a'], title: 'Export header' }] })
+    expect(reconcileText(titled, 'o/r', 50)).toContain('#61 Fix — done in MOD-9 (#41): "Export header"')
+    const long = 'x'.repeat(81)
+    const cut = reconcileOf({ subs: [{ number: 61, title: 'Fix', state: 'OPEN' }], inFlight: new Set(), merged: [{ id: 'MOD-9', pr: 41, issue: 61, scope: ['a'], title: long }] })
+    expect(reconcileText(cut, 'o/r', 50)).toContain(`#61 Fix — done in MOD-9 (#41): "${'x'.repeat(80)}…"`)
+    const bare = reconcileOf({ subs: [{ number: 61, title: 'Fix', state: 'OPEN' }], inFlight: new Set(), merged: [{ id: 'MOD-9', pr: 41, issue: 61, scope: ['a'] }] })
+    expect(reconcileText(bare, 'o/r', 50)).toContain('#61 Fix — done in MOD-9 (#41)')
+  })
+  test('confirm line: one live close, the cap, cap plus one, and none', async () => {
+    const { reconcileText } = await lib()
+    const done = n => Array.from({ length: n }, (_, i) => ({ number: 100 + i, title: 'T', card: `MOD-${i}` }))
+    const empty = { done: [], childrenDone: [], cardsDone: [], openCards: [], partlyDone: [], reopened: [], broad: [], closedOpen: [], noMatch: [], notRead: [] }
+    const last = (r, cap) => reconcileText({ ...empty, ...r }, 'o/r', cap).split('\n').at(-1)
+    expect(last({ done: done(1) }, 50)).toBe('--confirm runs this close in one call')
+    expect(last({ done: done(3) }, 3)).toBe('--confirm runs these 3 closes in one call')
+    expect(last({ done: done(4) }, 3)).toBe('--confirm runs these 4 closes in 2 calls of up to 3; run it again after each stop')
+    expect(last({ noMatch: [{ number: 9, title: 'N' }] }, 3).startsWith('--confirm')).toBe(false)
   })
 })

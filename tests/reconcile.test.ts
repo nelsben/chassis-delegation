@@ -52,7 +52,7 @@ describe('MOD-288: tree reconcile', () => {
     expect(out).toContain('#51 Fix header — done in MOD-9 (#41)')
     expect(out).toContain("gh issue close 51 --repo o/r --comment 'done in MOD-9 (#41)'")
     expect(out).toContain('#52 Closed story — closed, 1 children open (#55)')
-    expect(out).toContain("# gh issue close 53 --repo o/r --comment 'not planned'")
+    expect(out).not.toContain('gh issue close 53') // MOD-446: a no-match row has no close line
     expect(closes(w)).toEqual([])
   })
 
@@ -278,5 +278,42 @@ describe('MOD-364: a sub-issue that cards name only as parent', () => {
     const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 80, reconcile: true, confirm: true, only: [71] } as never))
     expect(closes(w)).toEqual([['gh', 'issue', 'close', '71', '--repo', 'o/r', '--comment', 'done in MOD-91']])
     expect(out).toContain('closed #71')
+  })
+})
+
+// MOD-446: a sub-issue reopened by hand (GitHub's stateReason REOPENED) is listed as reopened and never closed.
+const REOPENED_PARENT = JSON.stringify({ number: 50, title: 'Export rework', state: 'OPEN', labels: [], body: '', subIssues: [{ number: 51, title: 'Fix header', state: 'OPEN' }] })
+const reopenedRun = async (argv: string[]) => {
+  if (argv[0] === 'sleep') return { exitCode: 0, stdout: '' }
+  if (argv[0] !== 'gh') return undefined
+  if (argv[2] === 'view') {
+    const n = Number(argv[3])
+    if (n === 50) return { exitCode: 0, stdout: REOPENED_PARENT }
+    return { exitCode: 0, stdout: JSON.stringify({ number: n, title: 'Fix header', state: 'OPEN', labels: [], body: '```scope\nhooks/y.ts\n```', subIssues: [{ number: 58, state: 'CLOSED' }], stateReason: 'REOPENED' }) }
+  }
+  return { exitCode: 0, stdout: '' }
+}
+describe('MOD-446: a sub-issue reopened by hand', () => {
+  const reopenedWorld = (on: any) =>
+    world(on, {
+      files: {
+        [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], cardDir: 'docs/cards' }),
+        ...gitCfg('https://github.com/o/r.git'),
+      },
+      dirs: { [CARDS]: [] },
+      run: reopenedRun,
+    })
+  test('the dry run shows the reopened row and no close line for it', async ($, on) => {
+    reopenedWorld(on)
+    await $.session.start(sessionStart)
+    const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50, reconcile: true } as never))
+    expect(out).toContain('#51 Fix header — reopened by hand, left open (all 1 sub-issues closed)')
+    expect(out).not.toContain('gh issue close 51')
+  })
+  test('confirm does not close it', async ($, on) => {
+    const w = reopenedWorld(on)
+    await $.session.start(sessionStart)
+    await $.command.run({ command: 'delegation', args: 'tree reconcile 50 --confirm', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as never)
+    expect(closes(w)).toEqual([])
   })
 })
