@@ -55,6 +55,18 @@ This spike answers both from the sources and the code, names the routes to a tru
 - docs/spikes/MOD-442-findings.md answers the eight questions as the findings gate checks them, with question 8's verdict one of adopt, adapt or skip.
 - No other file changes.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate findings: pass · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - ran `findingsCheck` and `spikeQuestions` directly against the brief and the file -> ok, 0 problems
+  - ran a script checking every grepped declaration name and line appears in the file -> 146 of 146 present, 0 missing
+  - could not run the live probe (a spike reads and cites only; the brain runs it after the owner agrees)
+- Attempts: 2
+
 ## Review
 
 Brain review (Opus 5.5): read the whole findings file. Verdict adapt: the plugin-folder watch (CLAUDE_CODE_PLUGIN_DIR_WATCH=1) is the remote reload route, the flag-file extension is the fallback only if the probe fails, and the mod never ends its own process. The Q3 table now covers all 151 module-level declarations in 41 rows, each classed, and Card 1 lists the state a reload loses that matters. Reviewer: 15 confirmed, 0 refuted, 2 unverifiable, 1 misreported: the Q1 conflict line puts the quote "never hot-reloads" on three citations when only CHANGELOG.md:1202 says it in those words (the other two say the same thing in other words); the docs-fix card names all three, so it changes nothing. Accept.
