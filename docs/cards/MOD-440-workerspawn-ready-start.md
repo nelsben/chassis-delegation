@@ -75,6 +75,21 @@ Names of the start function, its timer and its busy flag; whether the start shar
 
 Under `workerSpawn: mod` on 2.1.332, a queued worktree card is started by the mod right after a slot frees: the verdict row says the mod starts it, a started row with the agent id follows, and its record has `startedBy: 'mod'`. A refusal leaves it queued with a row telling the brain to run its spawn block. With `brain` or an older engine nothing changes. The fallback row's last sentence depends on the engine version, and the four docs no longer say the hooks miss a mod-started worker on 2.1.332 or later. All gates pass.
 
+## Testing
+
+- Planned: tests/scheduler.test.ts: fallbackRow with inHooks true ends 'Its hand-back wakes this session.' and does not say it runs outside the mod's hooks
+- Red test: failed before the change (.delegation/MOD-440/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2368 pass, 0 fail, 1265 skipped (engine tests: claude plugin test runs them) · 9 s · verify pass reused at merge
+- Gate test: pass · 2391 pass, 0 fail, Ran 2391 tests across 113 files. [111.54s] · 1.9 min · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Test files changed: 3 (tests/node/spawn.node.mjs, tests/scheduler.test.ts, tests/workerspawn.test.ts); tests added: 7
+- Worker ran:
+  - `tests/scheduler.test.ts` and `tests/workerspawn.test.ts` -> 44 pass, 0 fail.
+  - `tests/workerspawn.test.ts` alone after the last test-title edit -> 11 pass, 0 fail.
+  - `claude plugin test` has no file filter, so I ran subsets through a scratch copy of the plugin with only the chosen tests.
+  - the full `claude plugin test` suite ran before the `tests/node/spawn.node.mjs` change and the one test-title edit, not after them; the final `validate` and `typ
+
 ## Review
 
 Brain review (Opus 5.5): read the full diff of register.ts and scheduler.ts. readyRows marks only fresh worktree rows under workerByMod and arms a zero-delay timer instead of starting inside the hook; modStartReady goes head first through spawnSelf with startedBy mod and no fallback, holds under rateHeld, is guarded against re-entry with a re-arm flag, posts the started row without waking the brain, and posts and wakes on a refusal while the row stays queued. The fallback row's last sentence follows the 2.1.332 floor. The reviewer's one misreport is a summary header (one test runs at 2.1.331, one under brain), not a defect. Accept.
