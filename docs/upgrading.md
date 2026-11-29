@@ -11,6 +11,10 @@
 5. **Read your step** below for what to do.
 6. **From this version on, the mod reads your step to the session.** The first prompt after a repo's session loads a newer version, the brain is shown the step for each version since the one that repo last ran (the newest twelve), and tells you what is owed. The last version a repo ran is kept in `.delegation/seen-version`.
 
+### From 0.9.77 to 0.9.78
+
+No action needed; reload each window once so it runs 0.9.78. From this version on, the brain is shown these steps for each new version at the first prompt after the load. A gateMap key may carry a platform (`test@win32`, `test@darwin`, `test@linux`) for a host of that platform. A card dispatched into another repo uses that repo's own `review` and `reviewSpawn` when its config sets them. With `workerSpawn` set to `mod`, the mod starts the worker itself again, without the "spawn decision ran out of time" refusal. An owed row retires once its card is merged. Detail: [CHANGELOG 0.9.78](../CHANGELOG.md).
+
 ### From 0.9.76 to 0.9.77
 
 No action needed. A new `workerSpawn` option (default `brain`, which keeps today's behaviour): set to `mod` on Claude Code 2.1.332 or later, a real dispatch of a worktree card starts the worker itself, and a queued worktree card is started as soon as a slot frees. The type-check gate now uses the newest engine types it can find and prints which. Detail: [CHANGELOG 0.9.77](../CHANGELOG.md).
