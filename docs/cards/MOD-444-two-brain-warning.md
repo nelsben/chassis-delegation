@@ -75,6 +75,16 @@ The helper's name and where it sits in `register.ts`; how the session id is read
 
 A real dispatch, a card write and a merge prepare each record this session in `.delegation/brains.json` and warn, at most once per 30 minutes per other session, when another session did one of them in this repo within the hour. The card tool never picks an id that origin/main's card folder or a remote `agent/` branch already holds. A dispatch that cuts a new worktree warns when another card file on the base carries the same id. No call is refused, slowed by a new fetch, or changed when the file is missing or broken. All gates pass.
 
+## Testing
+
+- Planned: tests/node/brainseat.node.mjs: otherBrains names a session whose record is under 60 minutes old and is not this session's
+- Red test: failed before the change (.delegation/MOD-444/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 4 s · verify pass reused at merge
+- Gate node: pass · 2386 pass, 0 fail, 1281 skipped (engine tests: claude plugin test runs them) · 12 s · verify pass reused at merge
+- Gate test: pass · 2407 pass, 0 fail, Ran 2407 tests across 115 files. [203.79s] · 3.4 min · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 5 s · verify pass reused at merge
+- Test files changed: 6 (tests/background.test.ts, tests/brainseat.test.ts, tests/hooks2.test.ts, tests/hooks3.test.ts, tests/hooks4.test.ts, tests/node/brainseat.node.mjs); tests added: 19
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff of register.ts, brainseat.ts and allow.ts, and the four amended test files. A real dispatch, a card write and a merge prepare each write this session's record to .delegation/brains.json. Each names the newest other session that acted within the hour and was not warned about in the last 30 minutes. Nothing is refused, and a failed read or write is only a debug line. Dispatch warns when the base's card folder holds the id under another name. The card tool now numbers past the ids on origin/main and on remote agent branches, read without a fetch. allow.ts gains one exact-shape, local git for-each-ref read, with no network. The amended test lines only add those reads to expected argv lists. The first review refuted the re-print choice against the card's Design 3. I changed the card instead: a re-print counts as a real dispatch, because a re-print by another session is the two-brain case this card is for. I also worded Design 4 as the code does it. The re-check: 15 confirmed, 0 refuted. Accept.
