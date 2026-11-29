@@ -65,6 +65,19 @@ Function names and argument shapes; how the plugin-authoring files are listed (a
 
 `node bin/typecheck.mjs .` in a worker's worktree prints `typecheck: engine types <newest version on the machine> from <path>` and exits 0; the new and old node tests pass; CHANGELOG has the Unreleased entry word for word; nothing outside scope changes.
 
+## Testing
+
+- Planned: tests/node/typecheck.node.mjs: with the main checkout's types at 2.1.287 and a plugin-authoring single file at 2.1.332, the plan picks the 2.1.332 file
+- Red test: failed before the change (.delegation/MOD-438/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 5 s · verify pass reused at merge
+- Gate node: pass · 2357 pass, 0 fail, 1253 skipped (engine tests: claude plugin test runs them) · 13 s · verify pass reused at merge
+- Gate test: pass · 2377 pass, 0 fail, Ran 2377 tests across 112 files. [162.80s] · 2.7 min · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Test files changed: 1 (tests/node/typecheck.node.mjs); tests added: 8
+- Worker ran:
+  - `node bin/typecheck.mjs .` -> picked the 2.1.332 plugin-authoring file, prints the new line, exits 0
+  - `tests/node/run.mjs tests/node/typecheck.node.mjs` alone -> 12 pass
+
 ## Review
 
 Brain review (Opus 5.5): read the full diff of bin/typecheck.mjs. Candidate order, numeric compare, tie-break and the unversioned rule match the card; the file-kind tsconfig matches the engine's own header options; the child test is kept independent of the machine through CHASSIS_TYPECHECK_TMP_ROOT. The reviewer's one misreport (four vs five kept MOD-434 tests) is a count in the hand-back, not a defect. Accept.
