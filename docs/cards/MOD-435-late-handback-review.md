@@ -45,6 +45,20 @@ Where the engine's "still has background work" signal is read (event field or ag
 - `node bin/typecheck.mjs .` in your worktree exits 0.
 - validate, node, test and typecheck gates are green.
 
+## Testing
+
+- Planned: an engine test: with reviewSpawn mod, a next=review verdict whose held block is gone and with no reviewer in flight answers the verdict tool with the reviewer's spawn block, not the stand-in line
+- Red test: failed before the change (.delegation/MOD-435/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 19 s · verify pass reused at merge
+- Gate node: pass · 2350 pass, 0 fail, 1253 skipped (engine tests: claude plugin test runs them) · 29 s · verify pass reused at merge
+- Gate test: pass · 2377 pass, 0 fail, Ran 2377 tests across 112 files. [334.24s] · 5.6 min · verify pass reused at merge
+- Gate typecheck: pass · 23 s · verify pass reused at merge
+- Test files changed: 3 (tests/latereview.test.ts, tests/node/reviewspawn.node.mjs, tests/node/waitwords.node.mjs); tests added: 12
+- Worker ran:
+  - engine test, a no-report turn with a non-matching parent or a finished child -> still judged no-report, no wait row
+  - verbosity line and silent, a no-report hand-back then a consistent one -> one reviewer started at each
+  - could not run the live Design 3 signal on a real engine (the harness lists agents with `parentId` set by hand), so whether a real engine fills `parentId` for th
+
 ## Review
 
 Brain review (Opus 5.5): read the whole source diff. The verdict tool no longer dead-ends: when the mod can neither start nor find the reviewer, unstartedReview rebuilds the reviewer's block through prepareReview and answers with row, block and note, or with a dispatch-verify note when the record is gone. The cause found is the verify path: the verify wrote its held block on its own record while the verdict tool read the worker's; mirrorVerifyReview copies it across for a mod-started review only. The late hand-back case passed on the old code, so the MOD-434 dead end most likely came from the verify re-judge or another path the fallback now covers. Design 3 reads $.agent.list parentId (the engine types carry parentId), so it catches a worker's own background agents but probably not a background shell such as an engine suite run with run_in_background, which was the MOD-434 case; that stays on saysWaiting. Reviewer: 17 confirmed, 0 refuted, 4 unverifiable, 1 misreported (who sets parentId in the tests). This card's own review was started by the mod and returned both rows in one verdict call.
