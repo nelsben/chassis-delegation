@@ -3366,7 +3366,8 @@ async function overSpend($: Host, spawnIn: SpawnRecord, usd: number, ceiling: nu
   await setWorkers($, list => list.map(w => (w.task === spawnIn.task && w.subtask === spawnIn.subtask && w.attempt === spawnIn.attempt ? { ...w, verdict: 'over-spend' } : w)))
   const next = OVER_SPEND_NEXT(spawnIn.task)
   await setLastVerdict($, { task: label, attempt: spawnIn.attempt, verdict: 'over-spend', next, at: t, text: row })
-  await noteRecent($, { task: label, attempt: spawnIn.attempt, verdict: 'over-spend', line: row, at: t, owed: `${label}: ${next}` })
+  const owedNow = await owedUnlessRetired($, spawnIn, `${label}: ${next}`)
+  await noteRecent($, { task: label, attempt: spawnIn.attempt, verdict: 'over-spend', line: row, at: t, ...(owedNow ? { owed: owedNow } : {}) })
   await appendLedger($, { ...(judged ?? { task: spawnIn.task, subtask: spawnIn.subtask, attempt: spawnIn.attempt }), verdict: 'over-spend', usd: own, next, sessionId: await sessionIdOf($) })
   await appendRow($, row)
   await wakeBrain($, row, spawnIn)
@@ -3782,11 +3783,52 @@ async function retireProbe($: Host, task: string, sha: string | undefined, repo?
   return out
 }
 
+/** MOD-448: does the repo's ledger hold a `merged` row for the task that is not older than `since` (any session's; no `since`: any)? A ledger that cannot be read says no. */
+async function ledgerMergedSince($: Host, root: string, task: string, since: number | undefined): Promise<boolean> {
+  try {
+    return (await ledgerAt($, root)).rows.some(r => r.kind === 'merged' && r.task === task && (since === undefined || (typeof r.at === 'number' && r.at >= since)))
+  } catch (err) {
+    debug($, `${task}: ledger not read for the owed check: ${String(err)}`)
+    return false
+  }
+}
+
+/** MOD-448: when an owed task's card was last read for want of attempt records (no record holds `retireTriedAt`), by label. */
+const noRecordCardAt = new Map<string, number>()
+
+/** MOD-448: an owed task with no attempt record: does its card read merged? Read at most once per 15 minutes per task. */
+async function cardMergedNoRecord($: Host, label: string, task: string, t: number): Promise<boolean> {
+  const prev = noRecordCardAt.get(label)
+  if (prev !== undefined && t >= prev && t - prev < RETIRE_EVERY_MS) return false
+  noRecordCardAt.set(label, t)
+  const probe = await retireProbe($, task, undefined, undefined, true)
+  if (probe.card === undefined || !cardReadsMerged(probe.card)) return false
+  await clearOwed($, label)
+  return true
+}
+
+/** MOD-448 (#644): a verdict or review row that lands once the task's last worker attempt is retired (merged or accepted) owes nothing: its `owed` is dropped, the verdict line is not. */
+async function owedUnlessRetired($: Host, spawn: SpawnRecord, owed: string | undefined): Promise<string | undefined> {
+  if (owed === undefined || spawn.adhoc) return owed
+  try {
+    const last = attemptsFor(await loadAttempts($, spawn), spawn.subtask, laneOf(spawn)).at(-1)
+    if (last?.retired) {
+      debug($, `${taskLabel(spawn.task, spawn.subtask)}: row written after the task retired (${last.retired}); nothing owed`)
+      return undefined
+    }
+  } catch (err) {
+    debug($, `${taskLabel(spawn.task, spawn.subtask)}: retired check for the owed row failed: ${String(err)}`)
+  }
+  return owed
+}
+
 /**
  * Does this owed task's row retire? Its last attempt carries `retired` once it
  * has, from the merge or from `/delegation accept`. Otherwise, at most once per
  * 15 minutes, the sha is looked for in origin/main and the card there for
  * `status: merged`; a check that gets no answer leaves the row as it is.
+ * MOD-448: an owed row's check also retires on a `merged` row of the repo's ledger
+ * not older than the last attempt (any session wrote it), and with no attempt record on a card that reads merged.
  */
 async function retireCheck($: Host, label: string, t: number, force = false, cardOnly = false, repo?: string): Promise<{ retired: boolean; checked: boolean }> {
   const { task, subtask } = splitLabel(label)
@@ -3795,11 +3837,21 @@ async function retireCheck($: Host, label: string, t: number, force = false, car
   try {
     const records = await loadAttempts($, ref)
     const last = attemptsFor(records, subtask).at(-1)
-    if (!last) return { retired: false, checked: false }
-    if (last.retired) {
+    if (last?.retired) {
       await clearOwed($, label)
       return { retired: true, checked: true }
     }
+    // MOD-448 (#644): an owed row's check (it names no repo) also reads the repo's ledger and, with no attempt record, the card; a hand-back's check is as before
+    if (repo === undefined && !cardOnly) {
+      const root = last?.root !== undefined && last.root !== '' ? last.root : await $.session.root()
+      if (await ledgerMergedSince($, root, task, last?.at)) {
+        if (last) await saveAttempts($, ref, patchRecord(await loadAttemptsRaw($, ref), subtask, last.attempt, { retired: 'merged', retireTriedAt: t, retireCheckedAt: t }))
+        await clearOwed($, label)
+        return { retired: true, checked: true }
+      }
+      if (!last) return (await cardMergedNoRecord($, label, task, t)) ? { retired: true, checked: true } : { retired: false, checked: false }
+    }
+    if (!last) return { retired: false, checked: false }
     if (!force && !retireDue(records, subtask, t)) return { retired: false, checked: last.retireCheckedAt !== undefined }
     const patch = retirePatch(await retireProbe($, task, last.sha, last.root, cardOnly, last.baseSha, last.at), t)
     // a card-only check (a non-consistent verdict) records nothing unless the card reads merged: it must not hold off the sha check of the 15-minute retire sweep
@@ -8178,7 +8230,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   if (!spawn.adhoc || cardless) {
     // MOD-154 (#246): a cardless ad hoc `check the diff` has no sha, patch or card for the retire sweep: the row names the way out
     const hint = spawn.adhoc && cardless && advice.kind === 'check' && next === 'check the diff' ? ` (ad hoc: clears with /delegation accept ${shownLabel})` : ''
-    const owed = OWED_KINDS.includes(advice.kind) && !performed ? `${shownLabel}: ${shortNext(next)}${hint}` : undefined
+    const owed = await owedUnlessRetired($, spawn, OWED_KINDS.includes(advice.kind) && !performed ? `${shownLabel}: ${shortNext(next)}${hint}` : undefined)
     await noteRecent($, { task: shownLabel, attempt: shownAttempt, verdict, line: quiet, at: t, ...(owed ? { owed } : {}), ...(report?.pr ? { pr: report.pr } : {}), ...(report?.sha ? { sha: report.sha } : {}), ...(spawn.key.includes('-rejudge-') ? { rejudge: true } : {}) })
     if (verdict === 'refuted') void noteFriction($, { kind: 'refuted', detail: line, at: t })
     const verdictBrief = spawn.briefPath !== undefined ? await readText($, spawn.briefPath) : undefined
@@ -8291,7 +8343,7 @@ async function finalizeReview($: Host, spawn: SpawnRecord, text: string, measure
   const { verdictSpawn: _vsp, ...latestNoSpawn } = latest
   await storeSet($, K.spawn(spawn.key), { ...latestNoSpawn, verdictAttempt: spawn.attempt, lastFailed: false, verdictBlock: long, verdictLine: line })
   await setLastVerdict($, { task: label, attempt: spawn.attempt, verdict: 'reviewed', next, at: t, text: long })
-  const owed = OWED_KINDS.includes(advice.kind) && !performed ? `${label}: ${shortNext(next)}` : undefined
+  const owed = await owedUnlessRetired($, spawn, OWED_KINDS.includes(advice.kind) && !performed ? `${label}: ${shortNext(next)}` : undefined)
   await noteRecent($, { task: label, attempt: spawn.attempt, verdict: 'reviewed', line: quiet, at: t, ...(owed ? { owed } : {}) })
   if (counts && counts.refuted > 0) void noteFriction($, { kind: 'refuted', detail: quiet, at: t })
   await appendLedger($, { ...(judged ?? { task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt, kind: 'review', ...(counts ? { review: { confirmed: counts.confirmed, refuted: counts.refuted, unverifiable: counts.unverifiable, ...(misCount > 0 ? { misreported: misCount } : {}) } } : {}) }), ...(spawn.review?.workerTier ? { workerTier: spawn.review.workerTier } : {}), ...(spawn.review?.handback ? { handback: spawn.review.handback } : {}), ...(spawn.review?.recheck !== undefined ? { recheck: spawn.review.recheck } : {}), ...(shown.length > 0 ? { refutedLines: ledgerLines(shown) } : {}), ...(misRows.length > 0 ? { misreportedLines: ledgerLines(misRows) } : {}), verdict: 'reviewed', next: shortNext(next), sessionId: await sessionIdOf($) })
