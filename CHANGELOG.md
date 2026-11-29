@@ -16,6 +16,7 @@
 - **An owed row retires once the repo's ledger records its task as merged, whichever session merged it, or once its card reads merged when its attempt records are gone; a verdict that lands after the merge owes nothing.** (MOD-448, #644)
 - **With `workerSpawn` set to `mod`, a worker the mod starts at dispatch or from a ready row is no longer refused "the spawn decision ran out of time": the mod's own spawn hook passes it through by its prompt.** (MOD-447, #648)
 - **Reconcile no longer names one wide merged card on every no-match row, prints no close line for a no-match row, and leaves a parent reopened by hand open.** (MOD-446, #642, #643)
+- **The install and upgrade docs no longer say a `--plugin-dir` or `CLAUDE_CODE_PLUGIN_DIRS` folder never reloads: it is watched in a terminal session, and in a VS Code or desktop session with `CLAUDE_CODE_PLUGIN_DIR_WATCH=1` set.** (MOD-451, #657)
 
 ## 0.9.77 — 2026-11-28
 
