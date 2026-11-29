@@ -14,6 +14,7 @@ import type { AgentSpawnResult, EngineInterface, PluginOptions, Register, TurnUs
 import type { BandItem, DelegationVerdict, DelegationWorker, QueuedSpawn } from './types'
 import { addBounded, setBounded, MAP_CAPS } from './lib/cut'
 import { blocksFor, openItemLines } from './lib/dashboard'
+import { SEAT_WARN_MS, clashingCard, idClashWarning, noteSeat, otherBrains, parseSeats, seatWarning } from './lib/brainseat'
 import { addDrive, callKind, driveCall, driveLines, driveOutput, driveSpeaks, driveStep, driveTurn, emptyDrive, emptyWatch, ranBefore, freshSessionRow, stampKind, DRIVE_THRESHOLD_TOKENS, FRESH_SESSION_TOKENS, type DriveRecord, type StampKind, type Watch } from './lib/drive'
 import { extractPause, heldByOwnRun, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
 import { bandTree, nudgeBandTree, rationBandTree } from './lib/band'
@@ -934,6 +935,7 @@ function noteGlyphIssues($: Host): void {
 const waiting = new Set<string>() // Agent tool calls still awaiting their result
 const resumeCalls = new Map<string, string>() // MOD-97 (#155): an ad hoc Agent call that resumed a briefed worker -> that worker's spawn key
 /** MOD-248: bounded at MAP_CAPS.handbacks (200), oldest-inserted dropped. */
+const seatWarnedAt = new Map<string, number>() // MOD-444: when this session last warned about each other session's brain seat; cleared at session start
 const handbacks = new Map<string, string>() // agentId → a SubagentHandback message a tool.call hook saw (the transcript is the live source: GH-2)
 const verifying = new Map<string, SpawnRecord>() // MOD-74: the spawn behind each attempt key in `finalizing`, for the status section
 const finalizing = new Map<string, Promise<Rendered>>() // attempt key → its verify, so a second fire waits on the first
@@ -4042,7 +4044,10 @@ async function mergeCommand($: Host, parsed: MergeArgs): Promise<string> {
     const refused = verdictRefusal(id, row)
     if (refused) return refused
     const prepared = await mergePrepare($, parsed, { root, id, baseRef, def, cardDir, row: row as VerdictRow })
-    return targetNote ? `${id}: ${targetNote}\n${prepared}` : prepared
+    const answer = targetNote ? `${id}: ${targetNote}\n${prepared}` : prepared
+    // MOD-444 (#640): a merge prepare is a brain act in this repo; the line goes before the answer's last line
+    const seat = await seatLine($, `merge ${id}`)
+    return seat === undefined ? answer : beforeLastLine(answer, seat)
   }
   return mergeFinish($, { root, id, def, cardDir, discard: parsed.discard === true })
 }
@@ -6441,6 +6446,66 @@ async function replayBase($: Host, briefPath: string): Promise<{ base?: string }
  */
 type TaskRef = string | { task: string; repo?: string | undefined }
 
+/** MOD-444 (#640): the brain seat record, `<root>/.delegation/brains.json`. This session's act is written; the other sessions' acts within the hour come back as read before the write. A failure is a debug line and no warning. */
+async function brainSeatNote($: Host, action: string): Promise<{ others: ReturnType<typeof otherBrains>; at: number } | undefined> {
+  try {
+    const root = await rootKey($)
+    const sid = await sessionIdOf($)
+    if (root === '' || sid === '') return undefined
+    const at = await now($)
+    const path = `${root}/.delegation/brains.json`
+    const text = await readText($, path)
+    const seats = text === undefined ? {} : parseSeats(text)
+    const others = otherBrains(seats, sid, at)
+    await $.fs.write(path, `${JSON.stringify(noteSeat(seats, sid, action, at), null, 2)}\n`)
+    return { others, at }
+  } catch (err) {
+    debug($, `brain seat ${action} failed: ${String(err)}`)
+    return undefined
+  }
+}
+/** MOD-444 (#640): the warning line for the newest other session not warned about in the last SEAT_WARN_MS; undefined when none. */
+async function seatLine($: Host, action: string): Promise<string | undefined> {
+  const seat = await brainSeatNote($, action)
+  if (seat === undefined) return undefined
+  const other = seat.others.find(o => {
+    const last = seatWarnedAt.get(o.sessionId)
+    return last === undefined || seat.at - last >= SEAT_WARN_MS
+  })
+  if (other === undefined) return undefined
+  seatWarnedAt.set(other.sessionId, seat.at)
+  return seatWarning(other, seat.at)
+}
+/** MOD-444 (#640): the warning when a card file on the base holds this card's id under another name; undefined when none, or the listing fails. */
+async function baseIdClash($: Host, repo: string, cardDir: string | undefined, id: string, own: string, base: string): Promise<string | undefined> {
+  const dir = (cardDir || DEFAULT_CARD_DIR).replace(/^\/+|\/+$/g, '')
+  const listed = await run($, ['git', '-C', repo, 'ls-tree', '--name-only', base, `${dir}/`], { cwd: repo, timeoutMs: 10000 })
+  if (!listed.ok || listed.exitCode !== 0) return undefined
+  const clash = clashingCard(cardNamesFromLsTree(listed.stdout), id, own)
+  return clash === undefined ? undefined : idClashWarning(id, `${dir}/${clash}`, base)
+}
+/** MOD-444 (#640): the card files on origin/main and the remote agent branches as names (`<id>.branch`), read without a fetch. A failed read adds nothing; `here` (no origin/main) reads no folder. */
+async function upstreamNames($: Host, repo: string, cardDir: string | undefined, here: boolean): Promise<string[]> {
+  const out: string[] = []
+  if (!here) {
+    const dir = (cardDir || DEFAULT_CARD_DIR).replace(/^\/+|\/+$/g, '')
+    const listed = await run($, ['git', '-C', repo, 'ls-tree', '--name-only', 'origin/main', `${dir}/`], { cwd: repo, timeoutMs: 10000 })
+    if (listed.ok && listed.exitCode === 0) out.push(...cardNamesFromLsTree(listed.stdout))
+  }
+  const refs = await run($, ['git', '-C', repo, 'for-each-ref', '--format=%(refname:short)', 'refs/remotes/origin/agent/'], { cwd: repo, timeoutMs: 10000 })
+  if (refs.ok && refs.exitCode === 0) {
+    for (const line of refs.stdout.split('\n')) {
+      const last = line.trim().split('/').pop()
+      if (last) out.push(`${last}.branch`)
+    }
+  }
+  return out
+}
+/** MOD-444: a multi-line answer with one line placed before its last line. */
+function beforeLastLine(answer: string, line: string): string {
+  const lines = answer.split('\n')
+  return [...lines.slice(0, -1), line, lines[lines.length - 1] ?? ''].join('\n')
+}
 /** MOD-117: the session root as a key part ('' with no root). */
 async function rootKey($: Host): Promise<string> {
   const root = await sessionRootOf($)
@@ -9637,6 +9702,11 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
   }
 
   // MOD-22: the absolute scope and forbid roots are listed now; the verifier lists them again at hand-back
+  // MOD-444 (#640): a real dispatch is a brain act in this repo; another session's act within the hour is said, and nothing is refused
+  if (parsed.amend === undefined) {
+    const seat = await seatLine($, `dispatch ${id}`)
+    if (seat !== undefined) out.push(`   ${seat}`)
+  }
   const listedOutside = await recordOutside($, id, briefPath, reused, target?.path)
   if (listedOutside) out.push(`   ${listedOutside}`)
 
@@ -9656,6 +9726,11 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
       return [...out, `3. git worktree add failed: ${added.ok ? added.stderr.trim() : added.why}`].join('\n')
     }
     out.push(`3. worktree ${worktree} on ${branch} from ${base}`)
+    // MOD-444 (#640): a card file on the base that holds this id under another name is said (nothing is refused); a replay has its own check (found.length)
+    if (!replay) {
+      const clash = await baseIdClash($, repoRoot, target ? target.cardDir : cfg.cardDir, id, name, base)
+      if (clash !== undefined) out.push(`   ${clash}`)
+    }
     // MOD-144: the session's own card was dispatched: the remembered other repo is stale for this id
     if (located.staleRepo !== undefined && !target && !replay) {
       try {
@@ -10187,7 +10262,13 @@ async function plannedFor($: Host, root: string, scope: readonly string[], cardD
   return openCandidates(pool, states)
 }
 
+/** MOD-444 (#640): the card tool's answer; a seat line its write made goes one line before the answer's last line. */
 async function runCard($: Host, input: Record<string, unknown>): Promise<string> {
+  const seat: { line?: string } = {}
+  const answer = await runCardBody($, input, seat)
+  return seat.line === undefined ? answer : beforeLastLine(answer, seat.line)
+}
+async function runCardBody($: Host, input: Record<string, unknown>, seat: { line?: string }): Promise<string> {
   if (input.dispatch !== undefined && typeof input.dispatch !== 'boolean') return 'card: dispatch must be true or false'
   await loadRepoConfig($)
   const root = await $.session.root()
@@ -10217,10 +10298,11 @@ async function runCard($: Host, input: Record<string, unknown>): Promise<string>
   }
   const ledgerNames: string[] = []
   for (const r of (await ledgerAt($, root)).rows) if (typeof r.task === 'string' && r.task) ledgerNames.push(`${r.task}.ledger`)
-  const names = [...cardNames, ...briefNames, ...ledgerNames]
   // repo=here when the repo has no origin/main (worktree mode cuts from it); a baseRef alone says nothing about the mode
   const originMain = target ? undefined : await run($, ['git', '-C', root, 'rev-parse', '--verify', '--quiet', 'origin/main'])
   const here = target ? false : !(originMain?.ok && originMain.exitCode === 0)
+  // MOD-444 (#640): the ids origin/main and a remote agent branch already hold count too (read without a fetch)
+  const names = [...cardNames, ...briefNames, ...ledgerNames, ...(await upstreamNames($, target ? target.path : root, target ? target.cardDir : cfg.cardDir, here))]
   // MOD-188: the open cards under the same parent; the ledger decides "done" (the card status lags)
   let siblings: { id: string; scope: readonly string[] }[] = []
   const parentIn = Number(input.parent)
@@ -10293,6 +10375,8 @@ async function runCard($: Host, input: Record<string, unknown>): Promise<string>
     // MOD-44: the id alone finds a card for another repo
     if (target) await storeSet($, K.taskRepo(c.id, await cardRepo($)), target.path)
   }
+  // MOD-444 (#640): the card tool's write is a brain act in this repo
+  seat.line = await seatLine($, `card ${made.map(c => c.id).join(', ')}`)
   for (const m of matchesOf) wrote.push(...m.map(p => plannedLine(p)))
   if (issueLinkHint) wrote.push(ISSUE_LINK_HINT)
   for (const c of made) wrote.push(...(c.notes ?? []))
@@ -11990,6 +12074,7 @@ export const register: Register = (on, opts) => {
     // MOD-239: the brain key is read once here; counts held from an earlier start are dropped (the store keeps its own)
     drivePending = undefined
     issueStates.clear() // MOD-350
+    seatWarnedAt.clear() // MOD-444
     workCache = undefined // MOD-353
     workUi = { closed: new Set(), shown: new Set(), query: '', states: new Set(), showDone: false } // MOD-354
     workView = 'list' // MOD-357

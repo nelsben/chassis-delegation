@@ -1925,7 +1925,11 @@ describe('MOD-44: the brain delegates into another local repo (repo set to an ab
     // the session's own board stays clean; the dry run runs no git and spawns nothing
     expect(asked(w, `${ROOT}/agents/tasks/`)).toEqual([])
     expect(w.files.get(`${SCRATCH}/briefs/OPS-1.brief.md`) ?? '').toContain(`repo=${OTHER}`)
-    expect(argvs(w).filter(a => a[0] === 'git' && a[3] !== 'rev-parse')).toEqual([])
+    // the card tool reads /other's origin/main card folder and remote agent branches for the next id; nothing else
+    expect(argvs(w).filter(a => a[0] === 'git' && a[3] !== 'rev-parse')).toEqual([
+      ['git', '-C', OTHER, 'ls-tree', '--name-only', 'origin/main', 'agents/tasks/'],
+      ['git', '-C', OTHER, 'for-each-ref', '--format=%(refname:short)', 'refs/remotes/origin/agent/'],
+    ])
     expect(w.spawns).toHaveLength(0)
     // a second card takes the next id: ids do not collide with the session's own board
     const again = resultText(await $.tool.call({ tool: CARD_TOOL, ...given, title: 'Another thing' } as never))
@@ -1981,6 +1985,7 @@ describe('MOD-44: the brain delegates into another local repo (repo set to an ab
     expect(argvs(w).filter(a => a[0] === 'git')).toEqual([
       ['git', '-C', OTHER, 'fetch', '-q', 'origin', 'main'],
       ['git', '-C', OTHER, 'worktree', 'add', '-q', '-b', BRANCH, WT, 'origin/main'],
+      ['git', '-C', OTHER, 'ls-tree', '--name-only', 'origin/main', 'agents/tasks/'],
       ['git', '-C', OTHER, 'rev-parse', 'origin/main'],
     ])
     expect(w.runs.every(r => r.cwd === undefined || r.cwd === OTHER || r.cwd === ROOT)).toBe(true)
@@ -1997,8 +2002,11 @@ describe('MOD-44: the brain delegates into another local repo (repo set to an ab
     await $.session.start(sessionStart)
     const out = resultText(await $.tool.call({ tool: CARD_TOOL, ...given, dispatch: true } as never))
     expect(argvs(w).filter(a => a[0] === 'git' && a[3] !== 'rev-parse').map(a => a.slice(0, 5))).toEqual([
+      ['git', '-C', OTHER, 'ls-tree', '--name-only'],
+      ['git', '-C', OTHER, 'for-each-ref', '--format=%(refname:short)'],
       ['git', '-C', OTHER, 'fetch', '-q'],
       ['git', '-C', OTHER, 'worktree', 'add'],
+      ['git', '-C', OTHER, 'ls-tree', '--name-only'],
     ])
     expect(spawnCallOf(out)).toMatchObject({ description: 'OPS-1 standard sonnet' })
     // the same task again, named by id only: the card is found where the tool wrote it, in /other's worktree
@@ -2046,6 +2054,7 @@ describe('MOD-44: the brain delegates into another local repo (repo set to an ab
     expect(argvs(w).filter(a => a[0] === 'git').map(a => a.slice(0, 5))).toEqual([
       ['git', '-C', OTHER, 'fetch', '-q'],
       ['git', '-C', OTHER, 'worktree', 'add'],
+      ['git', '-C', OTHER, 'ls-tree', '--name-only'],
       ['git', '-C', OTHER, 'rev-parse', 'origin/main'],
     ])
     // a dispatch that names another folder looks for the card on that folder's board, and says where

@@ -588,6 +588,7 @@ describe('/dispatch', () => {
     expect(argvs(w).filter(a => a[0] === 'git')).toEqual([
       ['git', '-C', ROOT, 'fetch', '-q', 'origin', 'main'],
       ['git', '-C', ROOT, 'worktree', 'add', '-q', '-b', 'agent/dispatcher/BE-101', `${ROOT}-BE-101`, 'origin/main'],
+      ['git', '-C', ROOT, 'ls-tree', '--name-only', 'origin/main', 'agents/tasks/'],
       ['git', '-C', ROOT, 'rev-parse', 'origin/main'],
     ])
     expect(spawnCallOf(String(out.text))?.subagent_type).toBe('general-purpose')
@@ -639,6 +640,7 @@ describe('/dispatch', () => {
     expect(argvs(w).filter(a => a[0] === 'git')).toEqual([
       ['git', '-C', ROOT, 'fetch', '-q', 'origin', 'main'],
       ['git', '-C', ROOT, 'worktree', 'add', '-q', '-b', 'agent/backend/BE-101', `${ROOT}-BE-101`, '96014e3b'],
+      ['git', '-C', ROOT, 'ls-tree', '--name-only', '96014e3b', 'agents/tasks/'],
     ])
     expect(w.spawns).toHaveLength(0)
     await brainSpawn($, String(out.text))

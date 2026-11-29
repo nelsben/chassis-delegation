@@ -26,6 +26,7 @@
 //                                        worktreePath gives for a task id, and for lock exactly that --reason)
 //   git -C <root> ls-tree --name-only <sha> agents/tasks/    (exact; /dispatch --replay)
 //   git -C <root> show <sha>:agents/tasks/<id>-<name>.md     (exact; /dispatch --replay)
+//   git -C <root> for-each-ref --format=%(refname:short) refs/remotes/origin/agent/   (exact; MOD-444: the card tool's ids)
 //   the same two with origin/main for <sha> and the configured cardDir for agents/tasks
 //                                                            (MOD-4: is a task's card merged)
 //   gh pr list|view …                                        (no --web)
@@ -147,6 +148,11 @@ function checkGit(args: readonly string[], allow: AllowConfig): Check {
       dirs.length === 1 && flag === '--name-only' && more.length === 0 && (path ?? '').endsWith('/') &&
       ((SHA.test(sha ?? '') && path === 'agents/tasks/') || (isBaseRef(sha ?? '') && cardDirOk(dir, allow)))
     return exact ? ok : refuse(`git ls-tree ${tail.join(' ')} is not the exact shape (-C <root> ls-tree --name-only <sha> agents/tasks/)`)
+  }
+  // MOD-444 (#640): the remote agent branches the card tool numbers past: exactly this format and ref, read without a fetch
+  if (sub === 'for-each-ref') {
+    const exact = dirs.length === 1 && tail.length === 2 && tail[0] === '--format=%(refname:short)' && tail[1] === 'refs/remotes/origin/agent/'
+    return exact ? ok : refuse(`git for-each-ref ${tail.join(' ')} is not the exact shape (-C <root> for-each-ref --format=%(refname:short) refs/remotes/origin/agent/)`)
   }
   if (sub === 'show') {
     const spec = tail[0] ?? ''
