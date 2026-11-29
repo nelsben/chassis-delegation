@@ -11,6 +11,7 @@
 
 ### Fixed
 
+- **With `workerSpawn` set to `mod`, a worker the mod starts at dispatch or from a ready row is no longer refused "the spawn decision ran out of time": the mod's own spawn hook passes it through by its prompt.** (MOD-447, #648)
 - **Reconcile no longer names one wide merged card on every no-match row, prints no close line for a no-match row, and leaves a parent reopened by hand open.** (MOD-446, #642, #643)
 
 ## 0.9.77 — 2026-11-28

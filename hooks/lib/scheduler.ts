@@ -133,6 +133,12 @@ export function dequeue(queue: readonly QueuedSpawn[]): { head?: QueuedSpawn; re
 /** What a spawn is known by between the scheduler and the spawn hook: its prompt and folder. */
 export const promptKey = (s: { prompt: string; cwd?: string }): string => `${s.cwd ?? ''}\u0000${s.prompt}`
 
+/**
+ * MOD-447 (#648): what a spawn the mod starts itself is known by to its own spawn hook: the prompt alone. The engine may hand the hook
+ * a folder that is not the string spawnSelf passed (absent, resolved, normalised), so the folder is no part of the key.
+ */
+export const selfKey = (prompt: string): string => `self\u0000${prompt}`
+
 /** GH-107: a refusal retrying cannot cure (the budget is spent, the brief cannot be read): the row leaves the queue. */
 export const isFinalDeny = (deny: string): boolean => /^budget exhausted\b/.test(deny) || /\bbrief\b.*(cannot be read|could not be read|unreadable|not readable|ENOENT)/i.test(deny)
 

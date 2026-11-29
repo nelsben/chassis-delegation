@@ -280,7 +280,7 @@ import {
   outdirRule,
   reviewReadable,
 } from './lib/review'
-import { alreadyQueuedDeny, countTiers, limitSourceText, maxWorkersSourcedText, enqueue, fallbackDelay, fallbackDue, fallbackKind, fallbackRow, hasSlot, isFinalDeny, isQueuedDeny, parseReadyFallbackMinutes, planQueue, promptKey, heldLine, modNotStartedRow, modReadyLine, modStartedRow, queuedDeny, queuedIndex, queuedText, readyCount, readyLine, readyWaitLine, resourceBlock, resourceDeny, runningDeny, startingOthers, tierFree, tierFull, waitedMinutes, waitsText, type FallbackKind, type ResourceWait, type TierCounts, type Wanting } from './lib/scheduler'
+import { alreadyQueuedDeny, countTiers, limitSourceText, maxWorkersSourcedText, enqueue, fallbackDelay, fallbackDue, fallbackKind, fallbackRow, hasSlot, isFinalDeny, isQueuedDeny, parseReadyFallbackMinutes, planQueue, promptKey, selfKey, heldLine, modNotStartedRow, modReadyLine, modStartedRow, queuedDeny, queuedIndex, queuedText, readyCount, readyLine, readyWaitLine, resourceBlock, resourceDeny, runningDeny, startingOthers, tierFree, tierFull, waitedMinutes, waitsText, type FallbackKind, type ResourceWait, type TierCounts, type Wanting } from './lib/scheduler'
 import {
   aliasOf,
   CLASSIFIER_LABELS,
@@ -1031,7 +1031,10 @@ let modStartBusy = false // MOD-440: a mod start of ready rows is running
 let modStartAgain = false // MOD-440: rows turned ready while it ran: it looks again
 // promptKey → what to record once the spawn hook sees the agent id of a debrief or eval runner the mod started
 const runnerStarted = new Map<string, (agentId: string) => Promise<void>>()
-const selfDecided = new Set<string>() // promptKeys of spawns spawnSelf has decided: the hook passes them through
+const selfDecided = new Set<string>() // selfKeys (MOD-447: by prompt alone) of spawns spawnSelf has decided: the hook passes them through
+// MOD-447: the folder spawnSelf passed, by selfKey, while its turn runs; the hook names it in the debug line when the engine's folder differs or nothing matched
+const selfCwds = new Map<string, string>()
+let selfTurnsOpen = 0 // spawnSelf calls inside their turn now
 // MOD-431: the engine's version, read once per load (undefined: unknown); whether the older-engine note was given this load;
 // the labels whose reviewer the mod is starting now (a second verdict call for the same task waits, it does not start another)
 let engineVersion: string | undefined
@@ -1040,7 +1043,7 @@ let olderNoteGiven = false
 /** MOD-443: the upgrade note held for this session's first prompt, and the repo root whose marker it writes then. Cleared at session start. */
 let upgradeHeld: { root: string; note: string } | undefined
 const reviewStarting = new Set<string>()
-const selfIds = new Map<string, string>() // promptKey → the agent id the hook saw for a spawnSelf spawn
+const selfIds = new Map<string, string>() // selfKey → the agent id the hook saw for a spawnSelf spawn
 let lockTail: Promise<unknown> = Promise.resolve()
 let ledgerTail: Promise<unknown> = Promise.resolve()
 let frictionTail: Promise<unknown> = Promise.resolve()
@@ -11478,9 +11481,11 @@ async function prepareSpawn($: Host, o: { briefPath: string; subagentType: strin
  * one new agent with this description).
  */
 async function spawnSelf($: Host, input: { prompt: string; description: string; subagentType: string; model?: string; cwd?: string; fallback?: true; startedBy?: 'mod' }): Promise<AgentSpawnResult> {
-  const pk = promptKey(input)
+  const pk = selfKey(input.prompt)
   const before = new Set((await agentList($)).map(a => a.id))
   selfDecided.add(pk)
+  selfCwds.set(pk, input.cwd ?? '')
+  selfTurnsOpen += 1
   try {
     // MOD-92: one decision at a time, the brain's spawns and the mod's own alike (the hook passes this one's start through, untaken)
     return await spawnTurns.run(() =>
@@ -11495,7 +11500,9 @@ async function spawnSelf($: Host, input: { prompt: string; description: string; 
   } catch (err) {
     return { deny: String(err) }
   } finally {
+    selfTurnsOpen -= 1
     selfDecided.delete(pk)
+    selfCwds.delete(pk)
     selfIds.delete(pk)
   }
 }
@@ -11584,13 +11591,17 @@ export const register: Register = (on, opts) => {
   on('agent.spawn', async ($, e, next) => {
     if (e.fork) return next(e)
     armSample($)
-    const pk = promptKey({ prompt: e.prompt, ...(e.cwd ? { cwd: e.cwd } : {}) })
+    const pk = selfKey(e.prompt)
     if (selfDecided.has(pk)) {
       // the mod's own spawn, decided already by spawnSelf: pass it on, and say which agent started
+      const passed = selfCwds.get(pk) ?? ''
+      if ((e.cwd ?? '') !== passed) debug($, `own spawn passed through with a different folder: the engine gave "${e.cwd ?? ''}", spawnSelf passed "${passed}"`)
       const res = await next(e)
       if (res.agentId) selfIds.set(pk, res.agentId)
       return res
     }
+    // MOD-447: a spawn the hook does not know while spawnSelf is inside its turn would wait behind that turn: leave the evidence for the next live failure
+    if (selfTurnsOpen > 0) debug($, `spawn not matched to an own spawn while spawnSelf is in its turn: the engine gave folder "${e.cwd ?? ''}", spawnSelf passed ${[...selfCwds.values()].map(c => `"${c}"`).join(', ')}, prompt starts "${e.prompt.slice(0, 80)}"`)
     const asked = { ...e, subagentType: e.subagentType || (e as unknown as { subagent_type?: string }).subagent_type || 'general-purpose' }
     // MOD-21: a reviewer's prompt opens with its marker. Read before the brief the prompt names: that is not a worker.
     const marker = parseReviewMarker(e.prompt)
