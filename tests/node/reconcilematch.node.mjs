@@ -11,9 +11,9 @@ describe('MOD-303: doneIn names, never overlaps', () => {
     const r = reconcileOf({ subs: [{ ...sub, subIssues: [{ number: 400, state: 'OPEN' }] }], inFlight: new Set(), merged: [{ id: 'X-1', issue: 713, scope: ['src/app/**'] }] })
     expect(r.done).toEqual([])
     expect(r.noMatch).toEqual([{ number: 353, title: 'Feed story', overlap: 'X-1' }])
-    const text = reconcileText(r, 'o/r')
+    const text = reconcileText(r, 'o/r', 50)
     expect(text.includes('#353 Feed story — no match (scope overlaps X-1)')).toBe(true)
-    expect(text.includes("# gh issue close 353 --repo o/r --comment 'not planned'")).toBe(true)
+    expect(text.includes('# gh issue close 353')).toBe(false) // MOD-446: no close line for a no-match row
   })
   test('a card that names the issue marks it done', async () => {
     const { reconcileOf } = await lib()

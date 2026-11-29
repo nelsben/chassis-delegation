@@ -411,7 +411,7 @@ export type MergeCtx = { root: string; worktree: string; branch: string; baseRef
 export const mergedSubject = (id: string): string => `cards: ${id} merged`
 
 /** MOD-286: the --json lists the issue view may carry; the second adds `parent` so finish can walk up the tree. */
-const VIEW_FIELDS: ReadonlySet<string> = new Set(['number,title,state,labels,body,subIssues', 'number,title,state,labels,body,subIssues,parent'])
+const VIEW_FIELDS: ReadonlySet<string> = new Set(['number,title,state,labels,body,subIssues', 'number,title,state,labels,body,subIssues,parent', 'number,title,state,labels,body,subIssues,stateReason'])
 
 /** MOD-197: the one gh the merge command runs, the MOD-194 read-only issue view of the parent (MOD-195), landRepo set. */
 const isMergeIssueView = (argv: readonly string[], allow: AllowConfig): boolean => {

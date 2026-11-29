@@ -443,6 +443,7 @@ describe('MOD-197: the merge allowlist passes the MOD-194 issue view', () => {
     ok(['gh', 'issue', 'view', '12', '--repo', 'o/r', '--json', 'number,title,state,labels,body,subIssues'], MERGE)
     no(['gh', 'issue', 'close', '12', '--repo', 'o/r'], MERGE)
     no(['gh', 'issue', 'view', '12', '--repo', 'o/other', '--json', 'number,title,state,labels,body,subIssues'], MERGE)
+    ok(['gh', 'issue', 'view', '12', '--repo', 'o/r', '--json', 'number,title,state,labels,body,subIssues,stateReason'], MERGE) // MOD-446
     no(['gh', 'issue', 'view', '12', '--repo', 'o/r', '--json', 'number,title,state,labels,body,subIssues'], { ...MERGE, landRepo: undefined })
   })
 })

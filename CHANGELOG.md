@@ -7,6 +7,11 @@
 - **Dispatch, the card tool and merge warn when another session acted as brain in the same repo within the hour, and a dispatch warns when the card's id is already used by another card on the base. The card tool also numbers past ids already used on origin/main or by a remote agent branch. Nothing is refused.** (MOD-444, #640)
 - **When a repo's session first runs a newer version of the mod, the brain is shown what to do for each version since the one that repo last ran, taken from `docs/upgrading.md`, at the first prompt after the load.** (MOD-443, #639)
 - **A gateMap key `<id>@win32`, `<id>@darwin` or `<id>@linux` replaces `<id>` on a host of that platform, so a Windows brain seat can run its own test command. A drive-letter brief path (`C:\…`) is now read as absolute.** (MOD-445, #641)
+- **Reconcile shows the merged card's title on each done row, lists an issue that a card marked `partial: true` names as partly done and leaves it open, and its dry run says how many confirm calls the closes take.** (MOD-446, #646, #650)
+
+### Fixed
+
+- **Reconcile no longer names one wide merged card on every no-match row, prints no close line for a no-match row, and leaves a parent reopened by hand open.** (MOD-446, #642, #643)
 
 ## 0.9.77 — 2026-11-28
 
