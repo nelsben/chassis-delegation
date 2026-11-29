@@ -14,7 +14,7 @@ Load the mod, and what `/delegation setup` checks.
    | --- | --- |
    | Terminal, one session | `claude --plugin-dir ~/chassis-delegation` |
    | Running session, VS Code or desktop | Hot reload (below), no restart |
-   | Every session | `CLAUDE_CODE_PLUGIN_DIRS` in your shell or the `env` block of `~/.claude/settings.json`; not a hot-reload folder |
+   | Every session | `CLAUDE_CODE_PLUGIN_DIRS` in your shell or the `env` block of `~/.claude/settings.json`; watched for changes in a terminal session, and in a VS Code or desktop session only with `CLAUDE_CODE_PLUGIN_DIR_WATCH=1` set the same way |
 
    Hot reload: invoke the `plugin-authoring` skill, which names
    `~/.claude/dev-mods/<session-id>/`. Clone the mod into
