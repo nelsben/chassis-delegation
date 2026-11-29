@@ -63,6 +63,21 @@ How the main checkout is found inside the pure function (pass in what git answer
 - .chassis-delegation.json, workpane.tsx and CHANGELOG.md change only as Design 2, 3 and 4 say.
 - validate, node and test gates are green.
 
+## Testing
+
+- Planned: tests/node/typecheck.node.mjs: the plan for a worktree without its own types points at the main checkout's types
+- Red test: failed before the change (.delegation/MOD-434/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 5 s · verify pass reused at merge
+- Gate node: pass · 2344 pass, 0 fail, 1246 skipped (engine tests: claude plugin test runs them) · 13 s · verify pass reused at merge
+- Gate test: pass · 2370 pass, 0 fail, Ran 2370 tests across 111 files. [168.09s] · 2.8 min · verify pass reused at merge
+- Test files changed: 1 (tests/node/typecheck.node.mjs); tests added: 5
+- Worker ran:
+  - node bin/typecheck.mjs . (in the worktree) -> exit 0
+  - node bin/typecheck.mjs . (main checkout, read-only) -> exit 2 with its three pre-existing errors, as before the chan
+  - validate gate -> Validation passed
+  - node suite -> 2344 pass, 0 fail
+  - engine suite (claude plugin test, run in the background after the 180 s foreground timeout) -> 2370 pass, 0 fail, exit 0
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff. bin/typecheck.mjs keeps its logic in two pure exported functions (planTypes, buildTsconfig) and runs tsc only as the entry point; it exits 2 with the card's two lines. The workpane.tsx fixes follow the engine types (only the mobile table lacks Input and Select), draw nothing new on any surface, and use no casts or ignores. The config and CHANGELOG change word for word as the card says. Ran `node bin/typecheck.mjs .` in the worktree by hand: exit 0. Reviewer: 9 confirmed, 0 refuted. The reviewer was started by the brain, not the mod: the worker's first hand-back came while its own engine suite was still running (no-report), and after the late hand-back turned the attempt consistent the mod-started reviewer never started; its stand-in line pointed back at the verdict tool. Carded as a follow-up.
