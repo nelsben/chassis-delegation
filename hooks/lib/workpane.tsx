@@ -98,11 +98,15 @@ const doneFg = (scheme: Scheme): string => LOZENGE.done[scheme].fg
 type LinePart = { id: string; label: string; onPress?: () => void; bold?: boolean; /** MOD-403: a link the surface opens itself, not pressable here */ href?: string }
 
 export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNode {
-  const { Box, Text, Button, Input, Select, Link, Markdown } = p.t
+  const { Box, Text, Button, Link, Markdown } = p.t
   // MOD-392 (#547): a control is a native Button on the terminal; on a remote surface it is a Markdown link, which draws no box
   const remote = p.surface !== 'terminal'
   // only remote surfaces have an Svg element; the terminal's table has none
   const Svg = remote ? p.t.Svg : undefined
+  // MOD-434 (#623): a phone's table has no Input or Select (the mobile app draws no field yet); the terminal, desktop and vscode tables have both
+  const fields = p.surface !== 'mobile'
+  const Input = fields ? p.t.Input : undefined
+  const Select = fields ? p.t.Select : undefined
   // MOD-404 (#567): one drawing holds at most 250 pictures, then an Svg draws as its alt text; each Svg asks first and draws its terminal form when told no
   let pictures = 0
   const picture = (): boolean => Svg !== undefined && pictures++ < 240
@@ -143,7 +147,7 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
       <Text color={markColor(type, v.scheme)}>{TYPE_MARK[type].glyph} </Text>
     )
   // MOD-404 (#567): the status lozenge as a pill Svg (the caller has asked picture())
-  const pillNode = (state: WorkState): RenderNode => {
+  const pillNode = (state: WorkState): RenderNode | null => {
     const pill = pillSvg(state, v.scheme)
     return Svg ? <Svg source={pill.source} alt={STATE_LABEL[state]} width={pill.width} height={18} /> : null
   }
@@ -165,8 +169,8 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
     <Button key={`work-view-${view}`} label={label} variant={v.view === view ? 'primary' : 'secondary'} onPress={() => hd.view(view)} />
   )
   // the search box and the epic select: the terminal toolbar holds them; a remote surface shows them under Filter (MOD-402)
-  const searchInput = <Input key="work-search" placeholder="Search work" value={v.ui.query} submitLabel="Search" onSubmit={(text: string) => hd.query(text)} />
-  const epicSelect = (
+  const searchInput = Input ? <Input key="work-search" placeholder="Search work" value={v.ui.query} submitLabel="Search" onSubmit={(text: string) => hd.query(text)} /> : null
+  const epicSelect = Select ? (
     <Select
       key="work-epic"
       label="Epic"
@@ -174,7 +178,7 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
       value={v.ui.root ?? 'all'}
       onSelect={(value: string) => hd.root(value)}
     />
-  )
+  ) : null
   const terminalToolbar = (
     <Box key="work-toolbar" flexDirection="row" flexWrap="wrap" columnGap={2}>
       <Text key="work-title" bold>
@@ -638,7 +642,7 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
               'work-board-col',
               BOARD_COLS.map((c): LinePart => ({ id: c, label: `${BOARD_LABEL[c]} ${counts[c]}`, bold: c === pick, onPress: c === pick ? undefined : () => hd.col(c) })),
             )
-          ) : (
+          ) : Select ? (
             <Select
               key="work-board-col"
               label="Column"
@@ -646,7 +650,7 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
               value={pick}
               onSelect={(value: string) => hd.col(value as BoardCol)}
             />
-          )
+          ) : null
         ) : null}
         {stack || lanes.length === 0 ? null : (
           <Box key="work-board-header" flexDirection="row" flexWrap="nowrap" columnGap={2}>
@@ -673,7 +677,7 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
   }
   const main = (): RenderNode => (v.view === 'board' ? board() : table)
 
-  const lozengeOf = (it: WorkItem): RenderNode => {
+  const lozengeOf = (it: WorkItem): RenderNode | null => {
     const l = LOZENGE[it.state][v.scheme]
     if (Svg && picture()) return pillNode(it.state)
     return (
