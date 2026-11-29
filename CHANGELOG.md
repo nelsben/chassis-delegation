@@ -11,6 +11,7 @@
 
 ### Fixed
 
+- **A card dispatched into another repo uses that repo's own `review` and `reviewSpawn` when its config sets them, else the session's, and the dispatch says so when they differ.** (MOD-449, #651)
 - **An owed row retires once the repo's ledger records its task as merged, whichever session merged it, or once its card reads merged when its attempt records are gone; a verdict that lands after the merge owes nothing.** (MOD-448, #644)
 - **With `workerSpawn` set to `mod`, a worker the mod starts at dispatch or from a ready row is no longer refused "the spawn decision ran out of time": the mod's own spawn hook passes it through by its prompt.** (MOD-447, #648)
 - **Reconcile no longer names one wide merged card on every no-match row, prints no close line for a no-match row, and leaves a parent reopened by hand open.** (MOD-446, #642, #643)

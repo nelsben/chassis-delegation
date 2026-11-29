@@ -778,3 +778,8 @@ export function resolveIssueRepo(eff: Pick<Effective, 'issueRepo' | 'sources'>, 
   const repo = manifestRepo(manifestText)
   return { repo, own: repo !== '' }
 }
+
+/** MOD-449 (#651): the review options a card for another repo uses: its own repo's value when its config sets one, else the session's, each on its own. */
+export function reviewOptsOf(target: { review?: ReviewMode | undefined; reviewSpawn?: ReviewSpawnMode | undefined }, session: { review: ReviewMode; reviewSpawn: ReviewSpawnMode }): { review: ReviewMode; reviewSpawn: ReviewSpawnMode } {
+  return { review: target.review ?? session.review, reviewSpawn: target.reviewSpawn ?? session.reviewSpawn }
+}
