@@ -24,6 +24,16 @@ The fixes and additions merged since 0.9.77 (MOD-443 to MOD-451) reach adopters 
 - No other file changes.
 - The validate and node gates are green.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 19 s · verify pass reused at merge
+- Gate node: pass · 2418 pass, 0 fail, 1301 skipped (engine tests: claude plugin test runs them) · 49 s · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - could not run claude plugin test (not in this card's gate list; the engine suite was not run)
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff: 0.9.78 in all three places, the CHANGELOG heading dated 2026-11-29 with nothing else changed, and the upgrading section word for word above 0.9.77's. Five files, nothing else. The first attempt's reviewer never started: the verdict tool answered with the review line and no row or spawn block, and after a window reload the store held no record for the card (a self-prune had just run). A second worker attempt on the same commit gave the mod a fresh record and the reviewer ran. Reviewer: 11 confirmed, 0 refuted, 2 unverifiable. Accept.
