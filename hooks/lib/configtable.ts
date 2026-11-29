@@ -42,6 +42,7 @@ const ROWS_: readonly (readonly [string, ConfigGroup, string, Render, 'repo' | '
   ['review', 'Checking the work', 'Have a second, read-only agent check what a worker says it did', 'choice', 'repo', 'on-frontier', ['off', 'on', 'on-frontier']],
   ['reviewTier', 'Checking the work', 'How capable the second checker is; empty means one level below the worker', 'tier', 'repo', ''],
   ['reviewSpawn', 'Checking the work', 'Who starts the second checker: brain (default) or mod (Claude Code 2.1.332 or later)', 'choice', 'repo', 'brain', ['brain', 'mod']],
+  ['workerSpawn', 'Checking the work', 'Who starts a dispatched worker: brain (default) or mod (Claude Code 2.1.332 or later)', 'choice', 'repo', 'brain', ['brain', 'mod']],
   ['reviewEffort', 'Checking the work', 'How hard the second checker thinks, from low to max; the repo file may say empty', 'choice', 'repo', 'medium', ['low', 'medium', 'high', 'xhigh', 'max']],
   ['verdictVerbosity', 'Checking the work', 'How much detail shows when a worker\'s result is judged', 'choice', 'user', 'line', ['line', 'full', 'silent']],
   ['ledgerFile', 'Checking the work', 'Keep a log of every spawn and judged attempt inside the repo', 'bool', 'user', true],

@@ -250,7 +250,7 @@ import { closesTask, handedBackRow, plainTaskOf, postsRows, runningSection, star
 import { cardsHandedBack, nudgeDown, nudgeText, nudgeUp, type EffortNudge } from './lib/nudge'
 import { deliveryFor, parseVerbosity, quietLine, reviewLine, shortNext, type Rendered, type Verbosity } from './lib/quiet'
 import { liveInWorktree, liveProcessLine } from './lib/liveproc'
-import { DEFAULT_CARD_DIR, fillMergeCheck, ignoreWithCards, isGitRef, mergeCheckRefusal, mergeChecksFor, mergeConfig, parseRepoConfig, REPO_CONFIG_FILE, resolveIssueRepo, type Effective, type MergeStyle, type RepoConfig, type ReviewMode, type ReviewSpawnMode } from './lib/repoconfig'
+import { DEFAULT_CARD_DIR, fillMergeCheck, ignoreWithCards, isGitRef, mergeCheckRefusal, mergeChecksFor, mergeConfig, parseRepoConfig, REPO_CONFIG_FILE, resolveIssueRepo, type Effective, type MergeStyle, type RepoConfig, type ReviewMode, type ReviewSpawnMode, type WorkerSpawnMode } from './lib/repoconfig'
 import { isRepoPath, normRepoPath, NOT_A_CHECKOUT, repoFolderName, repoPathCheck, sessionCardsFor, withRepoName } from './lib/paths'
 import {
   matchReview,
@@ -414,7 +414,7 @@ import { dropLocalQuotes, gitConfigValue, parseRedactList, redact, type RedactRu
 import { allowOf, missingBlocks, missingBlockRefusal, noLocalRefusal, renderLocal, trackedRefusal, unreadableRefusal } from './lib/brieflocal'
 import { cardsOf, syncCardIndex, type CardIndex } from './lib/cardcache'
 import { capLine as capVerdictLine, listed, packSpawn, packVerdict, unpackSpawn } from './lib/verdicttext'
-import { callOfBlock, modReviewAnswer, olderEngineNote, reviewByModLine, reviewByModOn, reviewerStopped, reviewStillRunning, reviewWaitStep, spawnFailedAnswer, unstartedAnswer, withoutStandIn } from './lib/reviewspawn'
+import { callOfBlock, modReviewAnswer, olderEngineNote, reviewByModLine, reviewByModOn, reviewerStopped, reviewStillRunning, reviewWaitStep, spawnFailedAnswer, unstartedAnswer, withoutStandIn, workerByModOn } from './lib/reviewspawn'
 import { statusRead, unknownStatusNote } from './lib/statusmap'
 import { abortedDeny, budgetDelay, decisionId, isStopped, outOfTimeDeny, stopper, turns, type Stopper } from './lib/serial'
 import { behindLine, changelogSlice, classifyRoot, codeSkewLine, folderVersion, inDevMods, migrateConfig, updateLine, upToDateLine } from './lib/update'
@@ -776,6 +776,8 @@ type Config = {
   review: ReviewMode
   /** MOD-431: who starts the reviewer: the brain (default) or the mod (Claude Code 2.1.332 or later). */
   reviewSpawn: ReviewSpawnMode
+  /** MOD-439: who starts a dispatched worker: the brain (default) or the mod (Claude Code 2.1.332 or later). */
+  workerSpawn: WorkerSpawnMode
   /** MOD-21: the reviewer's tier; '' = one below the worker's. */
   reviewTier: Tier | ''
   /** MOD-271: the effort a reviewer steps at; '' = the engine's default. */
@@ -889,6 +891,7 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       freshSessionTokens: num('freshSessionTokens', FRESH_SESSION_TOKENS),
       review: eff.review,
       reviewSpawn: eff.reviewSpawn,
+      workerSpawn: eff.workerSpawn,
       reviewTier: eff.reviewTier,
       reviewEffort: eff.reviewEffort,
       maxEffort: isEffort(o.maxEffort) ? o.maxEffort : DEFAULT_MAX_EFFORT,
@@ -7520,8 +7523,8 @@ async function heldSpawn($: Host, spawn: SpawnRecord): Promise<string | undefine
   const held = (await storeGet<SpawnRecord>($, K.spawn(spawn.key)))?.verdictSpawn
   return typeof held === 'string' && held !== '' ? held : undefined
 }
-/** MOD-431: whether the mod starts the reviewer: reviewSpawn is mod and the engine is at the floor. The engine's version is read once per load; a throw counts as unknown. */
-async function reviewByMod($: Host): Promise<boolean> {
+/** MOD-431, MOD-439: the engine's version, read once per load; a throw counts as unknown. */
+async function engineVersionOnce($: Host): Promise<string | undefined> {
   if (!engineVersionRead) {
     engineVersionRead = true
     try {
@@ -7531,7 +7534,15 @@ async function reviewByMod($: Host): Promise<boolean> {
       engineVersion = undefined
     }
   }
-  return reviewByModOn(cfg.reviewSpawn, engineVersion)
+  return engineVersion
+}
+/** MOD-431: whether the mod starts the reviewer: reviewSpawn is mod and the engine is at the floor. */
+async function reviewByMod($: Host): Promise<boolean> {
+  return reviewByModOn(cfg.reviewSpawn, await engineVersionOnce($))
+}
+/** MOD-439: whether the mod starts a dispatched worker: workerSpawn is mod and the engine is at the floor. */
+async function workerByMod($: Host): Promise<boolean> {
+  return workerByModOn(cfg.workerSpawn, await engineVersionOnce($))
 }
 /** MOD-233: a spawn holds a verdict: its block, or (once posted and a day old) its one-line summary. */
 const hasVerdictText = (s: SpawnRecord): boolean => !!(s.verdictBlock || s.verdictSummary)
@@ -9611,10 +9622,27 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
     if (queuedShare) out.push(queuedShare)
     return out.join('\n')
   }
-  // GH-104: the line says what the spawn spends: the model and the attempt of the budget
-  out.push(`4. spawn prepared: ${subagentType} on ${prepared.alias} · tier=${prepared.tier} (${prepared.source}) · attempt ${prepared.attempt}/${prepared.budget} — nothing runs until the Agent call below is made`)
-  out.push(`brief ${briefPath} · ${place} · branch ${branch} · tier=${prepared.tier} → ${prepared.alias}`)
-  out.push('', spawnBlock(prepared.call))
+  // MOD-439: workerSpawn mod on Claude Code 2.1.332 or later: the mod starts a worktree worker itself; a refused start keeps the Agent call
+  let startedByMod = false
+  let refusedWhy: string | undefined
+  if (!here && !none && (await workerByMod($))) {
+    const s = await spawnSelf($, { prompt: prepared.call.prompt, description: prepared.call.description, subagentType, model: prepared.alias, cwd: worktree, startedBy: 'mod' })
+    if (s.deny === undefined) {
+      startedByMod = true
+      out.push(`4. started: ${subagentType} on ${prepared.alias} · tier=${prepared.tier} (${prepared.source}) · attempt ${prepared.attempt}/${prepared.budget} · agent ${s.agentId ?? 'unknown'}`)
+      out.push(`brief ${briefPath} · ${place} · branch ${branch} · tier=${prepared.tier} → ${prepared.alias}`)
+      out.push(s.agentId !== undefined
+        ? `The worker runs in the background and its hand-back wakes this session. To resume it, SendMessage to ${s.agentId}.`
+        : 'The worker runs in the background and its hand-back wakes this session. To resume it, find it in the agent list.')
+    } else refusedWhy = s.deny
+  }
+  if (!startedByMod) {
+    // GH-104: the line says what the spawn spends: the model and the attempt of the budget
+    out.push(`4. spawn prepared: ${subagentType} on ${prepared.alias} · tier=${prepared.tier} (${prepared.source}) · attempt ${prepared.attempt}/${prepared.budget} — nothing runs until the Agent call below is made`)
+    out.push(`brief ${briefPath} · ${place} · branch ${branch} · tier=${prepared.tier} → ${prepared.alias}`)
+    out.push('', spawnBlock(prepared.call))
+    if (refusedWhy !== undefined) out.push(`note: the mod could not start the worker (${(refusedWhy.split('\n')[0] ?? '').slice(0, 200)}); make this Agent call`)
+  }
   const startedShare = await engineLanesNote($, id, briefPath, target ? target.gateMap : cfg.gateMap)
   if (startedShare) out.push(startedShare)
   // MOD-64: with wakes off nothing starts the brain's turn at the verdict, so it waits for it in the hand-back turn
@@ -10567,7 +10595,7 @@ async function runUpdate($: Host): Promise<string> {
 
 // ---- the spawn decision: tier, budget, slot, record, drift ------------------------------
 /** What the spawn decision reads of an `agent.spawn` input (the hook's own, or one the mod builds). */
-type SpawnEvent = { tool_use_id: string; prompt: string; description: string; subagentType: string; model?: string; permissionMode?: string; cwd?: string; name?: string; /** MOD-15: the mod's own fallback spawn of a ready row: its record says so. */ fallback?: true }
+type SpawnEvent = { tool_use_id: string; prompt: string; description: string; subagentType: string; model?: string; permissionMode?: string; cwd?: string; name?: string; /** MOD-15: the mod's own fallback spawn of a ready row: its record says so. */ fallback?: true; /** MOD-439: the mod started a dispatched worker itself: its record says so. */ startedBy?: 'mod' }
 
 /**
  * What a spawn's prompt says of its task, read once: the brief named (or the
@@ -10893,6 +10921,7 @@ async function decideSpawn($: Host, e: SpawnEvent, start: (alias: string, cwd?: 
       tier,
       alias,
       source: e.fallback ? 'fallback' : pick.source,
+      ...(e.startedBy ? { startedBy: e.startedBy } : {}),
       resolvedModel: res.model,
       verdict: 'pending',
       at: t,
@@ -11228,7 +11257,7 @@ async function prepareSpawn($: Host, o: { briefPath: string; subagentType: strin
  * else the id comes from the call's result, else from `$.agent.list()` (the
  * one new agent with this description).
  */
-async function spawnSelf($: Host, input: { prompt: string; description: string; subagentType: string; model?: string; cwd?: string; fallback?: true }): Promise<AgentSpawnResult> {
+async function spawnSelf($: Host, input: { prompt: string; description: string; subagentType: string; model?: string; cwd?: string; fallback?: true; startedBy?: 'mod' }): Promise<AgentSpawnResult> {
   const pk = promptKey(input)
   const before = new Set((await agentList($)).map(a => a.id))
   selfDecided.add(pk)

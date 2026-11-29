@@ -60,6 +60,8 @@ export type AttemptRecord = {
   alias: string
   /** MOD-15: `fallback` when the mod started a ready worktree row itself after the brain left it unclaimed (readyFallbackMinutes). */
   source?: TierSource | 'fallback'
+  /** MOD-439: `mod` when the mod started a dispatched worktree worker itself (workerSpawn mod); absent for the brain's Agent call. */
+  startedBy?: 'mod'
   resolvedModel?: string
   verdict: AttemptVerdict
   /** GH-115: a refuted attempt's first failed claim (branch, sha, scope, files, gate, red, pr). */

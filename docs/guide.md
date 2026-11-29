@@ -163,6 +163,8 @@ Every brief carries one fixed stop rule in its Rules: if the gate or the red tes
 
 After a consistent verdict with review on, a read-only reviewer checks the hand-back (see [Review](review-and-merge.md#review)). With `reviewSpawn: brain` (the default) the reviewer's Agent call is in the verdict row for the brain to make. With `reviewSpawn: mod` the mod starts the reviewer itself on Claude Code 2.1.332 or later: the row carries one line in its place, and the verdict tool starts the reviewer, waits for it and answers with the worker's row and the review's row. An older engine, a version that cannot be read, or a refused start keeps the Agent call in the row.
 
+The same choice exists for the worker. With `workerSpawn: brain` (the default) dispatch answers with the worker's Agent call for the brain to make. With `workerSpawn: mod`, on Claude Code 2.1.332 or later, a real dispatch of a worktree card starts the worker itself, and dispatch answers with the agent id and the line `4. started:` in place of the call. A dry run, a queued card, `repo=here`, `repo=none`, an older engine or a refused start keep the Agent call.
+
 ### Spike cards
 
 A spike is a card whose deliverable is answers, not code: it asks questions, and the worker hands back a findings file that cites its sources. Write one by hand or with the card tool (`purpose: "spike"`, with `questions`, `findings`, and optionally `sources` and `verdicts`). The card:

@@ -473,6 +473,21 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     expect(answer).not.toContain('(reviewSpawn=mod)')
   })
 
+  test('workerSpawn: mod on Claude Code 2.1.332 starts a dispatched worktree worker from dispatch and answers with its agent id (MOD-439)', async ($, on) => {
+    on('session.version' as never, (() => ({ value: { version: '2.1.332' } })) as never)
+    const c = cardAt()
+    const w = world(on as never, { files: c.files, dirs: c.dirs, run: () => undefined, agentId: 'agent-318', store: { 'delegation.agentTypes': ['general-purpose', 'backend', 'frontend'] } })
+    await $.session.start(sessionStart)
+    await set($, 'workerSpawn', 'mod')
+    const r = (await $.tool.call({ tool: 'mcp__chassis-delegation__dispatch', task: 'BE-101', scope: 'app/**' } as never)) as { result?: unknown; text?: string }
+    const text = typeof r.result === 'string' ? r.result : r.text ?? ''
+    expect(text).toContain('4. started: backend on opus · tier=frontier (brief) · attempt 1/3 · agent agent-318')
+    expect(text).toContain('To resume it, SendMessage to agent-318.')
+    expect(text).not.toContain('spawn: Agent')
+    expect(w.spawns).toHaveLength(1)
+    expect(w.spawns[0]).toMatchObject({ cwd: `${ROOT}-BE-101`, model: 'opus' })
+  })
+
   test('reviewSpawn unset at 2.1.332: the brain keeps the spawn block, with no mod stand-in', async ($, on) => {
     on('session.version' as never, (() => ({ value: { version: '2.1.332' } })) as never)
     const w = handBackWorld(on, { gate: 0 })
