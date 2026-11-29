@@ -48,6 +48,16 @@ Issue #628. Since MOD-431 (reviewSpawn mod), the mod starts the reviewer through
 - docs/spikes/MOD-436-findings.md answers the seven questions as the findings gate checks them, with question 7's verdict one of adopt, adapt or skip.
 - No other file changes.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate findings: pass · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - none beyond the by-hand format and path checks above
+- Attempts: 2
+
 ## Review
 
 Brain review (Opus 5.5): read Q4 to the end whole and skimmed Q1 to Q3. Verdict adapt is sound: an option `workerSpawn` (brain by default, mod), on the same 2.1.332 floor as reviewSpawn, worktree cards only, with today's spawn block as the fallback. It reuses two start paths that already exist, the reviewer start and the ready fallback's `selfSpawnReady`. The saving is modest: one brain turn per card, plus the up-to-10-minute fallback wait before a queued card starts. The 2.1.332 types settle that the mod's own hooks (guards, effort, live cost) reach an agent it spawns. A live probe still has to show three things for a worker: its permission prompts, its completion notification and its agent-list row. Attempt 1 was refuted on two ⚠ flags with a comma before the colon, and the verdict row did not name them; the brain ran the findings check by hand. Attempt 1 also read the 2.1.287 types laid in this checkout; attempt 2 re-checked the spawn and hook answers against the 2.1.332 types. Reviewer on attempt 2: 15 confirmed, 0 refuted, 4 unverifiable, 2 misreported, both about how many 2.1.287 citations remain. Follow-ups: run the probe, then the build cards need Ben's yes. The type-check gate reads this checkout's stale 2.1.287 types and needs a newer source.
