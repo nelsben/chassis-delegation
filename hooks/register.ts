@@ -417,7 +417,7 @@ import { capLine as capVerdictLine, listed, packSpawn, packVerdict, unpackSpawn 
 import { callOfBlock, engineAtLeast, REVIEW_SPAWN_MIN, modReviewAnswer, olderEngineNote, reviewByModLine, reviewByModOn, reviewerStopped, reviewStillRunning, reviewWaitStep, spawnFailedAnswer, unstartedAnswer, withoutStandIn, workerByModOn } from './lib/reviewspawn'
 import { statusRead, unknownStatusNote } from './lib/statusmap'
 import { abortedDeny, budgetDelay, decisionId, isStopped, outOfTimeDeny, stopper, turns, type Stopper } from './lib/serial'
-import { behindLine, changelogSlice, classifyRoot, codeSkewLine, folderVersion, inDevMods, migrateConfig, updateLine, upToDateLine } from './lib/update'
+import { behindLine, changelogSlice, classifyRoot, codeSkewLine, compareVersions, folderVersion, inDevMods, isVersion, migrateConfig, updateLine, upgradeNote, upgradeSteps, upToDateLine } from './lib/update'
 
 type Host = EngineInterface
 
@@ -1030,6 +1030,8 @@ const selfDecided = new Set<string>() // promptKeys of spawns spawnSelf has deci
 let engineVersion: string | undefined
 let engineVersionRead = false
 let olderNoteGiven = false
+/** MOD-443: the upgrade note held for this session's first prompt, and the repo root whose marker it writes then. Cleared at session start. */
+let upgradeHeld: { root: string; note: string } | undefined
 const reviewStarting = new Set<string>()
 const selfIds = new Map<string, string>() // promptKey → the agent id the hook saw for a spawnSelf spawn
 let lockTail: Promise<unknown> = Promise.resolve()
@@ -10437,6 +10439,42 @@ async function codeSkewLines($: Host): Promise<string[]> {
   }
 }
 
+/** MOD-443: the marker of the version a repo's session last ran: `<root>/.delegation/seen-version`. */
+const SEEN_VERSION_FILE = '.delegation/seen-version'
+async function writeSeenVersion($: Host, root: string): Promise<void> {
+  try {
+    await $.fs.write(`${root}/${SEEN_VERSION_FILE}`, `${MOD_VERSION}\n`)
+  } catch (err) {
+    debug($, `seen-version not written: ${String(err)}`)
+  }
+}
+/**
+ * MOD-443: at session.start, the note for a set-up repo whose session last ran an older version of the mod (the marker,
+ * else the store's version of the repo). It is held for the first prompt, which posts it and writes the marker. Nothing
+ * here can stop the start, and a repo that is not set up is never written to.
+ */
+async function holdUpgradeNote($: Host): Promise<void> {
+  try {
+    const root = trimRepo(await sessionRootOf($))
+    if (!root || (await readText($, `${root}/${REPO_CONFIG_FILE}`)) === undefined) return
+    const marker = (await readText($, `${root}/${SEEN_VERSION_FILE}`))?.trim() || undefined
+    const stored = await storeGet<unknown>($, migratedKey(root))
+    const old = marker ?? (typeof stored === 'string' && stored !== '' ? stored : undefined)
+    if (old !== undefined && isVersion(old) && compareVersions(old, MOD_VERSION) < 0) {
+      const upgrading = await readText($, `${$.plugin.root}/docs/upgrading.md`)
+      const note = upgrading === undefined ? undefined : upgradeNote(old, MOD_VERSION, upgradeSteps(upgrading, old, MOD_VERSION))
+      if (note !== undefined) {
+        upgradeHeld = { root, note }
+        return
+      }
+    }
+    // no old version known, or not an older one, or nothing to say: the marker holds the running version from now on
+    if (marker !== MOD_VERSION) await writeSeenVersion($, root)
+  } catch (err) {
+    debug($, `upgrade note not read: ${String(err)}`)
+  }
+}
+
 /** The status line's `update:` text: the loaded clone's commits behind origin/main, fetched at most once per ten minutes; '' when current or not a clone. */
 async function updateStatusLines($: Host): Promise<string[]> {
   try {
@@ -11882,6 +11920,17 @@ export const register: Register = (on, opts) => {
 
   // ---- prompt.submit: a correction counts as friction (5E) ------------------------------
   on('prompt.submit', async ($, e, next) => {
+    // MOD-443: the first prompt after a session start posts the held upgrade note (the person's or the mod's own), then writes the marker
+    const held = upgradeHeld
+    upgradeHeld = undefined
+    if (held) {
+      try {
+        await appendRow($, held.note)
+        await writeSeenVersion($, held.root)
+      } catch (err) {
+        debug($, `upgrade note not posted: ${String(err)}`)
+      }
+    }
     // MOD-15: the mod's own wake-up is not the person's correction
     const ours = e.origin?.kind === 'plugin' && e.origin.name === PLUGIN
     if (!ours && isCorrection(e.text)) void noteFriction($, { kind: 'correction', detail: e.text.slice(0, 200), at: await now($) })
@@ -11954,6 +12003,8 @@ export const register: Register = (on, opts) => {
     workConfirm = undefined
     workAsked.clear()
     driveFlushedAt = 0
+    upgradeHeld = undefined // MOD-443
+    await holdUpgradeNote($) // MOD-443: before the store's per-task keys move (migrateTaskKeys)
     await refreshBrainKey($)
     // MOD-128: the host status line is retired; this clears a line an earlier version pinned
     try {

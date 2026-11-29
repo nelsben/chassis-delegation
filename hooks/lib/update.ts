@@ -168,3 +168,65 @@ export function migrateConfig(text: string): Migration {
   const sep = body.endsWith('{') ? '' : ','
   return { text: `${body}${sep}\n${pieces.map(p => indent + p).join(',\n')}${tail}`, added: missing }
 }
+
+// ---- upgrade steps (MOD-443) -------------------------------------------------------
+/** MOD-443: the steps a note shows at most (the newest). */
+export const UPGRADE_STEP_CAP = 12
+/** MOD-443: a step's text is cut at this many characters, the ellipsis included. */
+export const UPGRADE_TEXT_CAP = 600
+export type UpgradeStep = { from: string; to: string; text: string }
+export type UpgradeSteps = { steps: UpgradeStep[]; older: number }
+
+/** MOD-443: whether a string begins with a version (what compareVersions reads). */
+export const isVersion = (s: string): boolean => versionOf(s) !== undefined
+
+const UPGRADE_HEADING = /^### From (.+?) to (\S+)$/
+/** MOD-443: a section's paragraphs, each with its line breaks folded to spaces, joined by one space; cut at UPGRADE_TEXT_CAP. */
+const upgradeText = (lines: string[]): string => {
+  const flat = lines
+    .join('\n')
+    .split(/\n\s*\n/)
+    .map(p => p.replace(/\s+/g, ' ').trim())
+    .filter(p => p !== '')
+    .join(' ')
+  return flat.length > UPGRADE_TEXT_CAP ? `${flat.slice(0, UPGRADE_TEXT_CAP - 1)}…` : flat
+}
+
+/**
+ * MOD-443: the `### From <X> to <Y>` sections of docs/upgrading.md with Y newer than `oldVersion` and not newer than
+ * `newVersion`, oldest first; the newest UPGRADE_STEP_CAP of them, and `older` how many were left out. A heading
+ * without a version for Y is skipped; a section runs to the next `### ` or `## ` line.
+ */
+export function upgradeSteps(upgrading: string, oldVersion: string, newVersion: string): UpgradeSteps {
+  const found: { from: string; to: string; body: string[] }[] = []
+  let cur: { from: string; to: string; body: string[] } | undefined
+  for (const line of upgrading.split('\n')) {
+    if (line.startsWith('### ') || line.startsWith('## ')) {
+      cur = undefined
+      const m = UPGRADE_HEADING.exec(line.trimEnd())
+      if (m && isVersion(m[2] as string)) {
+        cur = { from: m[1] as string, to: m[2] as string, body: [] }
+        found.push(cur)
+      }
+      continue
+    }
+    cur?.body.push(line)
+  }
+  const kept = found.filter(s => compareVersions(s.to, oldVersion) > 0 && compareVersions(s.to, newVersion) <= 0)
+  kept.sort((a, b) => compareVersions(a.to, b.to))
+  const shown = kept.slice(-UPGRADE_STEP_CAP)
+  return { steps: shown.map(s => ({ from: s.from, to: s.to, text: upgradeText(s.body) })), older: kept.length - shown.length }
+}
+
+const UPGRADE_TAIL = 'Tell the person what is owed from this list in one short message, do the steps a brain may do itself, and ask before changing a config or settings file. Steps that say "No action needed" need no mention.'
+
+/** MOD-443: the row the brain reads for a repo whose session runs a newer version; undefined when there are no steps. */
+export function upgradeNote(oldVersion: string, newVersion: string, result: UpgradeSteps): string | undefined {
+  if (result.steps.length === 0) return undefined
+  return [
+    `chassis-delegation: this repo last ran ${oldVersion}; the mod is now ${newVersion}. What to do at each step:`,
+    ...(result.older > 0 ? [`[… ${result.older} older steps are in docs/upgrading.md]`] : []),
+    ...result.steps.map(s => `${s.from} → ${s.to}: ${s.text}`),
+    UPGRADE_TAIL,
+  ].join('\n')
+}
