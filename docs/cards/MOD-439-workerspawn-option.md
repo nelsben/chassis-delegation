@@ -79,6 +79,19 @@ Helper names; where the start code sits inside `runDispatch`; which engine test 
 
 With `workerSpawn: mod` on 2.1.332, `dispatch` of a worktree card starts the worker and answers `4. started: … · agent <id>` with no spawn block, and its attempt record says `startedBy: 'mod'`. Every other case answers exactly as today. The option is declared at every place `reviewSpawn` is. `node bin/typecheck.mjs .` exits 0, and all gates pass.
 
+## Testing
+
+- Planned: tests/node/reviewspawn.node.mjs: workerByModOn('mod', '2.1.332') is true and workerByModOn('mod', '2.1.331') is false
+- Red test: failed before the change (.delegation/MOD-439/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 5 s · verify pass reused at merge
+- Gate node: pass · 2366 pass, 0 fail, 1260 skipped (engine tests: claude plugin test runs them) · 12 s · verify pass reused at merge
+- Gate test: pass · 2384 pass, 0 fail, Ran 2384 tests across 113 files. [165.13s] · 2.8 min · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 5 s · verify pass reused at merge
+- Test files changed: 5 (tests/configcmd.test.ts, tests/node/reviewspawn.node.mjs, tests/node/spawn.node.mjs, tests/options.test.ts, tests/workerspawn.test.ts); tests added: 17
+- Worker ran:
+  - claude plugin test with --filter workerspawn -> the filter did not narrow the run; the whole engine suite ran, first time 2382 pass and 2 fail, both MOD-73 opti
+  - node tests/node/spawn.node.mjs caller list -> dispatchBody added as a caller of spawnSelf (the check reads callers by enclosing function), and its planted-calle
+
 ## Review
 
 Brain review (Opus 5.5): read the full diff of hooks/register.ts, reviewspawn.ts and attempts.ts. The start goes through spawnSelf (spawnTurns + decideSpawn), so tier, budget, slot and the attempt record are the brain call's; startedBy 'mod' is the only record change; here, none, dry run, queued, an older engine and a refused start keep today's block (with the note on a refusal). The version read is shared and reviewByMod is unchanged in behaviour. The attempts.ts amend is the field the card asked for. Haiku explore attempt, right first time. Accept.
