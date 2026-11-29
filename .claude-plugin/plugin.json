@@ -509,7 +509,7 @@
     "readyFallbackMinutes": {
       "type": "number",
       "title": "Ready fallback minutes",
-      "description": "A queued row the mod said ready: for that the brain has not spawned after this many minutes is started by the mod itself, but only a worktree brief (repo=here and repo=none always wait for the brain, and the ready line says how long). A mod-started worker runs outside the mod's hooks: no git guard, no effort setting, cost known only at the end. 0 = off",
+      "description": "A queued row the mod said ready: for that the brain has not spawned after this many minutes is started by the mod itself, but only a worktree brief (repo=here and repo=none always wait for the brain, and the ready line says how long). Below Claude Code 2.1.332 a mod-started worker runs outside the mod's hooks (no git guard, no effort setting, cost known only at the end); from 2.1.332 the hooks reach it. With workerSpawn mod a ready worktree row is started at once, not after this wait. 0 = off",
       "default": 10
     },
     "waitStallMin": {

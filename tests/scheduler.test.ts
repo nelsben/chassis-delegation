@@ -2,7 +2,7 @@ import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
 import * as sched from '../hooks/lib/scheduler'
 import { mergeConfig, parseRepoConfig, settingsLayer } from '../hooks/lib/repoconfig'
-import { startingOthers, hasSlot, queuedDeny, isQueuedDeny, alreadyQueuedDeny, alreadyQueuedPart, enqueue, dequeue, promptKey, queuedText, parseMaxWorkers, readyCount, readyLine, runningDeny, parseReadyFallbackMinutes, DEFAULT_READY_FALLBACK_MINUTES, fallbackDue, fallbackDelay, fallbackKind, readyWaitLine, fallbackRow, limitSourceText, maxWorkersSourcedText } from '../hooks/lib/scheduler'
+import { startingOthers, hasSlot, queuedDeny, isQueuedDeny, alreadyQueuedDeny, alreadyQueuedPart, enqueue, dequeue, promptKey, queuedText, parseMaxWorkers, readyCount, readyLine, runningDeny, parseReadyFallbackMinutes, DEFAULT_READY_FALLBACK_MINUTES, fallbackDue, fallbackDelay, fallbackKind, readyWaitLine, fallbackRow, modReadyLine, modStartedRow, modNotStartedRow, limitSourceText, maxWorkersSourcedText } from '../hooks/lib/scheduler'
 
 const item = (task: string) => ({ prompt: `Your brief is the file /s/briefs/${task}.brief.md.`, description: task, subagentType: 'backend', task, at: 1 })
 
@@ -139,6 +139,26 @@ describe('MOD-15: a ready row the brain leaves unclaimed', () => {
       "chassis-delegation: T-9 was ready for 10 min and the brain had not spawned it; the mod started it itself (attempt 1/3, sonnet, agent agent-3). It runs outside the mod's hooks: no git guard, no effort setting, cost known only at the end.",
     )
     expect(fallbackRow({ label: 'T-9', waited: 10, attempt: 2, budget: 3 })).toContain('(attempt 2/3)')
+  })
+
+  test('with inHooks the row ends Its hand-back wakes this session. and does not say it runs outside the hooks', () => {
+    const row = fallbackRow({ label: 'T-9', waited: 10, attempt: 1, budget: 3, agentId: 'agent-3', alias: 'sonnet', inHooks: true })
+    expect(row.endsWith('Its hand-back wakes this session.')).toBe(true)
+    expect(row).not.toContain("outside the mod's hooks")
+    expect(row).toBe('chassis-delegation: T-9 was ready for 10 min and the brain had not spawned it; the mod started it itself (attempt 1/3, sonnet, agent agent-3). Its hand-back wakes this session.')
+    expect(fallbackRow({ label: 'T-9', waited: 10, attempt: 1, budget: 3, inHooks: false })).toContain("outside the mod's hooks")
+  })
+
+  test('the mod-start texts are pinned', () => {
+    expect(modReadyLine('T-9')).toBe('ready: T-9 — the mod starts it now (workerSpawn mod)')
+    expect(modStartedRow({ label: 'T-9', attempt: 1, budget: 3, agentId: 'agent-3', alias: 'sonnet' })).toBe(
+      'chassis-delegation: T-9 was ready and the mod started it (attempt 1/3, sonnet, agent agent-3). Its hand-back wakes this session; to resume it, SendMessage to agent-3.',
+    )
+    expect(modStartedRow({ label: 'T-9', attempt: 2, budget: 3 })).toBe('chassis-delegation: T-9 was ready and the mod started it (attempt 2/3). Its hand-back wakes this session.')
+    expect(modStartedRow({ label: 'T-9', attempt: 1, budget: 3, agentId: 'agent-3' })).toBe(
+      'chassis-delegation: T-9 was ready and the mod started it (attempt 1/3, agent agent-3). Its hand-back wakes this session; to resume it, SendMessage to agent-3.',
+    )
+    expect(modNotStartedRow('T-1/ui', 'T-1', 'not now')).toBe('chassis-delegation: ready T-1/ui not started by the mod (not now) — run its spawn block (/dispatch T-1 prints it again)')
   })
 })
 

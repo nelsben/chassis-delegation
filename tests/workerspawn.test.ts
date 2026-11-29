@@ -3,7 +3,7 @@
 import { expect, describe } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import { test } from './harness'
-import { world, sessionStart, ROOT } from './harness'
+import { world, sessionStart, spawnInput, turnInput, ROOT } from './harness'
 import { FIXTURE_CARD, FIXTURE_CARD_NAME } from './fixtures/sample-card'
 
 const TOOL = 'mcp__chassis-delegation__dispatch'
@@ -94,5 +94,89 @@ describe('MOD-439: workerSpawn mod', () => {
     const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**', dryRun: true } as never))
     expect(text).not.toContain('4. started:')
     expect(w.spawns).toHaveLength(0)
+  })
+})
+
+describe('MOD-440 (#635): a ready worktree row is started by the mod under workerSpawn mod', () => {
+  const brief = (task: string) => `[[brief v=1 task=${task} subtask=main purpose=build tier=standard]]\nDo it.`
+  const report = (task: string) => `[[report v=1 task=${task} subtask=main branch=b pr=none sha=abc1234 gate=pass files=a]]`
+  const queueOf = (w: { state: Map<string, unknown> }) => (w.state.get('chassis-delegation.queue') ?? []) as Record<string, unknown>[]
+  const records = (w: { store: Map<string, unknown> }, task: string) => (w.store.get(`delegation.tasks.${task}@${ROOT}`) ?? []) as Record<string, unknown>[]
+  const rows = (w: { appended: { text: string }[] }) => w.appended.map(a => a.text).join('\n')
+  const OPTS = (mode: string) => ({ options: { maxWorkers: 1, workerSpawn: mode } })
+
+  /** A runs, B waits behind the one slot; A's hand-back frees it. */
+  const handBackA = async ($: Tester, w: { state: Map<string, unknown> }) => {
+    await $.agent.spawn(spawnInput({ prompt: brief('T-1'), tool_use_id: 'toolu_A0000001' }))
+    const denied = await $.agent.spawn(spawnInput({ prompt: brief('T-2'), tool_use_id: 'toolu_B0000002' }))
+    expect(denied.deny).toContain('queued: T-2')
+    expect(queueOf(w).map(q => q.task)).toEqual(['T-2'])
+    await $.turn.complete(turnInput('agent-1', report('T-1')))
+  }
+
+  test('mod at 2.1.332: the verdict row says the mod starts B; after the clock fires B is spawned, a started row follows, and the record says startedBy mod', OPTS('mod'), async ($, on) => {
+    on('session.version' as never, (() => ({ value: { version: '2.1.332' } })) as never)
+    const w = world(on as never, { listAgents: true })
+    await $.session.start(sessionStart)
+    await handBackA($, w)
+    expect(rows(w)).toContain('ready: T-2 — the mod starts it now (workerSpawn mod)')
+    expect(rows(w)).not.toContain('run its spawn block')
+    expect(w.spawns).toHaveLength(1)
+    await w.clock.advance(1)
+    expect(w.spawns).toHaveLength(2)
+    expect(String(w.spawns[1]?.prompt)).toContain('task=T-2')
+    expect(rows(w)).toContain('chassis-delegation: T-2 was ready and the mod started it (attempt 1/3')
+    expect(rows(w)).toContain('agent agent-2). Its hand-back wakes this session; to resume it, SendMessage to agent-2.')
+    expect(records(w, 'T-2')).toHaveLength(1)
+    expect(records(w, 'T-2')[0]).toMatchObject({ attempt: 1, kind: 'spawn', agentId: 'agent-2', startedBy: 'mod' })
+    expect(records(w, 'T-2')[0]).not.toHaveProperty('source', 'fallback')
+    expect(queueOf(w)).toEqual([])
+  })
+
+  test('brain at 2.1.332: the verdict row carries today\'s ready line and nothing is started before readyFallbackMinutes', OPTS('brain'), async ($, on) => {
+    on('session.version' as never, (() => ({ value: { version: '2.1.332' } })) as never)
+    const w = world(on as never, { listAgents: true })
+    await $.session.start(sessionStart)
+    await handBackA($, w)
+    expect(rows(w)).toContain('ready: T-2 — run its spawn block (/dispatch T-2 prints it again)')
+    expect(rows(w)).not.toContain('the mod starts it now')
+    await w.clock.advance(5 * 60_000)
+    expect(w.spawns).toHaveLength(1)
+    expect(queueOf(w).map(q => q.task)).toEqual(['T-2'])
+  })
+
+  test('mod at 2.1.332, B\'s start refused: modNotStartedRow is posted and B stays queued', OPTS('mod'), async ($, on) => {
+    on('session.version' as never, (() => ({ value: { version: '2.1.332' } })) as never)
+    const w = world(on as never, { listAgents: true, spawnDeny: e => (String(e.prompt).includes('task=T-2') ? 'the engine is busy' : undefined) })
+    await $.session.start(sessionStart)
+    await handBackA($, w)
+    await w.clock.advance(1)
+    expect(w.spawns).toHaveLength(1)
+    expect(rows(w)).toContain('chassis-delegation: ready T-2 not started by the mod (the engine is busy) — run its spawn block (/dispatch T-2 prints it again)')
+    expect(rows(w)).not.toContain('the mod started it')
+    expect(queueOf(w).map(q => q.task)).toEqual(['T-2'])
+    expect(records(w, 'T-2')).toEqual([])
+  })
+
+  test('mod at 2.1.331: the verdict row carries today\'s ready line and the mod starts nothing', OPTS('mod'), async ($, on) => {
+    on('session.version' as never, (() => ({ value: { version: '2.1.331' } })) as never)
+    const w = world(on as never, { listAgents: true })
+    await $.session.start(sessionStart)
+    await handBackA($, w)
+    expect(rows(w)).toContain('ready: T-2 — run its spawn block')
+    await w.clock.advance(60_000)
+    expect(w.spawns).toHaveLength(1)
+  })
+
+  test('the fallback row at 2.1.332 says its hand-back wakes this session', { options: { maxWorkers: 1, workerSpawn: 'brain', readyFallbackMinutes: 1 } }, async ($, on) => {
+    on('session.version' as never, (() => ({ value: { version: '2.1.332' } })) as never)
+    const w = world(on as never, { listAgents: true })
+    await $.session.start(sessionStart)
+    await handBackA($, w)
+    await w.clock.advance(60_000)
+    expect(w.spawns).toHaveLength(2)
+    const row = w.appended.map(a => a.text).find(t => t.includes('the mod started it itself')) ?? ''
+    expect(row.endsWith('Its hand-back wakes this session.')).toBe(true)
+    expect(row).not.toContain("outside the mod's hooks")
   })
 })

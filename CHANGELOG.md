@@ -5,6 +5,7 @@
 ### Added
 
 - **A `workerSpawn` option: set to `mod` on Claude Code 2.1.332 or later, a real dispatch of a worktree card starts the worker itself and answers with its agent id; the default, repo=here, repo=none, a queued card, an older engine and a refused start keep the Agent call.** (MOD-439, #633)
+- **With `workerSpawn` set to `mod` on Claude Code 2.1.332 or later, a ready worktree row is started by the mod as soon as a slot frees, with a row naming its agent id; the fallback's row no longer says such a worker runs outside the mod's hooks on 2.1.332 or later.** (MOD-440, #635)
 
 ### Fixed
 

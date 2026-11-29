@@ -190,12 +190,26 @@ export const readyWaitLine = (label: string, task: string, waited: number, kind:
   `${readyLine(label, task)} — waited ${waited} min; ${NEVER_STARTS[kind]}`
 
 /**
- * The row posted when the fallback started a ready worktree row itself: it
- * ran outside the mod's hooks, and the brain should know what that costs.
+ * The row posted when the fallback started a ready worktree row itself. Below
+ * Claude Code 2.1.332 it ran outside the mod's hooks and the brain should know
+ * what that costs; with `inHooks` (2.1.332 or later) the hooks reach it.
  */
-export const fallbackRow = (v: { label: string; waited: number; attempt: number; budget: number; agentId?: string; alias?: string }): string =>
+export const fallbackRow = (v: { label: string; waited: number; attempt: number; budget: number; agentId?: string; alias?: string; inHooks?: boolean }): string =>
   `chassis-delegation: ${v.label} was ready for ${v.waited} min and the brain had not spawned it; the mod started it itself (attempt ${v.attempt}/${v.budget}${v.alias ? `, ${v.alias}` : ''}${v.agentId ? `, agent ${v.agentId}` : ''}). ` +
-  "It runs outside the mod's hooks: no git guard, no effort setting, cost known only at the end."
+  (v.inHooks ? 'Its hand-back wakes this session.' : "It runs outside the mod's hooks: no git guard, no effort setting, cost known only at the end.")
+
+// ---- MOD-440: a ready worktree row the mod starts at once (workerSpawn mod) ---------------------
+
+/** MOD-440: the verdict row's line for a ready worktree row the mod starts itself, in place of `readyLine`. */
+export const modReadyLine = (label: string): string => `ready: ${label} — the mod starts it now (workerSpawn mod)`
+
+/** MOD-440: the row posted once the mod started a ready worktree row. */
+export const modStartedRow = (v: { label: string; attempt: number; budget: number; agentId?: string; alias?: string }): string =>
+  `chassis-delegation: ${v.label} was ready and the mod started it (attempt ${v.attempt}/${v.budget}${v.alias ? `, ${v.alias}` : ''}${v.agentId ? `, agent ${v.agentId}` : ''}). Its hand-back wakes this session${v.agentId ? `; to resume it, SendMessage to ${v.agentId}` : ''}.`
+
+/** MOD-440: the row posted when the mod could not start a ready row: the brain's call (and the fallback) still apply. */
+export const modNotStartedRow = (label: string, task: string, reason: string): string =>
+  `chassis-delegation: ready ${label} not started by the mod (${reason}) — run its spawn block (/dispatch ${task} prints it again)`
 
 // ---- MOD-23: exclusive resources -----------------------------------------------------------------
 
