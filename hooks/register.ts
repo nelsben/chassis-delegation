@@ -252,7 +252,7 @@ import { closesTask, handedBackRow, plainTaskOf, postsRows, runningSection, star
 import { cardsHandedBack, nudgeDown, nudgeText, nudgeUp, type EffortNudge } from './lib/nudge'
 import { deliveryFor, parseVerbosity, quietLine, reviewLine, shortNext, type Rendered, type Verbosity } from './lib/quiet'
 import { liveInWorktree, liveProcessLine } from './lib/liveproc'
-import { DEFAULT_CARD_DIR, fillMergeCheck, gateMapFor, ignoreWithCards, isGitRef, mergeCheckRefusal, mergeChecksFor, mergeConfig, parseRepoConfig, platformOf, REPO_CONFIG_FILE, resolveIssueRepo, type Effective, type GatePlatform, type MergeStyle, type RepoConfig, type ReviewMode, type ReviewSpawnMode, type WorkerSpawnMode } from './lib/repoconfig'
+import { DEFAULT_CARD_DIR, fillMergeCheck, gateMapFor, ignoreWithCards, isGitRef, mergeCheckRefusal, mergeChecksFor, mergeConfig, parseRepoConfig, platformOf, REPO_CONFIG_FILE, resolveIssueRepo, reviewOptsOf, type Effective, type GatePlatform, type MergeStyle, type RepoConfig, type ReviewMode, type ReviewSpawnMode, type WorkerSpawnMode } from './lib/repoconfig'
 import { isRepoPath, normRepoPath, NOT_A_CHECKOUT, repoFolderName, repoPathCheck, sessionCardsFor, withRepoName } from './lib/paths'
 import {
   matchReview,
@@ -1578,6 +1578,10 @@ type Target = {
   briefExtra: string
   /** MOD-124: its own config's briefLocal. */
   briefLocal: string
+  /** MOD-449: its own config's review, only when the file sets it (else the session's applies). */
+  review?: ReviewMode
+  /** MOD-449: its own config's reviewSpawn, only when the file sets it. */
+  reviewSpawn?: ReviewSpawnMode
 }
 
 /** `repo` as a checkout of another local repo: its normalised path, or why it is refused. */
@@ -1631,7 +1635,31 @@ async function loadTarget($: Host, path: string): Promise<Target> {
       detected = true
     }
   }
-  return { path, name: repoFolderName(path), hasConfig: text !== undefined, gateMap, refusedGates: eff.refusedGates, detected, domains: eff.domains, cardDir: eff.cardDir, spendByTier: eff.spendByTier, baseRef: eff.baseRef, briefExtra: eff.briefExtra, briefLocal: eff.briefLocal }
+  return { path, name: repoFolderName(path), hasConfig: text !== undefined, gateMap, refusedGates: eff.refusedGates, detected, domains: eff.domains, cardDir: eff.cardDir, spendByTier: eff.spendByTier, baseRef: eff.baseRef, briefExtra: eff.briefExtra, briefLocal: eff.briefLocal, ...(parsed.config.review !== undefined ? { review: parsed.config.review } : {}), ...(parsed.config.reviewSpawn !== undefined ? { reviewSpawn: parsed.config.reviewSpawn } : {}) }
+}
+
+/**
+ * MOD-449 (#651): the review and reviewSpawn a card for `repo` uses: that repo's own when its config sets them, else the
+ * session's. No repo (the session's own, repo=here, repo=none) is the session's; a failed read is the session's, with a debug line.
+ */
+async function reviewOptsFor($: Host, repo?: string): Promise<{ review: ReviewMode; reviewSpawn: ReviewSpawnMode }> {
+  const session = { review: cfg.review, reviewSpawn: cfg.reviewSpawn }
+  if (!repo) return session
+  try {
+    const path = repo.replace(/\/+$/, '')
+    if (path === (await $.session.root()).replace(/\/+$/, '')) return session
+    return reviewOptsOf(await loadTarget($, path), session)
+  } catch (err) {
+    debug($, `review options: could not read ${repo}'s config (${String(err)}); the session's apply`)
+    return session
+  }
+}
+
+/** MOD-449: the dispatch note for a card of another repo whose review settings differ from the session's; undefined when they match. */
+function reviewNote(t: Target): string | undefined {
+  const used = reviewOptsOf(t, { review: cfg.review, reviewSpawn: cfg.reviewSpawn })
+  if (used.review === cfg.review && used.reviewSpawn === cfg.reviewSpawn) return undefined
+  return `note: this card uses ${t.name}'s review settings: review ${used.review}, reviewSpawn ${used.reviewSpawn} (this session's: review ${cfg.review}, reviewSpawn ${cfg.reviewSpawn})`
 }
 
 /** Where a target's cards are: its own cardDir when it has a config, else the session's .delegation/cards/<its folder name>/. */
@@ -7756,8 +7784,8 @@ async function hostPlatformOnce($: Host): Promise<GatePlatform | undefined> {
   return hostPlatform
 }
 /** MOD-431: whether the mod starts the reviewer: reviewSpawn is mod and the engine is at the floor. */
-async function reviewByMod($: Host): Promise<boolean> {
-  return reviewByModOn(cfg.reviewSpawn, await engineVersionOnce($))
+async function reviewByMod($: Host, mode: ReviewSpawnMode = cfg.reviewSpawn): Promise<boolean> {
+  return reviewByModOn(mode, await engineVersionOnce($))
 }
 /** MOD-439: whether the mod starts a dispatched worker: workerSpawn is mod and the engine is at the floor. */
 async function workerByMod($: Host): Promise<boolean> {
@@ -8125,7 +8153,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
       adhoc: false,
       lines,
       // MOD-21: a consistent verdict is followed by a reviewer when the option says so; a repo=none brief and a replay have no diff to read
-      review: reviewDue(cfg.review, spawn.tier) && !noRepo && !spawn.replay,
+      review: reviewDue((await reviewOptsFor($, spawn.repo)).review, spawn.tier) && !noRepo && !spawn.replay,
     })
   }
   // MOD-211 (#271): a report line with no sha= is a line to resend, not a failed attempt: nothing is charged and nothing is resumed or escalated
@@ -8157,8 +8185,9 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
     const built = await prepareReview($, spawn, { block: block ?? '', sha: report?.sha?.trim() ?? '', branch: report?.branch?.trim() ?? '', text, lines })
     if ('block' in built) {
       reviewBlock = built.block
-      byMod = await reviewByMod($)
-      if (cfg.reviewSpawn === 'mod' && !byMod && !olderNoteGiven) {
+      const spawnMode = (await reviewOptsFor($, spawn.repo)).reviewSpawn
+      byMod = await reviewByMod($, spawnMode)
+      if (spawnMode === 'mod' && !byMod && !olderNoteGiven) {
         olderNoteGiven = true
         const note = olderEngineNote(engineVersion)
         debug($, note)
@@ -8675,7 +8704,7 @@ async function runVerdict($: Host, input: Record<string, unknown>): Promise<stri
     if (found.kind === 'none') return noSuchAttempt(label)
     if (found.kind === 'judged') {
       // MOD-431: a review due on a reviewer the mod starts: the mod starts it (or finds it in flight), waits and answers with both rows
-      const byMod = /next=review\b/.test(found.text) && (await reviewByMod($))
+      const byMod = /next=review\b/.test(found.text) && (await reviewByMod($, (await reviewOptsFor($, (await refOf($, parsed.task)).repo)).reviewSpawn))
       // MOD-435: neither started nor found: the row carries the reviewer's spawn block and a note, never the stand-in alone
       const modAnswer = byMod ? ((await reviewViaMod($, parsed.task, parsed.subtask, found.text, Math.max(0, limit - waited))) ?? (await unstartedReview($, parsed.task, parsed.subtask, found.text))) : undefined
       const answer = modAnswer ?? found.text
@@ -9455,6 +9484,8 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
   if (located.staleRepo !== undefined) out.push(`   note: ${id} was once a task for ${located.staleRepo}; this dispatch is for the card in ${tasksDir} (pass repo=${located.staleRepo} for the other)`)
   if (target) {
     out.push(`   ${repoLine(target, card.gate)}`)
+    const reviewLine = reviewNote(target)
+    if (reviewLine) out.push(`   ${reviewLine}`)
     for (const g of card.gate) if (target.gateMap[g] === undefined && !/\s/.test(g)) out.push(`   warning: gate ${g} is not in ${target.name}'s gate map (${Object.keys(target.gateMap).filter(k => k !== EMPTY_GATE_KEY).join(', ') || 'empty'}); the verifier will not re-run it`)
   }
 
