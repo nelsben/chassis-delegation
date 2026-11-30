@@ -57,6 +57,12 @@ This spike answers it from the sources and the code. Go further than a note only
 ## Testing
 
 - Planned: none
+- Red test: none
+- Gate findings: pass · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - node fc.mjs findings check, card read from the main checkout -> ok true
+- Attempts: 2
 
 ## Review
 
