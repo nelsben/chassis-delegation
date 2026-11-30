@@ -108,6 +108,18 @@ All in `tests/node/adaptive.node.mjs`, as items 3 and 4 say. Run that file alone
 - The docs row, the option's description and the CHANGELOG line are in.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/adaptive.node.mjs: over MANY_SEEDS with both pairs equal in rate and in cost, suggest returns a pair for the dominant class on at most 10% of seeds
+- Red test: failed before the change (.delegation/MOD-490/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 10 s · verify pass reused at merge
+- Gate node: pass · 2504 pass, 0 fail, 1318 skipped (engine tests: claude plugin test runs them) · 21 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 4 s · verify pass reused at merge
+- Gate test: pass · 2448 pass, 0 fail, Ran 2448 tests across 132 files. [166.08s] · 2.8 min · verify pass reused at merge
+- Test files changed: 2 (tests/node/adaptive.node.mjs, tests/node/adaptivesim.mjs); tests added: 10
+- Worker ran:
+  - ran the stashed old source against the new tests -> the red-test scenarios (v), the 0.90 equal-cost case and (vii) fail (0.3, 0.217 and 4 seeds respectively), a
+
 ## Review
 
 Brain review (Opus 5.5): source diff read whole, tests read through the review. suggest now needs the default pair's usdSe and a gap over COST_Z (2) times sqrt(se_candidate^2 + se_default^2). The guard on usdSe is redundant with usdPerConfirmed (statsOf sets both) but kept as the card says. COST_Z's doc comment says why the test is unpaired. The simulation scenarios are now rates over MANY_SEEDS; (iv) and (iii)'s within-3-points branch are deleted, as the card's table says, and SEEDS gives way to FEW_SEEDS for (vi). The red test failed on the old rule (0.30 against at most 0.10). The configuration row, the plugin.json description and the CHANGELOG line carry the new wording. One worker choice is noted, not a defect: the many-seed drop test's floor for "had a suggestion at card 150" falls from 0.95 to 0.7, because the stricter rule fires on about 0.85 of seeds there; the "withdrawn within 30 cards" floor stays 0.9. The review's one misreported row ((viii) never used seeds) is minor. This does not touch the MOD-467 eligible finding, which stays open.
