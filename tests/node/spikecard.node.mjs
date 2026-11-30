@@ -118,6 +118,7 @@ describe('MOD-373: renderBrief keeps the spike section only for a spike', () => 
     expect(spike.text).toContain('Cite only from: docs.anthropic.com, github.com/anthropics.')
     expect(spike.text).toContain('`Verdict: <word>` (one of: adopt, adapt, skip).')
     expect(spike.text).toContain('report red=none')
+    expect(spike.text).toContain('The findings gate checks this form exactly')
     expect(spike.text).not.toContain('Red test first')
     const open = renderBriefChecked(tpl, await vars(swap(swap(SPIKE_FM, 'sources', null), 'verdicts', null)))
     expect(open.leftover).toBeUndefined()
@@ -127,11 +128,13 @@ describe('MOD-373: renderBrief keeps the spike section only for a spike', () => 
     expect(build.leftover).toBeUndefined()
     expect(build.text).not.toContain('Spike:')
     expect(build.text).not.toContain('Findings format')
+    expect(build.text).not.toContain('The findings gate checks this form exactly')
   })
   test('the stand-in template in the harness holds the same section', () => {
     const h = fs.readFileSync(new URL('../harness.ts', import.meta.url), 'utf8')
     expect(h).toContain('{{#spike}}')
     expect(h).toContain('{{/spike}}')
+    expect(h).toContain('The findings gate checks this form exactly')
   })
 })
 
