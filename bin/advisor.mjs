@@ -193,7 +193,7 @@ if (ledgers.length) {
       if (isObj(r.advisor)) { carded.calls += num(r.advisor.calls); carded.usd += num(r.advisor.usd) }
       if (typeof r.advisorRule === 'string' && typeof r.verdict === 'string' && r.advisorRuleSource !== 'card') {
         const tier = typeof r.tier === 'string' ? r.tier : 'unknown'
-        const e = ((rules[tier] ??= {})[r.advisorRule] ??= { attempts: 0, consistent: 0, usd: 0, calls: 0, over: 0, changed: 0, noChange: 0 })
+        const e = ((rules[tier] ??= {})[r.advisorRule] ??= { attempts: 0, consistent: 0, usd: 0, calls: 0, over: 0, changed: 0, noChange: 0, saidNoCall: 0 })
         e.attempts++
         if (isConsistent(r.verdict)) e.consistent++
         e.usd += num(r.usd)
@@ -201,6 +201,8 @@ if (ledgers.length) {
         if (r.advisorOver !== undefined && r.advisorOver !== null) e.over++
         if (r.advisorSaid === 'changed') e.changed++
         if (r.advisorSaid === 'no-change') e.noChange++
+        // MOD-499: a word said with no counted call on the row, so changed can be larger than calls
+        if ((r.advisorSaid === 'changed' || r.advisorSaid === 'no-change') && !(isObj(r.advisor) && num(r.advisor.calls) > 0)) e.saidNoCall++
       }
       if (r.kind === 'advisor-cue') raised.push({ r, i })
     })

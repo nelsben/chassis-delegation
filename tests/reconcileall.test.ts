@@ -28,6 +28,14 @@ describe('MOD-299: tree reconcile all', () => {
     expect(await run($, 'tree reconcile every')).toContain('/delegation tree reconcile <n>|all [--confirm [--only <n,n,…>]]')
   })
 
+  test('MOD-499: issue together with all is refused and runs no gh', async ($, on) => {
+    const w = setup(on, '[]')
+    await $.session.start(sessionStart)
+    const out = String(((await $.tool.call({ tool: 'mcp__chassis-delegation__tree', reconcile: true, all: true, issue: 5 } as never)) as { result?: unknown }).result)
+    expect(out).toBe('tree reconcile: pass issue or all, not both')
+    expect(w.runs.some((r: { argv: string[] }) => r.argv[0] === 'gh')).toBe(false)
+  })
+
   test('no open type:epic issue prints the name-one line', async ($, on) => {
     const w = setup(on, '[]')
     await $.session.start(sessionStart)

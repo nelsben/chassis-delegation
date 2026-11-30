@@ -113,16 +113,26 @@ describe('bin/advisor.mjs', () => {
     expect(j.carded).toEqual({ calls: 4, usd: 2 })
     expect(j.rules).toEqual({
       frontier: {
-        none: { attempts: 1, consistent: 0, usd: 6, calls: 0, over: 0, changed: 0, noChange: 0 },
-        once: { attempts: 2, consistent: 2, usd: 9, calls: 3, over: 1, changed: 1, noChange: 1 },
+        none: { attempts: 1, consistent: 0, usd: 6, calls: 0, over: 0, changed: 0, noChange: 0, saidNoCall: 0 },
+        once: { attempts: 2, consistent: 2, usd: 9, calls: 3, over: 1, changed: 1, noChange: 1, saidNoCall: 0 },
       },
-      standard: { none: { attempts: 1, consistent: 1, usd: 1, calls: 0, over: 0, changed: 0, noChange: 0 } },
+      standard: { none: { attempts: 1, consistent: 1, usd: 1, calls: 0, over: 0, changed: 0, noChange: 0, saidNoCall: 0 } },
     })
     // T-1 followed inside 15 minutes (and merged); T-4's window holds only that call, already taken; T-2 not followed (merged); T-3's session file was not read
     expect(j.cues).toEqual({
       refute2: { raised: 3, followed: 1, mergedFollowed: 1, mergedNot: 1 },
       stuck: { raised: 1, followed: 0, mergedFollowed: 0, mergedNot: 0 },
     })
+  })
+  test('MOD-499: a word said on a row with no counted call is counted as saidNoCall', () => {
+    const root = mkdtempSync(join(tmpdir(), 'advisor-test-'))
+    const l = join(root, 'said.jsonl')
+    const row = (task, extra) => JSON.stringify({ kind: 'verdict', task, verdict: 'consistent', tier: 'standard', usd: 1, advisorRule: 'once', advisorRuleSource: 'split', advisorSaid: 'changed', at: 1794286800000, ...extra })
+    writeFileSync(l, [row('T-1', { advisor: { calls: 1 } }), row('T-2', {})].join('\n') + '\n')
+    const j = out(PROJECTS, '--ledger', l)
+    expect(j.rules.standard.once).toMatchObject({ attempts: 2, changed: 2, calls: 1, saidNoCall: 1 })
+    const t = run('--text', PROJECTS, '--ledger', l)
+    expect(t.stdout).toContain('saidNoCall 1')
   })
   test('carded, rules and cues are absent without a ledger', () => {
     const j = out(PROJECTS)

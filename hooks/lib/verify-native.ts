@@ -239,6 +239,16 @@ export async function newestBase(reads: BaseReads, recorded: string, sha: string
   return recorded
 }
 
+/**
+ * MOD-406 / MOD-499: a gate id's note after one more run of it. Passed only while every run exited 0, times add up, the rerun
+ * kind is this run's else the earlier note's, and the line is this run's summary when it has one, else the earlier note's.
+ */
+export function gateNoteNext(prev: GateNote | undefined, run: { id: string; exitCode: number; ms: number; line: string; rerun?: 'own' | 'timeouts' }): GateNote {
+  const line = run.line !== '' ? run.line : prev?.line
+  const kept = run.rerun ?? prev?.rerun
+  return { id: run.id, ok: (prev?.ok ?? true) && run.exitCode === 0, ms: (prev?.ms ?? 0) + run.ms, ...(line ? { line } : {}), ...(kept ? { rerun: kept } : {}) }
+}
+
 export const GATE_OUTPUT_LINES = 8
 // MOD-229: only the fallback when no io.gate is passed (the pure path, through exec); the engine always passes io.gate
 const DEFAULT_GATE_TIMEOUT_MS = 9 * 60 * 1000
@@ -891,9 +901,15 @@ export async function verifyNative(input: NativeInput, io: NativeIo): Promise<Na
       // card's merged files would show in the delta. newestBase takes the newest of merge-base(recorded, sha) and
       // merge-base(ref, sha) per ref (MOD-465); a replay base is unchanged.
       if (mb && !input.base && contract.base) {
+        // MOD-499: which ref gave each candidate (newestBase asks per ref in its loop order, so the first ref wins a tie)
+        const refOf = new Map<string, string>()
         const newest = await newestBase(
           {
-            mergeBase: async (a, b) => firstLine(await out('merge-base', a, b)),
+            mergeBase: async (a, b) => {
+              const c = firstLine(await out('merge-base', a, b))
+              if (c && !refOf.has(c)) refOf.set(c, a)
+              return c
+            },
             isAncestor: async (a, b) => (await out('merge-base', '--is-ancestor', a, b)) !== undefined,
           },
           mb,
@@ -902,7 +918,7 @@ export async function verifyNative(input: NativeInput, io: NativeIo): Promise<Na
         )
         if (newest && newest !== mb) {
           mb = newest
-          base = `main (rebased past ${/^[0-9a-f]{40,}$/i.test(contract.base) ? contract.base.slice(0, 7) : contract.base})`
+          base = `${refOf.get(newest) ?? 'main'} (rebased past ${/^[0-9a-f]{40,}$/i.test(contract.base) ? contract.base.slice(0, 7) : contract.base})`
         }
       }
     } else {
@@ -1142,10 +1158,7 @@ export async function verifyNative(input: NativeInput, io: NativeIo): Promise<Na
         // MOD-406: a run that exited (any code but 126 and 127) is noted, the red one before the loop breaks
         if (r.ok && r.exitCode !== 126 && r.exitCode !== 127) {
           const id = idOf(run)
-          const prev = gateNotes.get(id)
-          const line = gateSummaryLine(r.stdout, r.stderr)
-          const kept = rerun ?? prev?.rerun
-          gateNotes.set(id, { id, ok: (prev?.ok ?? true) && r.exitCode === 0, ms: (prev?.ms ?? 0) + tookMs, ...(line !== '' ? { line } : {}), ...(kept ? { rerun: kept } : {}) })
+          gateNotes.set(id, gateNoteNext(gateNotes.get(id), { id, exitCode: r.exitCode, ms: tookMs, line: gateSummaryLine(r.stdout, r.stderr), ...(rerun ? { rerun } : {}) }))
         }
         reranTimeouts += timeouts
         if (rerun !== undefined) anyRerun = true

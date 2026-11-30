@@ -170,7 +170,11 @@ export function withoutIssueLine(text: string): string {
   if (lines.length > 0 && ISSUE_LINE.test(lines[lines.length - 1] as string)) lines.pop()
   // MOD-287: the type and parent lines land writes before the issue line go too
   if (lines.length > 0 && /^parent: #\d+$/.test(lines[lines.length - 1] as string)) lines.pop()
-  if (lines.length > 0 && /^type: \S+$/.test(lines[lines.length - 1] as string)) lines.pop()
+  if (lines.length > 0 && /^type: \S+$/.test(lines[lines.length - 1] as string)) {
+    lines.pop()
+    // MOD-499: the title line landedTail writes before the type line goes too, so a resume still finds its own file
+    if (lines.length > 0 && /^title: .+$/.test(lines[lines.length - 1] as string)) lines.pop()
+  }
   return `${lines.join('\n').replace(/\n*$/, '')}\n`
 }
 

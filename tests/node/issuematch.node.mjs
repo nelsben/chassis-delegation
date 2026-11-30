@@ -26,6 +26,19 @@ describe('MOD-287: the planned-task match', () => {
     expect(p).toMatchObject({ number: 12, type: 'task', parent: 9 })
     expect(matchPlanned(['src/export/**'], [p], new Set()).map(x => [x.number, x.parent])).toEqual([[12, 9]])
   })
+  test('MOD-499: the title is read from the title: line landedTail wrote, else the file slug', async () => {
+    const { plannedFromLanded, landedTail } = await lib()
+    const body = 'Some body text.\n\n```scope\nsrc/export/a.ts\n```\n'
+    const withTitle = `${body}${landedTail({ title: 'Export drops a row', type: 'task', number: 12, url: 'https://github.com/acme/widgets/issues/12' })}`
+    expect(plannedFromLanded('export-drops-a-row-3.md', withTitle).title).toBe('Export drops a row')
+    expect(plannedFromLanded('export-drops-a-row-3.md', landedText({ issue: 12 })).title).toBe('export drops a row')
+  })
+  test('MOD-499: landedTail writes title first, with newlines as a space, and nothing without a title', async () => {
+    const { landedTail } = await lib()
+    const url = 'https://github.com/acme/widgets/issues/12'
+    expect(landedTail({ title: 'Two\nline\r\ntitle', type: 'task', number: 12, url })).toBe(`title: Two line title\ntype: task\nissue: #12 ${url}\n`)
+    expect(landedTail({ type: 'task', number: 12, url })).toBe(`type: task\nissue: #12 ${url}\n`)
+  })
   test('a planned task with no parent line has no parent', async () => {
     const { plannedFromLanded } = await lib()
     expect(plannedFromLanded('solo.md', landedText({ issue: 3 })).parent).toBeUndefined()
