@@ -52,6 +52,19 @@ Issue #706. An engine test of this mod costs about 600 ms before its body does a
 - docs/spikes/MOD-502-findings.md answers the eight questions as the findings gate checks them, with question 8's verdict one of adopt, adapt or skip.
 - No other file changes.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate findings: pass · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - scratch mod with 20 empty tests, 20 session.start tests, and the full mod with 20 empty tests -> 115 ms, 191 ms and 173 ms wall
+  - second `world(on)` in one test body -> refused by the kit with `on("clock.now") after the test first called $
+  - engine refuses a single hooks file over 1 MiB -> observed on a 1.2 MB scratch file
+  - could not run the whole engine suite (the brief forbids it); the whole-suite cost in the findings is an estimate
+  - could not run the validate, node or engine gates for this change (no repo code changed; the findings check was run by hand instead)
+
 ## Review
 
 Brain review (Opus 5.5): findings read whole. Verdict adapt is supported: about 99% of an engine test is the engine re-reading and compiling the 1.9 MB hooks module graph per test, so session.start trims (14 to 16 ms by medians) and a shared-mod harness (the kit refuses it) are not worth cards; a test move of about 57 pure-output engine tests (4 to 5%) and a register.ts size guard are. Reviewer misreports accepted as slips, not defects: the hooks4 load order in one Q1 bullet is reversed (the 50 s run was at the higher load, which only strengthens the load-noise caveat), one first-test range is quoted wrong, register.ts is 717,566 bytes at fc7e795 (MOD-499 merged mid-spike), the usesEngine line is kit.mjs:8, and the 14 to 16 ms is a median sum. The engine-test count correction (1,317, not 2,360) holds.
