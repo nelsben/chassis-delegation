@@ -2,11 +2,10 @@
 const X = () => import('../../hooks/lib/explore.ts')
 
 // ---- the simulation's constants ------------------------------------------------------------------------------------
-// Seeds and shares are constants. Every seed is run for every scenario; a scenario passes only when all seeds do.
-// The seeds are the first run of five consecutive ones (from 101) for which the null scenario (v) holds: the cost-gap test
-// (one standard error) lets an equal-cost pair through about three runs in ten, so (v) is also checked as a rate over MANY_SEEDS.
-export const SEEDS = [110, 111, 112, 113, 114]
+// Seeds and shares are constants. A scenario is a rate over MANY_SEEDS (60 seeds); FEW_SEEDS is the first five, for the tests
+// that check structure (what a rescue records, how the plan splits cards), not a rate.
 export const MANY_SEEDS = Array.from({ length: 60 }, (_, i) => 201 + i)
+export const FEW_SEEDS = MANY_SEEDS.slice(0, 5)
 export const SHARES = [0.9, 0.05, 0.03, 0.01, 0.01]
 export const CLASSES = ['feature/wide', 'bug/narrow', 'test/wide', 'feature/narrow', 'bug/wide']
 export const CARDS = 300

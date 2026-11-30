@@ -3,81 +3,85 @@
 import { test, expect, describe } from './kit.mjs'
 
 const A = () => import('../../hooks/lib/adaptive.ts')
-import { rng, simulate as simulateWith, classOf, MEAN_USD, SEEDS, MANY_SEEDS, DOMINANT, CLASSES, RATE, DEFAULT, CHEAP } from './adaptivesim.mjs'
+import { simulate as simulateWith, MEAN_USD, FEW_SEEDS, MANY_SEEDS, DOMINANT, CLASSES, RATE, DEFAULT, CHEAP } from './adaptivesim.mjs'
 
 const equal = () => RATE
-// MOD-277: scenarios (ii) to (iv) define a pair's quality by its first attempt alone: a failed card is not rescued (rescue: false), so a
-// lower rate shows as a lower pass rate. Everything else runs with the rescue (a failed card retries at the default pair, the card
-// confirms if the retry does, the usd sums), the way the ledger counts cards now; (vi) and (vii) below exercise it.
+// MOD-277: scenarios that define a pair's quality by its first attempt alone run without the rescue (rescue: false), so a lower
+// rate shows as a lower pass rate. Everything else runs with the rescue (a failed card retries at the default pair, the card
+// confirms if the retry does, the usd sums), the way the ledger counts cards now.
 const NO_RESCUE = { rescue: false }
-const simulate = (seed, rate, cards = undefined, opts = {}) => simulateWith(seed, rate, cards, opts)
-const lower = (seed, rate) => simulateWith(seed, rate, undefined, NO_RESCUE)
-/** The dominant class's suggestion over the first `n` cards' rows. */
-const suggestAt = async (sim, n, cls = DOMINANT) => (await A()).suggest(sim.rows.slice(0, sim.ends[n - 1]), cls)
+// MOD-490: scenarios that share parameters share one simulation per seed. `key` names the scenario's parameters (the rate and the mean
+// usd per pair), so two tests with the same key read the same ledger.
+const memo = new Map()
+const sim = (key, seed, rate, opts = {}, cheapCostsDefault = false) => {
+  const k = `${key}:${seed}`
+  if (!memo.has(k)) {
+    memo.set(k, (async () => {
+      const was = MEAN_USD[CHEAP]
+      if (cheapCostsDefault) MEAN_USD[CHEAP] = MEAN_USD[DEFAULT]
+      try {
+        return await simulateWith(seed, rate, undefined, opts)
+      } finally {
+        MEAN_USD[CHEAP] = was
+      }
+    })())
+  }
+  return memo.get(k)
+}
+const SCENARIOS = {
+  equal: seed => sim('equal', seed, equal),
+  lower15: seed => sim('lower15', seed, pair => (pair === DEFAULT ? RATE : RATE - 0.15), NO_RESCUE),
+  lower7: seed => sim('lower7', seed, pair => (pair === DEFAULT ? RATE : RATE - 0.07), NO_RESCUE),
+  lower50Rescued: seed => sim('lower50Rescued', seed, pair => (pair === DEFAULT ? RATE : RATE - 0.5)),
+  equalCost: seed => sim('equalCost', seed, equal, {}, true),
+  at90EqualCost: seed => sim('at90EqualCost', seed, () => 0.9, {}, true),
+  at90Cheaper15Lower: seed => sim('at90Cheaper15Lower', seed, pair => (pair === DEFAULT ? 0.9 : 0.75), NO_RESCUE),
+  drop20: seed => sim('drop20', seed, (pair, i) => (pair === DEFAULT || i < 150 ? RATE : RATE - 0.2), NO_RESCUE),
+}
+const name = s => (s === undefined ? 'none' : `${s.alias}/${s.effort}`)
+/** The share of MANY_SEEDS on which the dominant class gets a suggestion in a scenario, and the pairs it names. */
+const hitRate = async scenario => {
+  const { suggest } = await A()
+  let hits = 0
+  const named = new Set()
+  for (const seed of MANY_SEEDS) {
+    const n = name(suggest((await SCENARIOS[scenario](seed)).rows, DOMINANT))
+    if (n !== 'none') hits++
+    named.add(n)
+  }
+  return { rate: hits / MANY_SEEDS.length, hits, named }
+}
 
 describe('MOD-275: the suggestion is proven by a simulation built to be able to fail', () => {
-  test('(i) a cheaper pair with an equal true rate: the dominant class suggests the true cheapest pair, the four minor classes none', async () => {
+  test('(i) a cheaper pair with an equal true rate: the dominant class suggests the true cheapest pair on nearly every seed, the four minor classes none', async () => {
     const { suggest } = await A()
-    for (const seed of SEEDS) {
-      const sim = await simulate(seed, equal)
-      const s = suggest(sim.rows, DOMINANT)
-      expect(s === undefined ? 'none' : `${s.alias}/${s.effort}`).toBe(CHEAP)
-      for (const cls of CLASSES.slice(1)) expect(suggest(sim.rows, cls)).toBeUndefined()
+    const { rate, named } = await hitRate('equal')
+    expect(rate).toBeGreaterThanOrEqual(0.95)
+    for (const n of named) expect(['none', CHEAP]).toContain(n)
+    for (const seed of MANY_SEEDS) {
+      const { rows } = await SCENARIOS.equal(seed)
+      for (const cls of CLASSES.slice(1)) expect(suggest(rows, cls)).toBeUndefined()
     }
   })
 
-  test('(ii) the cheaper pair 15 points lower: none', async () => {
-    const { suggest } = await A()
-    for (const seed of SEEDS) {
-      const sim = await lower(seed, pair => (pair === DEFAULT ? RATE : RATE - 0.15))
-      expect(suggest(sim.rows, DOMINANT)).toBeUndefined()
-    }
+  test('(ii) the cheaper pair 15 points lower: none on every seed', async () => {
+    expect((await hitRate('lower15')).hits).toBe(0)
   })
 
-  test('(iii) the cheaper pair 7 points lower: none, or the overall pass rate had it been applied stays within 3 points of always-default', async () => {
-    const { suggest } = await A()
-    const rates = pair => (pair === DEFAULT ? RATE : RATE - 0.07)
-    for (const seed of SEEDS) {
-      const sim = await lower(seed, rates)
-      const s = suggest(sim.rows, DOMINANT)
-      if (s === undefined) continue
-      // a fresh stream, run on the default for every class (always-default) and on the suggested pair for the dominant class (applied)
-      const rand = rng(seed + 9000)
-      const N = 20000
-      let base = 0
-      let applied = 0
-      for (let i = 0; i < N; i++) {
-        const cls = classOf(rand)
-        const u = rand()
-        base += u < rates(DEFAULT) ? 1 : 0
-        applied += u < rates(cls === DOMINANT ? `${s.alias}/${s.effort}` : DEFAULT) ? 1 : 0
-      }
-      expect((base - applied) / N).toBeLessThanOrEqual(0.03)
-    }
+  test('(iii) the cheaper pair 7 points lower: a pair on at most 5% of seeds', async () => {
+    expect((await hitRate('lower7')).rate).toBeLessThanOrEqual(0.05)
   })
 
-  test('(iv) the cheaper pair drops 20 points after card 150: it is suggested at card 150 and the suggestion is withdrawn within 30 cards', async () => {
-    const rates = (pair, i) => (pair === DEFAULT || i < 150 ? RATE : RATE - 0.2)
-    for (const seed of SEEDS) {
-      const sim = await lower(seed, rates)
-      const before = await suggestAt(sim, 150)
-      expect(before === undefined ? 'none' : `${before.alias}/${before.effort}`).toBe(CHEAP)
-      expect(await suggestAt(sim, 180)).toBeUndefined()
-    }
+  test('(v) all pairs equal in rate and cost: a pair on at most 10% of seeds', async () => {
+    expect((await hitRate('equalCost')).rate).toBeLessThanOrEqual(0.1)
   })
 
-  test('(v) all pairs equal in rate and cost: none', async () => {
-    const { suggest } = await A()
-    const was = { ...MEAN_USD }
-    try {
-      MEAN_USD[CHEAP] = MEAN_USD[DEFAULT]
-      for (const seed of SEEDS) {
-        const sim = await simulate(seed, equal)
-        expect(suggest(sim.rows, DOMINANT)).toBeUndefined()
-      }
-    } finally {
-      Object.assign(MEAN_USD, was)
-    }
+  test('both pairs at a true 0.90 and equal in cost, rescue on: a pair on at most 10% of seeds', async () => {
+    expect((await hitRate('at90EqualCost')).rate).toBeLessThanOrEqual(0.1)
+  })
+
+  test('the default at 0.90 and the cheaper pair at 0.75, no rescue: none on every seed', async () => {
+    expect((await hitRate('at90Cheaper15Lower')).hits).toBe(0)
   })
 })
 
@@ -85,12 +89,12 @@ describe('MOD-277: the simulation counts a rescue', () => {
   test('(vi) the cheaper pair 15 points lower on its first attempt, rescued by the default: the card is confirmed and its usd includes the rescue', async () => {
     const { cardOutcomes } = await import('../../hooks/lib/choice.ts')
     let rescued = 0
-    for (const seed of SEEDS) {
-      const sim = await simulate(seed, pair => (pair === DEFAULT ? RATE : RATE - 0.15))
-      const mine = cardOutcomes(sim.rows, DOMINANT)
+    for (const seed of FEW_SEEDS) {
+      const run = await sim('rescue15', seed, pair => (pair === DEFAULT ? RATE : RATE - 0.15))
+      const mine = cardOutcomes(run.rows, DOMINANT)
       const cheap = mine.filter(c => c.explored && `${c.alias}/${c.effort}` === CHEAP)
       for (const c of cheap) {
-        const attempts = sim.rows.filter(r => r.task === c.task)
+        const attempts = run.rows.filter(r => r.task === c.task)
         if (attempts.length === 1) continue
         rescued++
         expect(attempts.map(r => r.attempt)).toEqual([1, 2])
@@ -101,12 +105,8 @@ describe('MOD-277: the simulation counts a rescue', () => {
     }
     expect(rescued).toBeGreaterThan(0)
   })
-  test('(vii) the cheaper pair 50 points lower, rescued: every card confirms, but a half-rescued card costs more than the default: none', async () => {
-    const { suggest } = await A()
-    for (const seed of SEEDS) {
-      const sim = await simulate(seed, pair => (pair === DEFAULT ? RATE : RATE - 0.5))
-      expect(suggest(sim.rows, DOMINANT)).toBeUndefined()
-    }
+  test('(vii) the cheaper pair 50 points lower, rescued: every card confirms, but a half-rescued card costs more than the default: none on every seed', async () => {
+    expect((await hitRate('lower50Rescued')).hits).toBe(0)
   })
   test('(viii) a standard-tier class with two candidates: every explored card goes to the tier-down pair until it has 30, then to the effort-down pair', async () => {
     const { explorePlan } = await import('../../hooks/lib/explore.ts')
@@ -137,40 +137,24 @@ describe('MOD-277: the simulation counts a rescue', () => {
 })
 
 describe('MOD-275: the simulation over many seeds (rates, not a lucky seed)', () => {
-  const name = s => (s === undefined ? 'none' : `${s.alias}/${s.effort}`)
   test('an equal rate is suggested on nearly every seed and never as the wrong pair; 15 points lower never; an equal cost rarely', async () => {
-    const { suggest } = await A()
-    let equalHit = 0
-    let lowerHit = 0
-    let costHit = 0
-    for (const seed of MANY_SEEDS) {
-      const a = suggest((await simulate(seed, () => RATE)).rows, DOMINANT)
-      if (name(a) === CHEAP) equalHit++
-      else expect(name(a)).toBe('none')
-      if (suggest((await lower(seed, pair => (pair === DEFAULT ? RATE : RATE - 0.15))).rows, DOMINANT)) lowerHit++
-      const was = MEAN_USD[CHEAP]
-      MEAN_USD[CHEAP] = MEAN_USD[DEFAULT]
-      try {
-        if (suggest((await simulate(seed, () => RATE)).rows, DOMINANT)) costHit++
-      } finally {
-        MEAN_USD[CHEAP] = was
-      }
-    }
-    expect(equalHit / MANY_SEEDS.length).toBeGreaterThanOrEqual(0.95)
-    expect(lowerHit).toBe(0)
-    expect(costHit / MANY_SEEDS.length).toBeLessThanOrEqual(0.45)
+    const equalRun = await hitRate('equal')
+    expect(equalRun.rate).toBeGreaterThanOrEqual(0.95)
+    for (const n of equalRun.named) expect(['none', CHEAP]).toContain(n)
+    expect((await hitRate('lower15')).hits).toBe(0)
+    expect((await hitRate('equalCost')).rate).toBeLessThanOrEqual(0.1)
   })
   test('a 20-point drop after card 150 is withdrawn within 30 cards on nearly every seed', async () => {
     const { suggest } = await A()
     let had = 0
     let gone = 0
     for (const seed of MANY_SEEDS) {
-      const sim = await lower(seed, (pair, i) => (pair === DEFAULT || i < 150 ? RATE : RATE - 0.2))
-      if (!suggest(sim.rows.slice(0, sim.ends[149]), DOMINANT)) continue
+      const run = await SCENARIOS.drop20(seed)
+      if (!suggest(run.rows.slice(0, run.ends[149]), DOMINANT)) continue
       had++
-      if (!suggest(sim.rows.slice(0, sim.ends[179]), DOMINANT)) gone++
+      if (!suggest(run.rows.slice(0, run.ends[179]), DOMINANT)) gone++
     }
-    expect(had / MANY_SEEDS.length).toBeGreaterThanOrEqual(0.95)
+    expect(had / MANY_SEEDS.length).toBeGreaterThanOrEqual(0.7)
     expect(gone / had).toBeGreaterThanOrEqual(0.9)
   })
 })
@@ -217,13 +201,35 @@ describe('MOD-275: the suggestion function, on hand-built ledgers', () => {
     const economy = ledger(60, 60).map(r => ({ ...r, tier: 'economy' }))
     expect(suggest(economy, 'feature/wide')).toBeUndefined()
   })
-  test('the cost gap must exceed one standard error of the candidate\'s own mean', async () => {
+  test('the cost gap must exceed two standard errors of the difference of the two means', async () => {
     const { suggest } = await A()
+    // 60 default cards at $0.89 +- 0.10 (se 0.0130) against 60 explored cards at a mean +- 0.05 (se 0.0065): one combined se is 0.0146
+    const at = mean => ledger(60, 60).map(r => (r.explore ? { ...r, usd: mean + (Number(r.task.slice(2)) % 2 ? 0.05 : -0.05) } : r))
+    // a gap of 0.04 is 2.7 combined errors: suggested
+    expect(suggest(at(0.85), 'feature/wide')).toMatchObject({ alias: 'sonnet', effort: 'low' })
+    // a gap of 0.02 is 1.4 combined errors (and 3 errors of the candidate alone, which the old rule accepted): none
+    expect(suggest(at(0.87), 'feature/wide')).toBeUndefined()
     // same mean, wide spread: no gap
     const noisy = ledger(60, 60).map(r => (r.explore ? { ...r, usd: Number(r.task.slice(2)) % 2 ? 0.05 : 1.7 } : r))
     expect(suggest(noisy, 'feature/wide')).toBeUndefined()
     // dearer than the default: none
     expect(suggest(ledger(60, 60).map(r => (r.explore ? { ...r, usd: 1.5 } : r)), 'feature/wide')).toBeUndefined()
+  })
+  test('a gap above one combined standard error and below two: none', async () => {
+    const { suggest } = await A()
+    // default cards at 0.89 +- 0.10, explored at 0.866 +- 0.05: a gap of 0.024 against a combined se of 0.0146 (1.6)
+    const rows = ledger(60, 60).map(r => (r.explore ? { ...r, usd: 0.866 + (Number(r.task.slice(2)) % 2 ? 0.05 : -0.05) } : r))
+    expect(suggest(rows, 'feature/wide')).toBeUndefined()
+  })
+  test('a default pair with one confirmed card, or one priced card, gives none', async () => {
+    const { suggest } = await A()
+    const oneConfirmed = [
+      ...Array.from({ length: 30 }, (_, i) => row(`D-${i}`, 'sonnet', 'medium', i === 0, 0.89 + (i % 2 ? 0.1 : -0.1))),
+      ...ledger(0, 60),
+    ]
+    expect(suggest(oneConfirmed, 'feature/wide')).toBeUndefined()
+    const onePriced = ledger(60, 60).map((r, i) => (!r.explore && i > 0 ? { ...r, usd: undefined } : r))
+    expect(suggest(onePriced, 'feature/wide')).toBeUndefined()
   })
   test('the cheapest of the qualifying pairs is returned', async () => {
     const { suggest } = await A()

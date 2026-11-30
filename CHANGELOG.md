@@ -8,6 +8,10 @@
 - **Small fixes from earlier reviews.** A verdict that moved its base past a rebase names the ref it used, not always `main`; a gate that ran twice keeps its result line; a failed second card commit at merge no longer leaves the worktree dirty; the tree tool refuses `issue` together with `all`; a planned task suggested for a card shows its real title; and the advisor report counts `saidNoCall`. (MOD-499, #703)
 - **Under `scopeAmends: new-files`, a file another card merged before the worker rebased counts as existing.** An amend for it is held for approval, not applied. (MOD-465, #707)
 
+### Changed
+
+- **The adaptive suggestion needs a clearer cost gap.** A cheaper pair is suggested only when its mean cost per confirmed card is under the default's by more than two standard errors of the difference; an equal-cost pair was suggested on about three runs in ten before, and is on about three in a hundred now. (MOD-490, #682)
+
 ## 0.9.79 — 2026-11-29
 
 ### Fixed

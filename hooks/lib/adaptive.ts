@@ -4,7 +4,8 @@
 // Why a lower bound and a cost-gap test: a card's cost has a coefficient of variation near 0.9 and a pair's pass rate at n = 10 a standard
 // error near 9 points, so a raw-rate rule would select noise. A pair is suggested only when it has enough cards (n >= 20), its Wilson 90%
 // lower bound on the pass rate is within 5 points of the default pair's point rate, and its mean usd per confirmed card is under the
-// default's by more than one standard error of its own mean.
+// default's by more than COST_Z (two) standard errors of the difference of the two means (MOD-490: one error of the candidate's own
+// mean let an equal-cost pair through on about three runs in ten).
 import { cardOutcomes, type CardOutcome, type ClassOf, type LedgerRowLike } from './choice'
 
 // ---- the option ----------------------------------------------------------------------------------
@@ -25,6 +26,11 @@ export const Z90 = 1.6449
 export const MIN_CARDS = 20
 /** How far under the default's point rate a pair's lower bound may sit. */
 export const RATE_TOLERANCE = 0.05
+/**
+ * The cost gap must exceed this many standard errors of the difference of the two means. Cards are not paired (a card runs on one
+ * pair only), so a paired test is not possible: the error is sqrt(se_candidate^2 + se_default^2).
+ */
+export const COST_Z = 2
 /** A pair is withdrawn when any of its last RECENT counted cards failed: a drop the lifetime bound would take far longer to show. */
 export const RECENT = 10
 
@@ -110,7 +116,8 @@ export type Suggestion = {
  * (`eligible`), so the default pair's cards and the explored pairs' are alike. The default pair is the one most of the non-exploratory
  * cards ran; a candidate is a pair that exploratory cards moved to from it (`exploreFrom`). A candidate qualifies with n >= 20, a
  * Wilson 90% lower bound at or above the default's point rate minus 5 points, no failure among its last 10 counted cards, and a mean
- * usd per confirmed card under the default's by more than one standard error of its own. The cheapest qualifying pair is returned;
+ * usd per confirmed card under the default's by more than COST_Z standard errors of the difference of the two means (the default pair
+ * needs a defined standard error too). The cheapest qualifying pair is returned;
  * the default pair never is.
  */
 export function suggest(rows: readonly LedgerRowLike[], cls: string, classOf?: ClassOf): Suggestion | undefined {
@@ -122,7 +129,7 @@ export function suggest(rows: readonly LedgerRowLike[], cls: string, classOf?: C
   const [defAlias = '', defEffort = ''] = def.split('/')
   const defCards = cards.filter(c => !c.explored && c.alias === defAlias && c.effort === defEffort)
   const d = statsOf(defCards)
-  if (!d || d.n < MIN_CARDS || d.usdPerConfirmed === undefined) return undefined
+  if (!d || d.n < MIN_CARDS || d.usdPerConfirmed === undefined || d.usdSe === undefined) return undefined
 
   const boxes = new Map<string, PairBox>()
   for (const c of cards) {
@@ -139,7 +146,7 @@ export function suggest(rows: readonly LedgerRowLike[], cls: string, classOf?: C
     if (!s || s.n < MIN_CARDS || s.usdPerConfirmed === undefined || s.usdSe === undefined) continue
     if (s.lowerBound < d.rate - RATE_TOLERANCE) continue
     if (s.recentFailed) continue
-    if (!(d.usdPerConfirmed - s.usdPerConfirmed > s.usdSe)) continue
+    if (!(d.usdPerConfirmed - s.usdPerConfirmed > COST_Z * Math.sqrt(s.usdSe ** 2 + d.usdSe ** 2))) continue
     if (best === undefined || s.usdPerConfirmed < best.usdPerConfirmed) {
       best = {
         class: cls, alias: box.alias, effort: box.effort, n: s.n, lowerBound: s.lowerBound, usdPerConfirmed: s.usdPerConfirmed, usdSe: s.usdSe,
