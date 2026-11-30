@@ -101,6 +101,21 @@ Run each changed test file alone and `node bin/typecheck.mjs .` in the foregroun
 - The guide sentence and the CHANGELOG line are in.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/workpill.node.mjs: pictureKinds for 200 marks, 200 pills and 10 bars under a budget of 240 gives pills and bars true and marks false
+- Red test: failed before the change (.delegation/MOD-500/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 5 s · verify pass reused at merge
+- Gate node: pass · 2501 pass, 0 fail, 1318 skipped (engine tests: claude plugin test runs them) · 13 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 3 s · verify pass reused at merge
+- Gate test: pass · 2448 pass, 0 fail, Ran 2448 tests across 132 files. [130.57s] · 2.2 min · verify pass reused at merge
+- Test files changed: 2 (tests/node/workpill.node.mjs, tests/workpane.test.ts); tests added: 6
+- Worker ran:
+  - `node bin/typecheck.mjs .` -> exit 0
+  - `claude plugin validate` -> passed
+  - node suite -> 2501 pass, 0 fail
+  - `claude plugin test` on the whole worktree, run once in the foreground -> 2448 pass, 0 fail
+
 ## Review
 
 Brain review (Opus 5.5): diff read. PICTURE_BUDGET 240 and the pure pictureKinds (pills, then bars, then marks, each gated on the one before) are in work.ts; the list counts marks, pills and bars once from v.rows and the layout, and each kind is drawn on every row or none, with picture() kept as the last guard. Bar boxes are keyed by the row's slug. badge(it) and body(pick) are each called once. Guide sentence and CHANGELOG line word for word. Known, accepted as the card's scope: board view still spends list picture budget because the table is built eagerly, and a full 240-picture list leaves the side detail pill as its text lozenge.
