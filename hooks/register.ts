@@ -235,7 +235,7 @@ import { workTree, type WorkHandlers, type WorkView } from './lib/workpane'
 import { cardsComment, childrenComment, doneComment, epicsOf, isReopened, landedFor, partialOf, mergedCards, parseReconcileArgs, reconcileAllText, reconcileOf, reconcileText, type MergedCard, type ReconSub, type Reconciled } from './lib/reconcile'
 import { TREE_IMPORT_TOOL, countsLine, parseTreeImportArgs, parseTreeImportTool, parseTreePlan, planFileOf, rateLimited, setIssueAt, treeBatch, treeCounts, treeLines, type TreeNode } from './lib/landtree'
 import { doneBeforeFiling, withClosedLine, doneTasks, freeName, issueLineOf, issueUrlOf, planKey, planLineOf, subIssuesOf, withoutIssueLine, LAND_PLAN_TOOL, LAND_TOOL, parsePlan, type PlanItem, landedBody, openCards, parentHint, parseLandArgs, parseLandTool, parseProject, type LandArgs, type LandCard } from './lib/land'
-import { suggest as suggestPair, suggestionLine, type AdaptiveMode } from './lib/adaptive'
+import { suggest as suggestPair, suggestionLine, wouldApplyOf, type AdaptiveMode } from './lib/adaptive'
 import { cachedState, rememberState, landedTail, matchPlanned, openCandidates, MATCH_POOL, type StateCache, plannedFromLanded, plannedFromPlan, refusalLine, suggestionLine as plannedLine, issueMatchOf, type IssueMatchMode, type Planned, issueLinkCheck, ISSUE_LINK_HINT, type IssueLinkMode } from './lib/issuematch'
 import { choiceLine, cleanReason, historyLine, pairHistory, reasonsCut, type ClassOf } from './lib/choice'
 import { classOfCardText } from './lib/classof'
@@ -11406,18 +11406,30 @@ async function decideSpawn($: Host, e: SpawnEvent, start: (alias: string, cwd?: 
     // MOD-274: the card's class, and the small share of first attempts that run one step below the default to teach the ledger
     const cardCls = adhoc || lane ? undefined : await step(storeGet<CardClassRecord>($, K.cardClass(task, await cardRepo($, p.repo))))
     let explored: ExplorePlan | undefined
-    if (cardCls && cardCls.name && attempt === 1 && cfg.explore > 0) {
+    // MOD-491: the pair the adaptive rule would have named for this first attempt, recorded and never applied
+    let wouldApply: string | undefined
+    if (cardCls && cardCls.name && attempt === 1 && (cfg.explore > 0 || cfg.adaptive !== 'off')) {
+      const tierBefore = tier
+      const aliasBefore = alias
       let rows: LedgerRow[] = []
+      let ledgerRead = false
       let classOf: ClassOf | undefined
       try {
         const exploreRoot = (await $.session.root()).replace(/\/+$/, '')
         rows = (await step(ledgerAt($, exploreRoot))).rows
         classOf = await step(classOfFor($, exploreRoot, rows))
+        ledgerRead = true
       } catch (err) {
         if (isStopped(err)) throw err
         debug($, `${label}: explore: ledger not read: ${String(err)}`)
       }
       explored = explorationOf({ task, attempt, cardCls, tier, alias: alias as Alias, headerModel: header?.model, rows, ...(classOf ? { classOf } : {}) })
+      if (ledgerRead) {
+        wouldApply = wouldApplyOf({
+          mode: cfg.adaptive, rows, cls: cardCls.name, ...(classOf ? { classOf } : {}), attempt, tier: tierBefore, kind: cardCls.kind, hasEffort: cardCls.hasEffort, hasReason: cardCls.hasReason,
+          ownPair: explored ? explored.from : `${aliasBefore}/${effortChoice(tierBefore, undefined, cfg.effortByTier).effort ?? 'default'}`,
+        })
+      }
       if (explored) {
         tier = explored.tier
         alias = explored.alias
@@ -11505,6 +11517,7 @@ async function decideSpawn($: Host, e: SpawnEvent, start: (alias: string, cwd?: 
       ...(e.permissionMode ? { permissionMode: e.permissionMode } : {}),
       ...(cardCls?.name ? { class: cardCls.name } : {}),
       ...(explored ? { explore: true as const, exploreFrom: explored.from, ...(explored.effort ? { effort: explored.effort } : {}), effortSource: 'explore' as const } : {}),
+      ...(wouldApply !== undefined ? { wouldApply } : {}),
       ...advisorFields,
     }
     rateHeld = undefined // MOD-56: the brain dispatched again
@@ -11551,7 +11564,7 @@ async function decideSpawn($: Host, e: SpawnEvent, start: (alias: string, cwd?: 
     } else if (res.agentId) await storeSet($, K.agent(res.agentId), key)
     if (res.agentId && e.name) await storeSet($, K.name(e.name), res.agentId)
     // MOD-94 (#157): and its spawn row in the ledger is what verifies it after a reload, record or no record
-    if (!adhoc) await appendLedger($, { ...spawnRow({ ...spawn, ...(await brainStampNow($).then(b => (b ? { brain: b } : {}))), toolUseId: key, at: t, ...(rec.briefHash ? { briefHash: rec.briefHash } : {}), ...(cardCls?.name ? { class: cardCls.name } : {}), ...(cardCls?.fixes ? { fixes: cardCls.fixes } : {}), ...(typeof cardCls?.linked === 'boolean' ? { linked: cardCls.linked } : {}), ...(cardCls?.spike ? { spike: cardCls.spike } : {}), ...(explored ? { explore: true as const, exploreFrom: explored.from } : {}) }, await sessionIdOf($)), ...advisorFields })
+    if (!adhoc) await appendLedger($, { ...spawnRow({ ...spawn, ...(await brainStampNow($).then(b => (b ? { brain: b } : {}))), toolUseId: key, at: t, ...(rec.briefHash ? { briefHash: rec.briefHash } : {}), ...(cardCls?.name ? { class: cardCls.name } : {}), ...(cardCls?.fixes ? { fixes: cardCls.fixes } : {}), ...(typeof cardCls?.linked === 'boolean' ? { linked: cardCls.linked } : {}), ...(cardCls?.spike ? { spike: cardCls.spike } : {}), ...(explored ? { explore: true as const, exploreFrom: explored.from } : {}), ...(wouldApply !== undefined ? { wouldApply } : {}) }, await sessionIdOf($)), ...advisorFields })
     // MOD-92: the start is recorded. Stopped since, the views wait for their next refresh: the hook returns now.
     if (s?.stopped) {
       debug($, `${label}: started; its views skipped (the hook was ${s.stopped === 'abort' ? 'abandoned' : 'near its budget'})`)
