@@ -125,6 +125,18 @@ Run each changed test file alone and `node bin/typecheck.mjs .` in the foregroun
 - Both CHANGELOG lines are in.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/redsample.node.mjs: redTestWarnings gives no warning for a red_test whose only path outside scope sits inside single quotes
+- Red test: failed before the change (.delegation/MOD-460/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 6 s · verify pass reused at merge
+- Gate node: pass · 2467 pass, 0 fail, 1311 skipped (engine tests: claude plugin test runs them) · 15 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 4 s · verify pass reused at merge
+- Gate test: pass · 2441 pass, 0 fail, Ran 2441 tests across 121 files. [198.15s] · 3.3 min · verify pass reused at merge
+- Test files changed: 5 (tests/finishissue.test.ts, tests/node/finishissue.node.mjs, tests/node/redsample.node.mjs, tests/node/selfspawn.node.mjs, tests/node/verify-native.git.node.mjs); tests added: 13
+- Worker ran:
+  - could not run a manual dry run of a real partial-card merge finish against GitHub (needs a live repo and gh auth; the engine test covers the same path with a fa
+
 ## Review
 
 Brain review (Opus 5.5): diff read whole. Item 1: closesOf returns nothing for a partial card. finishLines puts the "left open" line first, with no close line and no parent line. Both finish paths read partial with partialOf and pass it to finishRecord, which also skips the parent sub-issue read. Item 2: withoutQuoted is a small character scan. It opens a span only at a quote at the start or after whitespace, ( [ , or =, and leaves an unclosed quote and an apostrophe inside a word alone. redTestWarnings and donePaths read the quote-free text. Item 3: nearOwnPrompt compares whitespace-collapsed text or the same brief path. selfPrompts lives and dies with selfCwds, and the debug line is gated on it with its text unchanged. Item 4: both findings claims name the first problem, cut to 159 characters plus the ellipsis. The two CHANGELOG lines are word for word. The reviewer's two unverifiable rows concern the worker's own test wall-clock figure only.
