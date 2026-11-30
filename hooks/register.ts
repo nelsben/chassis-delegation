@@ -1422,6 +1422,9 @@ const gateProgress = new Map<string, GateProgress>()
 /** MOD-253: the last lines the verifier's gates printed, by task label, for the review brief. MOD-248: bounded at MAP_CAPS.gateTails (200), oldest-inserted dropped. */
 const gateTails = new Map<string, string[]>()
 
+/** MOD-379 (#513): every gate the mod spawns takes its place here, so maxConcurrentGates caps them at once. */
+const gates = gateQueue()
+
 /**
  * MOD-229 (#323): a gate command as a spawned child, so the host's 10-minute cap on one `$.process.run` never
  * applies; the mod's own ceiling, gateTimeoutMinutes, ends it. The same allowlist as run and the same shape back,
@@ -1430,9 +1433,6 @@ const gateTails = new Map<string, string[]>()
  * budget is not spent while the gate runs; the ceiling is a `$.clock.after` timer, not a clock wait. Commands other
  * than gates keep run.
  */
-/** MOD-379 (#513): every gate the mod spawns takes its place here, so maxConcurrentGates caps them at once. */
-const gates = gateQueue()
-
 async function spawnGate($: Host, argv: string[], init: { cwd?: string; progress?: { key: string; id: string } } = {}): Promise<RunOut> {
   const refused = await refusal($, argv)
   if (refused) return refused
@@ -4620,8 +4620,11 @@ async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; id: s
         await $.fs.write(cardPath, next)
         if (!ignored) {
           const failed = await commitMergedCard($, wt.path, id, cardRel)
-          if (failed) debug($, `${id}: Testing section not committed: ${failed}`)
-          else {
+          if (failed) {
+            debug($, `${id}: Testing section not committed: ${failed}`)
+            // MOD-499: the card file was rewritten; put the text back so the worktree is not left dirty (the PR body still carries the section)
+            await $.fs.write(cardPath, before)
+          } else {
             head = (okOut(await run($, ['git', '-C', wt.path, 'rev-parse', 'HEAD'], { cwd: wt.path, timeoutMs: 15000 })) ?? '').trim()
             short = head.slice(0, 10) || '(unknown)'
             await storeSet($, K.mergePrep(id, await cardRepo($)), { head, ...(version ? { version } : {}), at: await now($) } satisfies MergePrep)
@@ -5827,7 +5830,8 @@ async function reconcileWith($: Host, a: ReturnType<typeof parseReconcileArgs>):
   if (!ownerRepo) return `tree reconcile: origin is not a GitHub remote (${(origin ?? '').trim() || 'no url'})`
   let viewsRun = 0
   const view = async (n: number): Promise<{ json: Record<string, unknown> } | { why: string }> => {
-    if ('all' in a && viewsRun++ > 0) await pauseOffBudget($, 250)
+    // pauseOffBudget runs a sleep of whole seconds, so this is one second, not a quarter
+    if ('all' in a && viewsRun++ > 0) await pauseOffBudget($, 1000)
     const r = await run($, ['gh', 'issue', 'view', String(n), '--repo', ownerRepo, '--json', 'number,title,state,labels,body,subIssues,stateReason'], { cwd: root, timeoutMs: 60000 })
     if (!r.ok) return { why: `gh did not run: ${r.why.trim().slice(0, 400)}` }
     if (r.exitCode !== 0) return { why: `gh issue view failed: ${(r.stderr || r.stdout).trim().slice(0, 400) || '(nothing on stderr)'}` }
@@ -5990,7 +5994,7 @@ async function fileOne($: Host, o: { root: string; ownerRepo: string; file: stri
   if (!issue) return { failed: (created.ok ? created.stderr || created.stdout : created.why).trim().slice(0, 400) }
   try {
     // MOD-287: the type and parent lines the matcher reads sit beside the issue line
-    await $.fs.write(o.file, `${o.body.replace(/\n*$/, '\n')}${landedTail({ type: o.type, ...(o.parent !== undefined ? { parent: o.parent } : {}), number: issue.number, url: issue.url })}`)
+    await $.fs.write(o.file, `${o.body.replace(/\n*$/, '\n')}${landedTail({ title: o.title, type: o.type, ...(o.parent !== undefined ? { parent: o.parent } : {}), number: issue.number, url: issue.url })}`)
   } catch (err) {
     debug($, `land: issue number not written back to ${o.file}: ${String(err)}`)
   }
@@ -9740,8 +9744,8 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
   if (located.staleRepo !== undefined) out.push(`   note: ${id} was once a task for ${located.staleRepo}; this dispatch is for the card in ${tasksDir} (pass repo=${located.staleRepo} for the other)`)
   if (target) {
     out.push(`   ${repoLine(target, card.gate)}`)
-    const reviewLine = reviewNote(target)
-    if (reviewLine) out.push(`   ${reviewLine}`)
+    const reviewNoteLine = reviewNote(target)
+    if (reviewNoteLine) out.push(`   ${reviewNoteLine}`)
     for (const g of card.gate) if (target.gateMap[g] === undefined && !/\s/.test(g)) out.push(`   warning: gate ${g} is not in ${target.name}'s gate map (${Object.keys(target.gateMap).filter(k => k !== EMPTY_GATE_KEY).join(', ') || 'empty'}); the verifier will not re-run it`)
   }
 
@@ -10589,10 +10593,6 @@ async function plannedFor($: Host, root: string, scope: readonly string[], cardD
     } catch {
       // an unlistable card folder names nothing
     }
-  }
-  for (const r of (await ledgerAt($, root)).rows) {
-    const n = (r as { issue?: unknown }).issue
-    if (typeof n === 'number' && Number.isInteger(n) && n >= 1) named.add(n)
   }
   // MOD-339: a candidate filed as planned can have been closed since; read the state of the pool's candidates and drop a closed one
   const pool = matchPlanned(scope, planned, named, MATCH_POOL)
@@ -12687,6 +12687,8 @@ export const register: Register = (on, opts) => {
   on('tool.call', { tool: 'mcp__chassis-delegation__tree' as never }, async ($, e) => {
     const input = e as unknown as Record<string, unknown>
     if (input.reconcile === true) {
+      // MOD-499: an issue number together with all is two answers to one question; the old way let all win silently
+      if (input.all === true && typeof input.issue === 'number') return { result: 'tree reconcile: pass issue or all, not both' }
       // MOD-364: only: the numbers a confirm run closes; a bad entry reaches the parser and is the usage error
       const only = Array.isArray(input.only) && input.only.length > 0 ? ` --only ${input.only.map(String).join(',')}` : ''
       return { result: await reconcileWith($, parseReconcileArgs(`${input.all === true ? 'all' : String(input.issue ?? '')}${input.confirm === true ? ' --confirm' : ''}${only}`)) }

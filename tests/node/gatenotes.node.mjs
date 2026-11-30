@@ -2,7 +2,7 @@
 // gateSummaryLine is pure; the gate loop is driven through verifyNative with a fake io and a fake clock.
 import { test, expect, describe } from './kit.mjs'
 import { parseReport } from '../../hooks/lib/brief.ts'
-import { verifyNative } from '../../hooks/lib/verify-native.ts'
+import { verifyNative, gateNoteNext } from '../../hooks/lib/verify-native.ts'
 import { gateSummaryLine } from '../../hooks/lib/gaterun.ts'
 
 describe('gateSummaryLine', () => {
@@ -84,5 +84,22 @@ describe('MOD-406: the gate loop records one note per gate id', () => {
   test('a red first run of a gate=pass claim that passes when run again gives rerun own and ok true', async () => {
     const r = await verifyNative(input(), world([ok('1 failed\n', 1), ok('5 pass\n')]).io)
     expect(r.gates).toEqual([{ id: 'test', ok: true, ms: 750, line: '5 pass', rerun: 'own' }])
+  })
+})
+
+describe('MOD-499: gateNoteNext', () => {
+  test('a second run that prints nothing keeps the first run\'s line, and times add up', () => {
+    const first = gateNoteNext(undefined, { id: 'node', exitCode: 0, ms: 100, line: '2074 pass, 0 fail' })
+    expect(first).toEqual({ id: 'node', ok: true, ms: 100, line: '2074 pass, 0 fail' })
+    const second = gateNoteNext(first, { id: 'node', exitCode: 0, ms: 50, line: '' })
+    expect(second).toEqual({ id: 'node', ok: true, ms: 150, line: '2074 pass, 0 fail' })
+  })
+  test('a second run with a line replaces it; a red run makes the note not ok; a rerun kind is kept', () => {
+    const first = gateNoteNext(undefined, { id: 'g', exitCode: 0, ms: 1, line: 'a', rerun: 'timeouts' })
+    const second = gateNoteNext(first, { id: 'g', exitCode: 1, ms: 2, line: 'b' })
+    expect(second).toEqual({ id: 'g', ok: false, ms: 3, line: 'b', rerun: 'timeouts' })
+  })
+  test('no line anywhere leaves the note without one', () => {
+    expect(gateNoteNext(undefined, { id: 'g', exitCode: 0, ms: 1, line: '' })).toEqual({ id: 'g', ok: true, ms: 1 })
   })
 })

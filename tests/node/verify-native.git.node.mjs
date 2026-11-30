@@ -314,6 +314,21 @@ describe('MOD-272: a worker rebased onto a newer main keeps only its own delta',
     }
   })
 
+  test('MOD-499: the scope line names the ref the newest base came from, not always main', async () => {
+    const { dir, x, sha } = setup(false)
+    try {
+      // main goes back to the dispatch commit; only origin/main holds the newer one the worker rebased onto
+      sh(dir, 'update-ref', 'refs/remotes/origin/main', 'main')
+      sh(dir, 'branch', '-f', 'main', x)
+      const r = await run(dir, x, sha, 'src/a.ts,docs/x.md')
+      expect(r.lines.some(l => l.startsWith('claim scope: held') && l.includes('since origin/main (rebased past '))).toBe(true)
+      expect(r.lines.some(l => l.includes('since main (rebased past '))).toBe(false)
+      expect(r.verdict).toBe('consistent')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   test('a worker that itself adds the forbidden file is still refuted', async () => {
     const { dir, x, sha } = setup(true)
     try {

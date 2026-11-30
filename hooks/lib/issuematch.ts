@@ -27,6 +27,7 @@ const ISSUE_LINE = /^issue: #(\d+) \S+$/
 const PARENT_LINE = /^parent: #(\d+)$/
 const TYPE_LINE = /^type: (\S+)$/
 const CLOSED_LINE = /^closed: \S+$/
+const TITLE_LINE = /^title: (.+)$/
 
 /** The landed file's scope block (the paths land wrote), or []. */
 function scopeBlockOf(text: string): string[] {
@@ -36,12 +37,14 @@ function scopeBlockOf(text: string): string[] {
 
 /**
  * A landed file as a planned item, or undefined: it must carry `type:` and `issue:` and no `closed:` line (a closed item is
- * done). The title is the file name's slug with its hyphens as spaces, since a landed file keeps no title line.
+ * done). MOD-499: the title is the last `title: ` line landTail wrote; a file landed before that has none, so the title is the
+ * file name's slug with its hyphens as spaces.
  */
 export function plannedFromLanded(name: string, text: string): Planned | undefined {
   let type: string | undefined
   let number: number | undefined
   let parent: number | undefined
+  let fileTitle: string | undefined
   let closed = false
   // land writes type, parent, issue (and closed) at the end, so the last match of each wins
   for (const line of text.split('\n').reverse()) {
@@ -52,9 +55,11 @@ export function plannedFromLanded(name: string, text: string): Planned | undefin
     if (par && parent === undefined) parent = Number(par[1])
     const ty = TYPE_LINE.exec(line)
     if (ty && type === undefined) type = ty[1] as string
+    const ti = TITLE_LINE.exec(line)
+    if (ti && fileTitle === undefined) fileTitle = (ti[1] as string).trim()
   }
   if (closed || type === undefined || number === undefined) return undefined
-  const title = name.replace(/\.md$/, '').replace(/-\d+$/, '').replace(/-/g, ' ').trim()
+  const title = fileTitle !== undefined && fileTitle !== '' ? fileTitle : name.replace(/\.md$/, '').replace(/-\d+$/, '').replace(/-/g, ' ').trim()
   return { number, title, type, paths: scopeBlockOf(text), ...(parent !== undefined ? { parent } : {}) }
 }
 
@@ -147,9 +152,10 @@ export function refusalLine(p: Planned): string {
   return `${plannedHead(p)} overlaps this scope; pass issue: ${p.number} (or set issueMatch suggest)`
 }
 
-/** The lines land writes after a landed body: type, the parent when one was given, then the issue line (closed is added later). */
-export function landedTail(o: { type: string; parent?: number; number: number; url: string }): string {
-  return `type: ${o.type}\n${o.parent !== undefined && o.parent > 0 ? `parent: #${o.parent}\n` : ''}issue: #${o.number} ${o.url}\n`
+/** The lines land writes after a landed body: MOD-499 the title when one was given (newlines as a space), type, the parent when one was given, then the issue line (closed is added later). */
+export function landedTail(o: { title?: string; type: string; parent?: number; number: number; url: string }): string {
+  const title = o.title !== undefined ? o.title.replace(/\s*[\r\n]+\s*/g, ' ').trim() : ''
+  return `${title !== '' ? `title: ${title}\n` : ''}type: ${o.type}\n${o.parent !== undefined && o.parent > 0 ? `parent: #${o.parent}\n` : ''}issue: #${o.number} ${o.url}\n`
 }
 
 // MOD-359: issueLink: a card with no issue is told so (hint) or refused (require); release cards and cards with no repo work are exempt.

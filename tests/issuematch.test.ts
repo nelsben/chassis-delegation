@@ -218,6 +218,17 @@ describe('MOD-359: issueLink in the card tool and dispatch', () => {
     expect(out).not.toContain('names no issue')
   })
 
+  test('MOD-499: the dispatch dry run of a board card with no issue prints the planned task its scope overlaps', O, async ($, on) => {
+    world(on as never, {
+      files: { [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ gateMap: { test: 'npm test' } }), [BOARD]: boardCard(false), [`${LANDED}/export-drops-a-row.md`]: landed },
+      dirs: { [CARD_FOLDER]: ['README.md', 'OPS-9-the-ninth.md'], [LANDED]: ['export-drops-a-row.md'] },
+      store: { 'delegation.agentTypes': ['general-purpose'] },
+    })
+    await $.session.start(sessionStart)
+    const out = resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))
+    expect(out).toContain('planned task #12 "export drops a row" (under #9) overlaps this scope; pass issue: 12, parent: 9')
+  })
+
   test('under the default the dispatch dry run prints the note for a board card with no issue', O, async ($, on) => {
     linkWorld(on as never, undefined, { [BOARD]: boardCard(false) })
     await $.session.start(sessionStart)

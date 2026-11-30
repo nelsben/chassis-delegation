@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **Small fixes from earlier reviews.** A verdict that moved its base past a rebase names the ref it used, not always `main`; a gate that ran twice keeps its result line; a failed second card commit at merge no longer leaves the worktree dirty; the tree tool refuses `issue` together with `all`; a planned task suggested for a card shows its real title; and the advisor report counts `saidNoCall`. (MOD-499, #703)
 - **Under `scopeAmends: new-files`, a file another card merged before the worker rebased counts as existing.** An amend for it is held for approval, not applied. (MOD-465, #707)
 
 ## 0.9.79 — 2026-11-29

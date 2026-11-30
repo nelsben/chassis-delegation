@@ -213,6 +213,10 @@ describe('MOD-287: the landed tail', () => {
     const filed = `${body}${landedTail({ type: 'task', parent: 9, number: 12, url: 'https://github.com/acme/widgets/issues/12' })}`
     expect(withoutIssueLine(filed)).toBe(body)
     expect(withoutIssueLine(withClosedLine(filed, '2026-11-01T10:00:00.000Z'))).toBe(body)
+    // MOD-499: a title line before the type line goes too
+    const titled = `${body}${landedTail({ title: 'A real title', type: 'task', parent: 9, number: 12, url: 'https://github.com/acme/widgets/issues/12' })}`
+    expect(withoutIssueLine(titled)).toBe(body)
+    expect(withoutIssueLine(withClosedLine(titled, '2026-11-01T10:00:00.000Z'))).toBe(body)
     const old = `${body}issue: #5 https://github.com/acme/widgets/issues/5\n`
     expect(withoutIssueLine(old)).toBe(body)
   })
