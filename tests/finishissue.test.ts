@@ -56,3 +56,16 @@ describe('MOD-286: finish closes every ancestor whose sub-issues are all closed'
     expect(w.runs.map(r => r.argv)).toContainEqual(view(40))
   })
 })
+
+describe('MOD-460: a merge finish of a partial card leaves its issue open', () => {
+  test('no gh issue close runs, and the left-open line is printed', async ($, on) => {
+    const PARTIAL = CARD.replace('parent: 50', 'parent: 50\npartial: true')
+    const run = answers(argv => (is(argv, 'git', '-C', ROOT, 'show', `${TWIN}:docs/cards/${CARD_NAME}`) ? { exitCode: 0, stdout: markMerged(PARTIAL) } : undefined))
+    const w = world(on, { files: { [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ gateMap: GATES, domains: ['mod'], cardDir: 'docs/cards' }), [CARD_PATH]: PARTIAL, [LEDGER]: JSON.stringify({ task: ID, subtask: 'main', attempt: 1, kind: 'spawn', verdict: 'consistent', sha: 'abc1234', next: 'accept' }) + '\n' }, dirs: { [`${ROOT}/docs/cards`]: [CARD_NAME] }, store: { [`delegation.tasks.${ID}`]: [RECORD] }, run })
+    await $.session.start(sessionStart)
+    await $.command.run(mergeCmd(ID))
+    const out = String((await $.command.run(mergeCmd(`${ID} --finish`))).text)
+    expect(w.runs.map(r => r.argv).filter(a => a[0] === 'gh' && a[2] === 'close')).toEqual([])
+    expect(out).toContain(`# issue #52 left open: the card says partial: true`)
+  })
+})

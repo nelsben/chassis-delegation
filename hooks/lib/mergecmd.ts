@@ -675,22 +675,23 @@ type ChainIn = { parent?: number; siblings?: readonly { number: number; state: s
 const chainOf = (o: ChainIn): readonly Ancestor[] | undefined => o.chain ?? (o.parent !== undefined && o.siblings !== undefined ? [{ number: o.parent, siblings: o.siblings }] : undefined)
 
 /** MOD-200: the closes finish runs itself: the task, then each ancestor in order while every sub-issue of it is CLOSED (MOD-286: up to four levels). Comment text only; no I/O. */
-export function closesOf(o: { issue?: number; parent?: number; ownerRepo?: string; pr?: number; sha?: string; siblings?: readonly { number: number; state: string }[]; chain?: readonly Ancestor[] }): { task?: { issue: number; comment: string }; ancestors: { issue: number; comment: string }[] } {
-  if (o.issue === undefined || !o.ownerRepo) return { ancestors: [] }
+export function closesOf(o: { issue?: number; parent?: number; ownerRepo?: string; pr?: number; sha?: string; siblings?: readonly { number: number; state: string }[]; chain?: readonly Ancestor[]; /** MOD-460 (#696): a partial card closes nothing */ partial?: boolean }): { task?: { issue: number; comment: string }; ancestors: { issue: number; comment: string }[] } {
+  if (o.issue === undefined || !o.ownerRepo || o.partial) return { ancestors: [] }
   const task = { issue: o.issue, comment: o.pr !== undefined ? `merged in #${o.pr}` : `merged at ${(o.sha ?? '').slice(0, 7)}` }
   const chain = chainOf(o)
   return { task, ancestors: chain ? walkAncestors(o.issue, chain).closes : [] }
 }
 
 /** The lines of the remote block after a merge finish. MOD-200: a close in `closed` that succeeded is left out; one that failed keeps its line with `(close failed: <why>)`. */
-export function finishLines(o: { branch: string; version?: string; loadedClone?: string; issue?: number; parent?: number; ownerRepo?: string; pr?: number; sha?: string; /** MOD-195: the parent's sub-issues as read; absent = the hand-check comment. */ siblings?: readonly { number: number; state: string }[]; /** MOD-286: the ancestors as read, direct parent first. */ chain?: readonly Ancestor[]; /** MOD-286: an ancestor above the direct parent whose read failed. */ readFailed?: { number: number; why: string }; /** MOD-200: the closes the mod ran itself (MOD-286: `ancestors` in order, direct parent first). */ closed?: { task?: CloseResult; parent?: CloseResult; ancestors?: readonly (CloseResult | undefined)[] } }): string[] {
+export function finishLines(o: { branch: string; version?: string; loadedClone?: string; /** MOD-460 (#696): the card says partial: true, so the issue is left open and no parent is named */ partial?: boolean; issue?: number; parent?: number; ownerRepo?: string; pr?: number; sha?: string; /** MOD-195: the parent's sub-issues as read; absent = the hand-check comment. */ siblings?: readonly { number: number; state: string }[]; /** MOD-286: the ancestors as read, direct parent first. */ chain?: readonly Ancestor[]; /** MOD-286: an ancestor above the direct parent whose read failed. */ readFailed?: { number: number; why: string }; /** MOD-200: the closes the mod ran itself (MOD-286: `ancestors` in order, direct parent first). */ closed?: { task?: CloseResult; parent?: CloseResult; ancestors?: readonly (CloseResult | undefined)[] } }): string[] {
   const shown = (r: CloseResult | undefined, line: string): string[] => (r?.ok === true ? [] : [r ? `${line} (close failed: ${r.why})` : line])
+  const left = o.partial === true && o.issue !== undefined ? [`# issue #${o.issue} left open: the card says partial: true`] : []
   const plan = closesOf(o)
   const close = plan.task ? shown(o.closed?.task, `gh issue close ${plan.task.issue} --repo ${o.ownerRepo} --comment ${shellWord(plan.task.comment)}`) : []
   const chain = chainOf(o)
   const walk = o.issue !== undefined && chain ? walkAncestors(o.issue, chain) : undefined
   const parent =
-    o.issue !== undefined && o.parent !== undefined && o.ownerRepo
+    o.issue !== undefined && o.parent !== undefined && o.ownerRepo && o.partial !== true
       ? chain === undefined
         ? [`# parent #${o.parent}: gh issue view ${o.parent} --repo ${o.ownerRepo} --json subIssuesSummary; close it by hand when every task is done`]
         : walk?.stop
@@ -702,6 +703,7 @@ export function finishLines(o: { branch: string; version?: string; loadedClone?:
   const results = o.closed?.ancestors ?? (o.closed?.parent ? [o.closed.parent] : [])
   const ancestorCloses = plan.ancestors.flatMap((a, i) => shown(results[i], `gh issue close ${a.issue} --repo ${o.ownerRepo} --comment ${shellWord(a.comment)}`))
   return [
+    ...left,
     ...close,
     ...ancestorCloses,
     `git push origin --delete ${o.branch}`,

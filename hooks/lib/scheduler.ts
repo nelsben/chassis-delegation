@@ -139,6 +139,16 @@ export const promptKey = (s: { prompt: string; cwd?: string }): string => `${s.c
  */
 export const selfKey = (prompt: string): string => `self\u0000${prompt}`
 
+/**
+ * MOD-460 (#696): whether a spawn the hook cannot match is near one the mod is starting: the same text once whitespace runs are
+ * collapsed and the ends trimmed, or the same defined brief path (briefOf). `own` is the prompts spawnSelf holds now.
+ */
+export const nearOwnPrompt = (prompt: string, own: readonly string[], briefOf: (text: string) => string | undefined): boolean => {
+  const norm = (s: string): string => s.replace(/\s+/g, ' ').trim()
+  const brief = briefOf(prompt)
+  return own.some(o => norm(o) === norm(prompt) || (brief !== undefined && briefOf(o) === brief))
+}
+
 /** GH-107: a refusal retrying cannot cure (the budget is spent, the brief cannot be read): the row leaves the queue. */
 export const isFinalDeny = (deny: string): boolean => /^budget exhausted\b/.test(deny) || /\bbrief\b.*(cannot be read|could not be read|unreadable|not readable|ENOENT)/i.test(deny)
 
