@@ -7,7 +7,7 @@ if (!existsSync(path)) {
   console.log(`skipped: no ledger at ${path}`)
   process.exit(0)
 }
-const { suggest, suggestionLine, MIN_CARDS } = await import('../../hooks/lib/adaptive.ts')
+const { suggest, suggestionLine, heldRun, MIN_CARDS } = await import('../../hooks/lib/adaptive.ts')
 const { cardOutcomes } = await import('../../hooks/lib/choice.ts')
 const { classOfFiles } = await import('../../hooks/lib/classof.ts')
 
@@ -34,4 +34,10 @@ for (const cls of classes) {
   const explored = mine.filter(c => c.explored).length
   const s = suggest(rows, cls, classOf)
   console.log(`${cls}: ${mine.length} cards (${explored} exploratory; a pair needs ${MIN_CARDS}) -> ${s ? suggestionLine(s) : 'none'}`)
+  // MOD-491: how long the rule has named the same pair, from the wouldApply each first attempt logged; a class with no logged row prints nothing
+  const logged = rows.some(r => (r.kind === 'spawn' || r.event === 'spawn') && r.attempt === 1 && typeof r.wouldApply === 'string' && (r.class === cls || (!r.class && classOf(r.task) === cls)))
+  if (logged) {
+    const held = heldRun(rows, cls, Date.now(), classOf)
+    console.log(held ? `  held: ${held.pair} for ${held.days.toFixed(1)} days over ${held.cards} cards (since ${new Date(held.since).toISOString().slice(0, 10)})` : '  held: none (the last logged card had no pick)')
+  }
 }

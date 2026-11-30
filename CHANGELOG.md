@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **The ledger records what the adaptive rule would have picked.** Each first attempt that could explore carries `wouldApply`, the pair the rule named for its kind of card at that moment, or `none`; nothing is applied, and the replay script prints how long each pick has held. (MOD-491, #683)
+
 ### Fixed
 
 - **A long Work list keeps its status pills to the last row.** Past about 120 rows the later rows fell back to text; now the type marks draw as text for the whole list when the pictures would run out, and every row keeps its pill. (MOD-500, #704)

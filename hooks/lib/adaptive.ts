@@ -7,6 +7,7 @@
 // default's by more than COST_Z (two) standard errors of the difference of the two means (MOD-490: one error of the candidate's own
 // mean let an equal-cost pair through on about three runs in ten).
 import { cardOutcomes, type CardOutcome, type ClassOf, type LedgerRowLike } from './choice'
+import { liveClass } from './explore'
 
 // ---- the option ----------------------------------------------------------------------------------
 export const ADAPTIVE_MODES = ['off', 'suggest'] as const
@@ -160,3 +161,59 @@ export function suggest(rows: readonly LedgerRowLike[], cls: string, classOf?: C
 /** `suggest sonnet/low for feature/large (n 24, lower bound 91% vs default 96%, $0.52 vs $0.89 per confirmed card)`. */
 export const suggestionLine = (s: Pick<Suggestion, 'class' | 'alias' | 'effort' | 'n' | 'lowerBound' | 'defaultRate' | 'usdPerConfirmed' | 'defaultUsdPerConfirmed'>): string =>
   `suggest ${s.alias}/${s.effort} for ${s.class} (n ${s.n}, lower bound ${Math.round(s.lowerBound * 100)}% vs default ${Math.round(s.defaultRate * 100)}%, $${s.usdPerConfirmed.toFixed(2)} vs $${s.defaultUsdPerConfirmed.toFixed(2)} per confirmed card)`
+
+
+// ---- MOD-491: what the rule would have applied --------------------------------------------------------
+export type WouldApplyInput = {
+  mode: AdaptiveMode
+  rows: readonly LedgerRowLike[]
+  cls: string | undefined
+  classOf?: ClassOf
+  attempt: number
+  tier: string
+  kind: string
+  hasEffort: boolean
+  hasReason: boolean
+  /** The pair the card runs on with no exploring: `<alias>/<effort>`, as explorePlan's `from`. */
+  ownPair: string
+}
+
+/**
+ * The pair the adaptive rule would name for a first attempt, recorded and never applied: `<alias>/<effort>`, `none` when the class has no
+ * suggestion or the card does not run on the pair the suggestion speaks about (the class's most-run one), undefined (nothing recorded) when
+ * the card could not explore: mode off, no class, not attempt 1, a hand-set effort or a reason, a tier other than standard or frontier, or
+ * a release, docs or spike card (explorePlan's own eligibility, without the draw).
+ */
+export function wouldApplyOf(i: WouldApplyInput): string | undefined {
+  if (i.mode === 'off' || i.cls === undefined || i.attempt !== 1 || i.hasEffort || i.hasReason) return undefined
+  if (i.tier !== 'standard' && i.tier !== 'frontier') return undefined
+  if (i.kind === 'release' || i.kind === 'docs' || i.kind === 'spike') return undefined
+  const s = suggest(i.rows, i.cls, i.classOf)
+  if (!s || `${s.defaultAlias}/${s.defaultEffort}` !== i.ownPair) return 'none'
+  return `${s.alias}/${s.effort}`
+}
+
+export type HeldRun = { pair: string; since: number; cards: number; days: number }
+
+/**
+ * How long the rule has named the same pair for a class. One logged card per task (its earliest first-attempt row carrying `wouldApply`,
+ * whether the spawn event row or the verdict row), oldest first; undefined with none, or when the latest card had no pick. Else the
+ * trailing run of cards that named the latest card's pair: the pair, the `at` of the run's first card, its length and the days from it to `now`.
+ */
+export function heldRun(rows: readonly LedgerRowLike[], cls: string, now: number, classOf?: ClassOf): HeldRun | undefined {
+  const first = new Map<string, { at: number; pair: string }>()
+  for (const r of rows) {
+    if ((r.kind !== 'spawn' && r.event !== 'spawn') || r.attempt !== 1 || typeof r.wouldApply !== 'string' || typeof r.task !== 'string') continue
+    if (typeof r.at !== 'number' || !Number.isFinite(r.at)) continue
+    if ((liveClass(r.class) ?? classOf?.(r.task)) !== cls) continue
+    const seen = first.get(r.task)
+    if (!seen || r.at < seen.at) first.set(r.task, { at: r.at, pair: r.wouldApply })
+  }
+  const cards = [...first.values()].sort((a, b) => a.at - b.at)
+  const last = cards.at(-1)
+  if (!last || last.pair === 'none') return undefined
+  let start = cards.length - 1
+  while (start > 0 && cards[start - 1]?.pair === last.pair) start--
+  const since = (cards[start] as { at: number }).at
+  return { pair: last.pair, since, cards: cards.length - start, days: (now - since) / 86_400_000 }
+}

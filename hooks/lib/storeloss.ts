@@ -45,6 +45,8 @@ export type SpawnRow = {
   spike?: string
   explore?: true
   exploreFrom?: string
+  /** MOD-491: the pair the adaptive rule named for this card at spawn, or `none`; recorded only, never applied. */
+  wouldApply?: string
   sessionId?: string
   /** MOD-348: the brain's running total at the spawn. */
   brain?: BrainStamp
@@ -84,6 +86,7 @@ export function spawnRow(s: SpawnFields, sessionId?: string): SpawnRow {
     ...(typeof s.linked === 'boolean' ? { linked: s.linked } : {}),
     ...(s.spike ? { spike: s.spike } : {}),
     ...(s.explore ? { explore: true as const, ...(s.exploreFrom ? { exploreFrom: s.exploreFrom } : {}) } : {}),
+    ...(s.wouldApply ? { wouldApply: s.wouldApply } : {}),
     ...(s.brain ? { brain: s.brain } : {}),
     ...(sessionId ? { sessionId } : {}),
   }

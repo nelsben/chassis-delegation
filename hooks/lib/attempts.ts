@@ -121,6 +121,8 @@ export type AttemptRecord = {
   /** MOD-274: this attempt ran one step off the default to learn what the class needs; `exploreFrom` is the pair it moved from (`sonnet/medium`). */
   explore?: true
   exploreFrom?: string
+  /** MOD-491: the pair the adaptive rule named for this card at spawn (`sonnet/low`), or `none`; recorded only, never applied. */
+  wouldApply?: string
   /** MOD-279: the parent's permission mode at the spawn (`auto`, `default`, ...), which the worker inherits. */
   permissionMode?: string
   /** MOD-279: the attempt could not run because the host refused its Bash calls; the text is the verdict row's `blocked by environment: ...`. It is not charged and does not escalate. */

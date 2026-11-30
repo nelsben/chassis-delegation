@@ -280,3 +280,76 @@ describe('MOD-275: the adaptive option', () => {
     expect(APPLY_NOT_SHIPPED).toMatch(/apply is not shipped yet/)
   })
 })
+
+describe('MOD-491: the pair the adaptive rule would have applied is recorded, and how long it has held is read back', () => {
+  const row = (task, alias, effort, pass, usd, over = {}) => ({
+    kind: 'spawn', task, attempt: 1, tier: 'standard', alias, effort, class: 'feature/wide', effortSource: 'tier',
+    verdict: pass ? 'consistent' : 'refuted', ...(pass ? {} : { firstFailed: 'gate' }), usd, ...over,
+  })
+  const explored = (task, alias, effort, pass, usd) => row(task, alias, effort, pass, usd, { effortSource: 'explore', explore: true, exploreFrom: 'sonnet/medium' })
+  const ledger = (n, m = n) => [
+    ...Array.from({ length: n }, (_, i) => row(`D-${i}`, 'sonnet', 'medium', true, 0.89 + (i % 2 ? 0.1 : -0.1))),
+    ...Array.from({ length: m }, (_, i) => explored(`E-${i}`, 'sonnet', 'low', true, 0.5 + (i % 2 ? 0.05 : -0.05))),
+  ]
+  const input = (over = {}) => ({ mode: 'suggest', rows: ledger(60, 60), cls: 'feature/wide', attempt: 1, tier: 'standard', kind: 'feature', hasEffort: false, hasReason: false, ownPair: 'sonnet/medium', ...over })
+
+  test('the red case: an eligible attempt-1 card whose class has a suggestion from its own pair gets that suggestion; with none it gets none', async () => {
+    const { wouldApplyOf } = await A()
+    expect(wouldApplyOf(input())).toBe('sonnet/low')
+    expect(wouldApplyOf(input({ rows: ledger(60, 5) }))).toBe('none')
+    expect(wouldApplyOf(input({ rows: [] }))).toBe('none')
+  })
+  test('undefined for off, attempt 2, hasEffort, hasReason, an economy tier, kind release, docs, spike and no class', async () => {
+    const { wouldApplyOf } = await A()
+    for (const over of [{ mode: 'off' }, { attempt: 2 }, { hasEffort: true }, { hasReason: true }, { tier: 'economy' }, { tier: 'premium' }, { kind: 'release' }, { kind: 'docs' }, { kind: 'spike' }, { cls: undefined }]) {
+      expect(wouldApplyOf(input(over))).toBeUndefined()
+    }
+    expect(wouldApplyOf(input({ tier: 'frontier', ownPair: 'sonnet/medium' }))).toBe('sonnet/low')
+  })
+  test('none when the suggestion\'s default pair is not the pair the card runs on', async () => {
+    const { wouldApplyOf } = await A()
+    expect(wouldApplyOf(input({ ownPair: 'opus/high' }))).toBe('none')
+  })
+
+  describe('heldRun', () => {
+    const DAY = 86_400_000
+    const t0 = Date.UTC(2026, 10, 1)
+    const sp = (task, wouldApply, day, over = {}) => ({ kind: 'spawn', task, attempt: 1, class: 'feature/wide', at: t0 + day * DAY, ...(wouldApply === undefined ? {} : { wouldApply }), ...over })
+    const now = t0 + 10 * DAY
+
+    test('no logged rows: undefined', async () => {
+      const { heldRun } = await A()
+      expect(heldRun([], 'feature/wide', now)).toBeUndefined()
+      expect(heldRun([sp('A', undefined, 1), { kind: 'spawn', task: 'B', attempt: 2, wouldApply: 'x/y', class: 'feature/wide', at: t0 }], 'feature/wide', now)).toBeUndefined()
+    })
+    test('a trailing run of three cards on one pair after a none: cards 3, since the first of the three', async () => {
+      const { heldRun } = await A()
+      const rows = [sp('A', 'none', 1), sp('B', 'sonnet/low', 3), sp('C', 'sonnet/low', 5), sp('D', 'sonnet/low', 7)]
+      expect(heldRun(rows, 'feature/wide', now)).toEqual({ pair: 'sonnet/low', since: t0 + 3 * DAY, cards: 3, days: 7 })
+    })
+    test('a last card of none: undefined', async () => {
+      const { heldRun } = await A()
+      expect(heldRun([sp('A', 'sonnet/low', 1), sp('B', 'none', 2)], 'feature/wide', now)).toBeUndefined()
+    })
+    test('a different pair earlier ends the run', async () => {
+      const { heldRun } = await A()
+      const r = heldRun([sp('A', 'haiku/low', 1), sp('B', 'sonnet/low', 2), sp('C', 'sonnet/low', 4)], 'feature/wide', now)
+      expect(r).toMatchObject({ pair: 'sonnet/low', cards: 2, since: t0 + 2 * DAY })
+    })
+    test('two rows of one task count once (the earliest), and the spawn-event row and verdict row of one attempt count once', async () => {
+      const { heldRun } = await A()
+      const rows = [
+        sp('A', 'sonnet/low', 1), sp('A', 'sonnet/low', 2),
+        { event: 'spawn', task: 'B', attempt: 1, class: 'feature/wide', at: t0 + 3 * DAY, wouldApply: 'sonnet/low' },
+        sp('B', 'sonnet/low', 3.5),
+      ]
+      expect(heldRun(rows, 'feature/wide', now)).toMatchObject({ cards: 2, since: t0 + 1 * DAY })
+    })
+    test('another class\'s rows are ignored, and a row with no class takes classOf', async () => {
+      const { heldRun } = await A()
+      const rows = [sp('A', 'sonnet/low', 1), sp('X', 'none', 5, { class: 'bug/narrow' }), sp('B', 'sonnet/low', 6, { class: undefined })]
+      expect(heldRun(rows, 'feature/wide', now)).toMatchObject({ cards: 1, since: t0 + 1 * DAY })
+      expect(heldRun(rows, 'feature/wide', now, task => (task === 'B' ? 'feature/wide' : undefined))).toMatchObject({ cards: 2 })
+    })
+  })
+})
