@@ -83,6 +83,16 @@ As each item says. Run each changed test file alone and `node bin/typecheck.mjs 
 - The CHANGELOG line is in.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/issuematch.node.mjs: plannedFromLanded reads the title from a title: line that landedTail wrote, and falls back to the file slug when the file has none
+- Red test: failed before the change (.delegation/MOD-499/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 7 s · verify pass reused at merge
+- Gate node: pass · 2497 pass, 0 fail, 1317 skipped (engine tests: claude plugin test runs them) · 20 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 5 s · verify pass reused at merge
+- Gate test: pass · 2447 pass, 0 fail, Ran 2447 tests across 122 files. [277.39s] · 4.6 min · verify pass reused at merge
+- Test files changed: 8 (tests/issuematch.test.ts, tests/land.test.ts, tests/node/advisorreport.node.mjs, tests/node/gatenotes.node.mjs, tests/node/issuematch.node.mjs, tests/node/land.node.mjs, tests/node/verify-native.git.node.mjs, tests/reconcileall.test.ts); tests added: 9
+
 ## Review
 
 Brain review (Opus 5.5): diff read whole. Item 1: newestBase untouched; a wrapper records which ref gave each candidate and the rebased text names it, main as fallback. Item 2: gateNoteNext keeps this run's note line, else the previous one. Item 3: a failed card commit writes the card text back (the index may still hold the staged version; the card asked only for the write-back). Item 4: issue with all is refused with the card's line. Item 5: landedTail writes a title line first (newlines as one space, none when empty) and plannedFromLanded reads it with the slug fallback; withoutIssueLine also strips that title line before type, so a land resume still matches its own file (granted amend), and the MOD-207 regex now allows title. Item 6: the dead ledger loop in plannedFor is gone. Items 7-9 as the card says. Reviewer misreport on the 5250 to 6000 ms timeout is the reviewer's error: pauseOffBudget passes ms + 5000, so the pause change does move it to 6000 ms, harmless. CHANGELOG line in.
