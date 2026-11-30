@@ -62,6 +62,14 @@ git rev-parse --path-format=absolute --git-common-dir
 ## Testing
 
 - Planned: none
+- Red test: none
+- Gate findings: pass · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - findings gate check (`findingsCheck` over the brief's questions, verdicts adopt, adapt, skip, no source limit) -> ok, 7 questions answered, 26 citations, 3 flag
+  - replay with the main checkout's card folder as the second argument -> same output except feature/wide, 78 cards and 8 exploratory
+  - read-only inline node commands for the Q2 to Q6 numbers, with the commands given in the findings -> the figures in the file
+  - could not run claude plugin validate, the node suite or the engine suite (no source, test or config file changed, and the brief's gate for this spike is the bui
 
 ## Review
 
