@@ -68,6 +68,18 @@ Nothing beyond the test names.
 - The CHANGELOG line is in.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/templates.node.mjs: the brief template holds the line that starts 'Before your report line, every background command you started has ended'
+- Red test: failed before the change (.delegation/MOD-457/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 8 s · verify pass reused at merge
+- Gate node: pass · 2446 pass, 0 fail, 1308 skipped (engine tests: claude plugin test runs them) · 22 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 5 s · verify pass reused at merge
+- Gate test: pass · 2438 pass, 0 fail, Ran 2438 tests across 120 files. [301.94s] · 5 min · verify pass reused at merge
+- Test files changed: 1 (tests/node/templates.node.mjs); tests added: 2
+- Worker ran:
+  - node tests/node/run.mjs tests/node/templates.node.mjs -> 2 fail before the template edit, pass after
+
 ## Review
 
 Brain review (Opus 5.5): diff read whole. The brief template line is the card's text word for word. It sits outside every block, directly above the pause line, and reads consistently with it: a pause line is not a report, so a worker that must wait on its own job still pauses. The CHANGELOG bullet is under a new ### Changed heading in Unreleased. Two node assertions pin the line and its order.
