@@ -11,6 +11,10 @@
 5. **Read your step** below for what to do.
 6. **From this version on, the mod reads your step to the session.** The first prompt after a repo's session loads a newer version, the brain is shown the step for each version since the one that repo last ran (the newest twelve), and tells you what is owed. The last version a repo ran is kept in `.delegation/seen-version`.
 
+### From 0.9.79 to 0.9.80
+
+No action needed; reload each window once so it runs 0.9.80. A store over 3.5 MiB no longer loses the records of a task judged moments ago: a task whose newest record is under 24 hours old keeps its records through any session's prune, and an attempt that never got a verdict holds its task for 24 hours, not 7 days. A reviewer block rebuilt after a lost store record carries the gate results. The ledger records `wouldApply`, the pair the adaptive rule would have picked, and a cheaper pair is suggested only on a clear cost gap. Under `scopeAmends: new-files` a file another card merged before the worker rebased counts as existing, so its amend is held. A spike brief says the findings gate checks its form exactly. Detail: [CHANGELOG 0.9.80](../CHANGELOG.md).
+
 ### From 0.9.78 to 0.9.79
 
 No action needed; reload each window once so it runs 0.9.79. A plugin reload keeps the mod's held wakes and holds, and `/delegation update` knows a watched folder reloads on its own. A task waiting on its review or its merge keeps its records through a store prune. After a lost store record the next attempt is numbered from the ledger, and an attempt numbered past its budget prints as `attempt 4 (budget 2)`, not `4/2`; a script of yours that reads the attempt out of a row should take both forms. Merge finish leaves the issue of a card marked `partial: true` open. The red_test scope warning skips quoted sample text, and a findings-gate refute names its first problem. The brief tells the worker to end its background commands before the report line. The stored per-worker path lists are deleted when their task is merged or accepted. Detail: [CHANGELOG 0.9.79](../CHANGELOG.md).
