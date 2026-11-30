@@ -86,10 +86,14 @@ function statsOf(cards: readonly CardOutcome[]): Stats | undefined {
 }
 
 // ---- the population --------------------------------------------------------------------------------
-/** MOD-274's eligibility, read off the ledger row: attempt 1 (cardOutcomes), standard or frontier, nobody hand-set the effort or gave a reason. */
+/**
+ * MOD-274's eligibility, read off the ledger row: attempt 1 (cardOutcomes), nobody hand-set the effort or gave a reason, and standard or
+ * frontier. An explored card skips the tier check (MOD-512): the draw already required a standard or frontier card, so the tier it then
+ * ran on (one tier down, economy, for a tier-down pair) says nothing about whether it is evidence.
+ */
 function eligible(c: CardOutcome): boolean {
   const r = c.first
-  if (r.tier !== undefined && r.tier !== 'standard' && r.tier !== 'frontier') return false
+  if (!c.explored && r.tier !== undefined && r.tier !== 'standard' && r.tier !== 'frontier') return false
   if (r.effortSource === 'card') return false
   if ((typeof r.tierReason === 'string' && r.tierReason !== '') || (typeof r.effortReason === 'string' && r.effortReason !== '')) return false
   return true
