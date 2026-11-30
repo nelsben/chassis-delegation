@@ -98,3 +98,17 @@ describe('MOD-286: finish walks up the tree', () => {
     expect(parentNudge(7, 12, [sub(11, 'OPEN'), sub(12, 'OPEN')], above)).toEqual({ number: 7, open: 1 })
   })
 })
+
+describe('MOD-460: a partial card leaves its issue open', () => {
+  test('closesOf with partial true gives no task and no ancestors', async () => {
+    const { closesOf } = await lib()
+    expect(closesOf({ issue: 12, parent: 7, ownerRepo: 'acme/widgets', pr: 34, partial: true, siblings: [{ number: 12, state: 'CLOSED' }] })).toEqual({ ancestors: [] })
+  })
+  test('finishLines with partial true, an issue and a parent: the left-open line first, then the branch line, and no gh issue close line', async () => {
+    const { finishLines } = await lib()
+    expect(finishLines({ branch: 'agent/mod/MOD-1', partial: true, issue: 12, parent: 7, ownerRepo: 'acme/widgets', pr: 34 })).toEqual([
+      '# issue #12 left open: the card says partial: true',
+      'git push origin --delete agent/mod/MOD-1',
+    ])
+  })
+})

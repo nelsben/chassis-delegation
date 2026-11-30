@@ -379,8 +379,23 @@ describe('MOD-372: the built-in findings gate on a real repository', () => {
     const { dir, sha } = spikeRepo(MISSING_Q2)
     try {
       const r = await verifyNative(spikeInput(dir, { sha, files: SPIKE_FILES }), io())
-      expect(r.lines).toContain(`claim gate: failed — gate=pass claimed but the findings gate is RED at ${sha}: 1 problem(s)`)
+      expect(r.lines).toContain(`claim gate: failed — gate=pass claimed but the findings gate is RED at ${sha}: 1 problem(s), first: Q2 has no section`)
       expect(r.lines).toContain('  - Q2 has no section')
+      expect(r.verdict).toBe('refuted')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('MOD-460: a first problem longer than 160 characters is cut in the claim, with the cut marked', async () => {
+    const long = `https://evil.example.net/${'p'.repeat(200)}`
+    const body = GOOD.replace('see src/a.ts:12 and https://docs.example.com/page.', `see src/a.ts:12 and ${long}`)
+    const { dir, sha } = spikeRepo(body)
+    try {
+      const r = await verifyNative(spikeInput(dir, { sha, files: SPIKE_FILES }), io())
+      const full = `${long} is not under an allowed source (docs.example.com)`
+      expect(full.length > 160).toBe(true)
+      expect(r.lines).toContain(`claim gate: failed — gate=pass claimed but the findings gate is RED at ${sha}: 1 problem(s), first: ${full.slice(0, 159)}…`)
       expect(r.verdict).toBe('refuted')
     } finally {
       rmSync(dir, { recursive: true, force: true })
@@ -391,7 +406,7 @@ describe('MOD-372: the built-in findings gate on a real repository', () => {
     const { dir, sha } = spikeRepo(undefined)
     try {
       const r = await verifyNative(spikeInput(dir, { sha, files: 'src/a.ts,docs/x.md,findings/other.txt' }), io())
-      expect(r.lines).toContain(`claim gate: failed — gate=pass claimed but the findings gate is RED at ${sha}: 1 problem(s)`)
+      expect(r.lines).toContain(`claim gate: failed — gate=pass claimed but the findings gate is RED at ${sha}: 1 problem(s), first: findings file findings/spike.md not found`)
       expect(r.lines).toContain('  - findings file findings/spike.md not found')
       expect(r.verdict).toBe('refuted')
     } finally {

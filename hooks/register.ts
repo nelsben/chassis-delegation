@@ -282,7 +282,7 @@ import {
   outdirRule,
   reviewReadable,
 } from './lib/review'
-import { alreadyQueuedDeny, countTiers, limitSourceText, maxWorkersSourcedText, enqueue, fallbackDelay, fallbackDue, fallbackKind, fallbackRow, hasSlot, isFinalDeny, isQueuedDeny, parseReadyFallbackMinutes, planQueue, promptKey, selfKey, heldLine, modNotStartedRow, modReadyLine, modStartedRow, queuedDeny, queuedIndex, queuedText, readyCount, readyLine, readyWaitLine, resourceBlock, resourceDeny, runningDeny, startingOthers, tierFree, tierFull, waitedMinutes, waitsText, type FallbackKind, type ResourceWait, type TierCounts, type Wanting } from './lib/scheduler'
+import { alreadyQueuedDeny, countTiers, limitSourceText, maxWorkersSourcedText, enqueue, fallbackDelay, fallbackDue, fallbackKind, fallbackRow, hasSlot, isFinalDeny, isQueuedDeny, parseReadyFallbackMinutes, planQueue, promptKey, selfKey, nearOwnPrompt, heldLine, modNotStartedRow, modReadyLine, modStartedRow, queuedDeny, queuedIndex, queuedText, readyCount, readyLine, readyWaitLine, resourceBlock, resourceDeny, runningDeny, startingOthers, tierFree, tierFull, waitedMinutes, waitsText, type FallbackKind, type ResourceWait, type TierCounts, type Wanting } from './lib/scheduler'
 import {
   aliasOf,
   CLASSIFIER_LABELS,
@@ -1042,6 +1042,8 @@ const runnerStarted = new Map<string, (agentId: string) => Promise<void>>()
 const selfDecided = new Set<string>() // selfKeys (MOD-447: by prompt alone) of spawns spawnSelf has decided: the hook passes them through
 // MOD-447: the folder spawnSelf passed, by selfKey, while its turn runs; the hook names it in the debug line when the engine's folder differs or nothing matched
 const selfCwds = new Map<string, string>()
+// MOD-460 (#696): the prompt spawnSelf passed, by selfKey, while its turn runs; a spawn the hook cannot match is logged only when it is near one of these
+const selfPrompts = new Map<string, string>()
 let selfTurnsOpen = 0 // spawnSelf calls inside their turn now
 // MOD-431: the engine's version, read once per load (undefined: unknown); whether the older-engine note was given this load;
 // the labels whose reviewer the mod is starting now (a second verdict call for the same task waits, it does not start another)
@@ -4633,6 +4635,7 @@ async function mergeFinish($: Host, o: { root: string; id: string; def: string; 
   const originRepo = ownerRepoOf(gitConfigValue((await readText($, `${root}/.git/config`)) ?? '', 'remote "origin"', 'url') ?? '') || undefined
   const cardIssue = finishCard && !('error' in finishCard) ? issueRef(finishCard.fields.issue, originRepo) : undefined
   const cardParent = finishCard && !('error' in finishCard) ? issueRef(finishCard.fields.parent, originRepo) : undefined
+  const cardPartial = finishCard && !('error' in finishCard) ? partialOf(finishCard.fields.partial) : false
   const fetched = await run($, ['git', '-C', root, 'fetch', 'origin'], { cwd: root, timeoutMs: 120000 })
   if (!fetched.ok || fetched.exitCode !== 0) return `${id}: git fetch origin failed in the main checkout: ${whyOf(fetched)}`
   const head = (okOut(await run($, ['git', '-C', wt.path, 'rev-parse', 'HEAD'], { cwd: wt.path, timeoutMs: 15000 })) ?? '').trim()
@@ -4698,7 +4701,7 @@ async function mergeFinish($: Host, o: { root: string; id: string; def: string; 
   const dropped = await run($, ['git', '-C', root, 'branch', '-D', wt.branch], { cwd: root, timeoutMs: 15000 })
   if (!dropped.ok || dropped.exitCode !== 0) notes.push(`note: the branch ${wt.branch} was not deleted: ${whyOf(dropped)}`)
   return finishRecord($, {
-    root, id, def, sha, branch: wt.branch, version, notes, cardIssue, cardParent,
+    root, id, def, sha, branch: wt.branch, version, notes, cardIssue, cardParent, partial: cardPartial,
     header: `${id}: on origin/${def} at ${short}${sha === head ? '' : squashed ? ' (squash of the worktree head)' : ' (the rebased twin of the worktree head)'}; ${ignored ? 'root card kept (git-ignored), ' : cardRel ? 'root card removed, ' : ''}main pulled, worktree and branch removed`,
   })
 }
@@ -4729,6 +4732,7 @@ async function mergeFinishGone($: Host, o: { root: string; id: string; def: stri
   const originRepo = ownerRepoOf(gitConfigValue((await readText($, `${root}/.git/config`)) ?? '', 'remote "origin"', 'url') ?? '') || undefined
   const cardIssue = card && !('error' in card) ? issueRef(card.fields.issue, originRepo) : undefined
   const cardParent = card && !('error' in card) ? issueRef(card.fields.parent, originRepo) : undefined
+  const cardPartial = card && !('error' in card) ? partialOf(card.fields.partial) : false
   const ignored = cardRel !== undefined && (await isIgnored($, root, cardRel))
   const fetched = await run($, ['git', '-C', root, 'fetch', 'origin'], { cwd: root, timeoutMs: 120000 })
   if (!fetched.ok || fetched.exitCode !== 0) return `${id}: git fetch origin failed in the main checkout: ${whyOf(fetched)}`
@@ -4764,14 +4768,14 @@ async function mergeFinishGone($: Host, o: { root: string; id: string; def: stri
     if (!dropped.ok || dropped.exitCode !== 0) notes.push(`note: the branch ${branch} was not deleted: ${whyOf(dropped)}`)
   }
   return finishRecord($, {
-    root, id, def, sha, branch, version: prep && prep.head === cand ? prep.version : undefined, notes, cardIssue, cardParent,
+    root, id, def, sha, branch, version: prep && prep.head === cand ? prep.version : undefined, notes, cardIssue, cardParent, partial: cardPartial,
     header: `${id}: on origin/${def} at ${short} (worktree already gone); card recorded`,
   })
 }
 
 /** MOD-309: the recording half of a finish, shared by the worktree path and the worktree-gone path: the attempt record, the merged row, the owed row, the merged list, the issue closes and the printed block. */
-async function finishRecord($: Host, o: { root: string; id: string; def: string; sha: string; branch: string; version: string | undefined; notes: string[]; cardIssue: number | undefined; cardParent: number | undefined; header: string }): Promise<string> {
-  const { root, id, def, sha, branch, version, notes, cardIssue, cardParent, header } = o
+async function finishRecord($: Host, o: { root: string; id: string; def: string; sha: string; branch: string; version: string | undefined; notes: string[]; cardIssue: number | undefined; cardParent: number | undefined; /** MOD-460 (#696) */ partial: boolean; header: string }): Promise<string> {
+  const { root, id, def, sha, branch, version, notes, cardIssue, cardParent, partial, header } = o
   // the record, the ledger row, this session's merged list
   const t = await now($)
   const sid = await sessionIdOf($)
@@ -4809,7 +4813,7 @@ async function finishRecord($: Host, o: { root: string; id: string; def: string;
   let readFailed: { number: number; why: string } | undefined
   // MOD-200: the close and comment shapes are bound to this repo while the merge runs
   if (cardIssue !== undefined && closeRepo) landRepo = closeRepo
-  if (cardIssue !== undefined && cardParent !== undefined && closeRepo) {
+  if (cardIssue !== undefined && cardParent !== undefined && closeRepo && !partial) {
     const viewOf = (n: number) => run($, ['gh', 'issue', 'view', String(n), '--repo', closeRepo, '--json', 'number,title,state,labels,body,subIssues,parent'], { cwd: root, timeoutMs: 60000 })
     const v = await viewOf(cardParent)
     if (v.ok && v.exitCode === 0) siblings = siblingsOf(v.stdout)
@@ -4840,7 +4844,7 @@ async function finishRecord($: Host, o: { root: string; id: string; def: string;
   const closed: { task?: CloseResult; ancestors: CloseResult[] } = { ancestors: [] }
   const closedLines: string[] = []
   const chain: Ancestor[] = siblings && cardParent !== undefined ? [{ number: cardParent, siblings }, ...above] : []
-  const plan = closesOf({ ...(cardIssue !== undefined ? { issue: cardIssue } : {}), ...(closeRepo ? { ownerRepo: closeRepo } : {}), sha, ...(pr ? { pr: Number(pr) } : {}), ...(chain.length > 0 ? { chain } : {}) })
+  const plan = closesOf({ ...(cardIssue !== undefined ? { issue: cardIssue } : {}), ...(closeRepo ? { ownerRepo: closeRepo } : {}), sha, ...(pr ? { pr: Number(pr) } : {}), ...(chain.length > 0 ? { chain } : {}), partial })
   const closeOne = async (c: { issue: number; comment: string }): Promise<CloseResult> => {
     const r = await run($, ['gh', 'issue', 'close', String(c.issue), '--repo', closeRepo as string, '--comment', c.comment], { cwd: root, timeoutMs: 60000 })
     if (r.ok && r.exitCode === 0) {
@@ -4865,6 +4869,7 @@ async function finishRecord($: Host, o: { root: string; id: string; def: string;
     ...releaseLines,
     remoteBlock('remote: run these lines verbatim (the mod never pushes):', finishLines({
       branch,
+      partial,
       ...(version ? { version } : {}),
       ...(loadedClone ? { loadedClone } : {}),
       ...(cardIssue !== undefined && closeRepo ? { issue: cardIssue, ownerRepo: closeRepo, sha, ...(cardParent !== undefined ? { parent: cardParent } : {}), ...(siblings ? { siblings } : {}), ...(chain.length > 0 ? { chain } : {}), ...(readFailed ? { readFailed } : {}), ...(pr ? { pr: Number(pr) } : {}), closed } : {}),
@@ -11777,6 +11782,7 @@ async function spawnSelf($: Host, input: { prompt: string; description: string; 
   const before = new Set((await agentList($)).map(a => a.id))
   selfDecided.add(pk)
   selfCwds.set(pk, input.cwd ?? '')
+  selfPrompts.set(pk, input.prompt)
   selfTurnsOpen += 1
   try {
     // MOD-92: one decision at a time, the brain's spawns and the mod's own alike (the hook passes this one's start through, untaken)
@@ -11795,6 +11801,7 @@ async function spawnSelf($: Host, input: { prompt: string; description: string; 
     selfTurnsOpen -= 1
     selfDecided.delete(pk)
     selfCwds.delete(pk)
+    selfPrompts.delete(pk)
     selfIds.delete(pk)
   }
 }
@@ -11893,7 +11900,7 @@ export const register: Register = (on, opts) => {
       return res
     }
     // MOD-447: a spawn the hook does not know while spawnSelf is inside its turn would wait behind that turn: leave the evidence for the next live failure
-    if (selfTurnsOpen > 0) debug($, `spawn not matched to an own spawn while spawnSelf is in its turn: the engine gave folder "${e.cwd ?? ''}", spawnSelf passed ${[...selfCwds.values()].map(c => `"${c}"`).join(', ')}, prompt starts "${e.prompt.slice(0, 80)}"`)
+    if (selfTurnsOpen > 0 && nearOwnPrompt(e.prompt, [...selfPrompts.values()], findBriefPath)) debug($, `spawn not matched to an own spawn while spawnSelf is in its turn: the engine gave folder "${e.cwd ?? ''}", spawnSelf passed ${[...selfCwds.values()].map(c => `"${c}"`).join(', ')}, prompt starts "${e.prompt.slice(0, 80)}"`)
     const asked = { ...e, subagentType: e.subagentType || (e as unknown as { subagent_type?: string }).subagent_type || 'general-purpose' }
     // MOD-21: a reviewer's prompt opens with its marker. Read before the brief the prompt names: that is not a worker.
     const marker = parseReviewMarker(e.prompt)

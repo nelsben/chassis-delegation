@@ -709,6 +709,29 @@ export function forbidFix(forbid: readonly string[], doneWhen: readonly string[]
 }
 
 /**
+ * MOD-460 (#696): the text with each quoted span removed whole (backticks inside it too), each span replaced by one space. A span
+ * opens at a `'` or `"` at the start or after whitespace, `(`, `[`, `,` or `=` and closes at the next same character; an
+ * opening quote with no close removes nothing, and an apostrophe inside a word (`card's`) opens nothing.
+ */
+export function withoutQuoted(text: string): string {
+  let out = ''
+  for (let i = 0; i < text.length; ) {
+    const c = text.charAt(i)
+    if ((c === '"' || c === "'") && (i === 0 || /[\s([,=]/.test(text.charAt(i - 1)))) {
+      const close = text.indexOf(c, i + 1)
+      if (close !== -1) {
+        out += ' '
+        i = close + 1
+        continue
+      }
+    }
+    out += c
+    i++
+  }
+  return out
+}
+
+/**
  * MOD-55: the warnings for each path-like word of the red_test (the donePaths rule) the brief cannot let the worker
  * write: `warning: red_test names <path>, which is outside scope`, or `… which is inside forbid <glob>`. Nothing is
  * added to the scope; the card is still written. MOD-146 (#234): a path word (a slash) holding an `<…>` placeholder gets
@@ -716,10 +739,12 @@ export function forbidFix(forbid: readonly string[], doneWhen: readonly string[]
  */
 export function redTestWarnings(redTest: string, scope: readonly string[], forbid: readonly string[]): string[] {
   const out: string[] = []
-  const ticked = [...redTest.matchAll(/`([^`]+)`/g)].map(m => cleanWord(m[1] as string))
-  const bare = redTest.replace(/`[^`]*`/g, ' ').split(/\s+/).map(cleanWord)
+  // MOD-460 (#696): quoted sample text ('docs/a.md runs') names no file the red test touches, so it is read as nothing
+  const text = withoutQuoted(redTest)
+  const ticked = [...text.matchAll(/`([^`]+)`/g)].map(m => cleanWord(m[1] as string))
+  const bare = text.replace(/`[^`]*`/g, ' ').split(/\s+/).map(cleanWord)
   const placeholderWords = [...ticked, ...bare].filter(w => w.includes('/') && /<[^<>\s]*>/.test(w))
-  for (const p of new Set([...donePaths(redTest), ...placeholderWords])) {
+  for (const p of new Set([...donePaths(text), ...placeholderWords])) {
     const ph = /<[^<>\s]*>/.exec(p)
     if (p.includes('/') && ph !== null) {
       out.push(`warning: red_test names ${p}, which holds a placeholder ${ph[0]}; name the real file or command`)

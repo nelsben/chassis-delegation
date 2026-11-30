@@ -1034,18 +1034,21 @@ export async function verifyNative(input: NativeInput, io: NativeIo): Promise<Na
     else if (questions !== undefined) {
       const r = findingsCheck({ text, path: fpath, questions, sources: contract.sources, verdicts: contract.verdicts })
       const bullets = r.problems.map(p => `  - ${p}`)
+      // MOD-460 (#696): the verdict row names the first problem; cut to 160 characters, the cut marked with …
+      const head = r.problems[0] ?? ''
+      const first = head.length > 160 ? `${head.slice(0, 159)}…` : head
       const said = (report.gate ?? '').trim()
       if (said === 'pass') {
         if (r.ok) {
           claim('gate', 'held', `findings gate green ${where}: ${r.summary}`)
           findingsPassed = true
         } else {
-          claim('gate', 'failed', `gate=pass claimed but the findings gate is RED ${where}: ${r.problems.length} problem(s)`)
+          claim('gate', 'failed', `gate=pass claimed but the findings gate is RED ${where}: ${r.problems.length} problem(s), first: ${first}`)
           lines.push(...bullets)
         }
       } else if (said === 'fail') {
         if (!r.ok) {
-          claim('gate', 'held', `gate=fail confirmed (findings gate red ${where}: ${r.problems.length} problem(s)) — an honest terminal state`)
+          claim('gate', 'held', `gate=fail confirmed (findings gate red ${where}: ${r.problems.length} problem(s), first: ${first}) — an honest terminal state`)
           lines.push(...bullets)
         } else claim('gate', 'unchecked', 'gate=fail claimed but the findings gate is green — not a refutation, recorded')
       } else claim('gate', 'unchecked', `report gate='${said}' is not pass|fail`)

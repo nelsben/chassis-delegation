@@ -22,3 +22,24 @@ describe('MOD-447: selfKey', () => {
     expect(promptKey({ prompt: 'p', cwd: '/a' })).not.toBe(promptKey({ prompt: 'p' }))
   })
 })
+
+describe('MOD-460: nearOwnPrompt', () => {
+  const briefOf = t => /\[\[brief v=1 task=(\S+)/.exec(t)?.[1]
+  test('the same prompt with other whitespace is near', async () => {
+    const { nearOwnPrompt } = await S()
+    expect(nearOwnPrompt('Do   it.\n\n  now  ', ['Do it. now'], briefOf)).toBe(true)
+  })
+  test('two prompts naming one brief path are near', async () => {
+    const { nearOwnPrompt } = await S()
+    const briefPath = t => (t.includes('MOD-9') ? '/w/.delegation/briefs/MOD-9.brief.md' : undefined)
+    expect(nearOwnPrompt('Your brief is the file /w/.delegation/briefs/MOD-9.brief.md. Read it.', ['Read the MOD-9 brief /w/.delegation/briefs/MOD-9.brief.md now'], briefPath)).toBe(true)
+  })
+  test('an unrelated prompt is not near', async () => {
+    const { nearOwnPrompt } = await S()
+    expect(nearOwnPrompt('Summarise the weather.', ['[[brief v=1 task=T-1 subtask=main]]\nDo it.'], briefOf)).toBe(false)
+  })
+  test('an empty own list is never near', async () => {
+    const { nearOwnPrompt } = await S()
+    expect(nearOwnPrompt('[[brief v=1 task=T-1 subtask=main]]', [], briefOf)).toBe(false)
+  })
+})
