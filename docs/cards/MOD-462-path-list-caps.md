@@ -114,6 +114,19 @@ Run each changed test file alone and `node bin/typecheck.mjs .` in the foregroun
 - The CHANGELOG line is in.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/pathlog.node.mjs: foldPaths over 300 paths in three folders with cap 200 gives the three folders
+- Red test: failed before the change (.delegation/MOD-462/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 8 s · verify pass reused at merge
+- Gate node: pass · 2477 pass, 0 fail, 1314 skipped (engine tests: claude plugin test runs them) · 22 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 5 s · verify pass reused at merge
+- Gate test: pass · 2444 pass, 0 fail, Ran 2444 tests across 122 files. [230.47s] · 3.8 min · verify pass reused at merge
+- Test files changed: 2 (tests/node/pathlog.node.mjs, tests/pathlog.test.ts); tests added: 13
+- Worker ran:
+  - engine tests alone in a scratch plugin copy containing only `tests/pathlog.test.ts` (the CLI takes a folder, not a file) -> 3 pass
+  - the same copy with the original `hooks/register.ts` -> 3 fail, so the tests do check the change
+
 ## Review
 
 Brain review (Opus 5.5): diff read whole. foldPaths (pure, in hooks/lib/pathlog.ts) returns a list at or under its cap unchanged. Above the cap it removes entries under another entry, then cuts to the largest depth that fits, with the 3/1 floor per entry, then keeps the first cap. foldRows keeps the row order unless some who is above 50 paths. noteWrites and chargedDelta write only when the folded list differs from the stored one. WRITE_LOG_CAP stays 2,000. dropPathLogs runs after the merged row in finishRecord (in its own try/catch) and in acceptOne. Attribution, read in attributeWrites (norepo.ts): the write log still wins over the foreign list, so a worker's logged writes are charged as before. A folded foreign folder changes a verdict only for a path that is in no write log and lies under that folder: it is then classed as foreign. The card accepted that case (Design item 2). The reviewer's three unverifiable rows concern the worker's scratch-copy runs.
