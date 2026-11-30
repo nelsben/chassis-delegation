@@ -248,7 +248,7 @@ import { headMove, rebasedText, unverifiedWorkLine, type HeadMove } from './lib/
 import { glyphIssues, modelGlyph, parseGlyphs, withGlyph, type GlyphMap } from './lib/glyph'
 import { PRESSURE_BYTES, PRESSURE_TEXT_MS, SizeEstimate, TARGET_BYTES, WATCH_SCAN_MS, awaitingTasks, entryBytes, isPruneRecord, prunedLine, refusedRow, refusedWritesLine, retentionPlan, scanDue, slimSpawns, storeBytes, storeLine, type PruneRecord, type StoreEntry } from './lib/retention'
 import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type MigrationPlan } from './lib/taskkeys'
-import { fallbackLog, fallbackTail, fieldsOfRow, isSpawnRow, latestSpawnRow, ledgerJudgedLine, parseLedger, spawnRow, verdictAfter, withTail, type Fallback, type LedgerRow, type RowQuery, type SpawnRow } from './lib/storeloss'
+import { fallbackLog, fallbackTail, fieldsOfRow, isSpawnRow, latestSpawnRow, ledgerAttemptFloor, ledgerJudgedLine, parseLedger, reviewRowOf, spawnRow, verdictAfter, verdictAtOf, withTail, type Fallback, type LedgerRow, type RowQuery, type SpawnRow } from './lib/storeloss'
 import { closesTask, handedBackRow, plainTaskOf, postsRows, runningSection, startedRow, type RunningWorker, type StartKind } from './lib/rows'
 import { cardsHandedBack, nudgeDown, nudgeText, nudgeUp, type EffortNudge } from './lib/nudge'
 import { deliveryFor, parseVerbosity, quietLine, reviewLine, shortNext, type Rendered, type Verbosity } from './lib/quiet'
@@ -278,6 +278,7 @@ import {
   reviewVerdictLine,
   shownRefuted,
   type ReviewMarker,
+  type ReviewTally,
   outdirRule,
   reviewReadable,
 } from './lib/review'
@@ -7098,7 +7099,7 @@ async function recordWorkPresent(
     if (last.sha !== w.sha) await saveAttempts($, s, all.map(r => (r === last ? { ...r, sha: w.sha } : r)))
     return last.attempt
   }
-  const attempt = nextAttempt(ladder, s.subtask, lane)
+  const attempt = await nextAttemptFloored($, ladder, s.task, s.subtask, lane)
   const agentId = s.agentId ?? last?.agentId
   const briefPath = s.briefPath ?? last?.briefPath
   const rec: HereRecord = {
@@ -7761,7 +7762,7 @@ async function briefForReport($: Host, spawn: SpawnRecord, report: ReturnType<ty
   if (!header || header.task !== task) return undefined
   const repo = header.repo !== undefined && isAbsPath(header.repo) ? header.repo : undefined
   const before = (await loadAttempts($, { task, repo })).filter(r => (r as HereRecord).adhoc !== true)
-  const attempt = nextAttempt(before, subtask)
+  const attempt = await nextAttemptFloored($, before, task, subtask)
   const spend = spendOf(header)
   const { noBrief: _noBrief, ...rest } = spawn
   return {
@@ -8175,7 +8176,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
     const subtask = reportTaskOf(report?.subtask) ?? 'main'
     // MOD-97: a cardless hand-back is the session repo's
     const before = await loadAttempts($, { task })
-    const attempt = nextAttempt(before, subtask)
+    const attempt = await nextAttemptFloored($, before, task, subtask)
     const rec: HereRecord = {
       ...(await ownerFields($)),
       task,
@@ -8728,7 +8729,11 @@ async function reviewViaMod($: Host, task: string, subtask: string, text: string
   // MOD-456 (#662): the attempt records are gone (a prune): the ledger names the attempt; the held block and a reviewer in flight are looked for as before
   const stored = attemptsFor(await loadAttempts($, { task, repo }), subtask).at(-1)
   const fromLedger = stored ? undefined : await judgedFromLedger($, task, subtask)
-  if (fromLedger?.reviewed) return undefined
+  if (fromLedger?.reviewed) {
+    // MOD-459 (#695): the reviewer's record is gone and the ledger holds its review row: that row answers
+    const row = await ledgerReviewRow($, fromLedger.spawn, fromLedger.latest.attempt, fromLedger.latest.verdictAt)
+    return row === undefined ? undefined : modReviewAnswer({ text, task, subtask, reviewRow: row })
+  }
   const latest = stored ?? fromLedger?.latest
   if (!latest || latest.verdict !== 'consistent') return undefined
   const spawn = (await spawnByAgent($, latest.agentId)) ?? (latest.toolUseId ? await storeGet<SpawnRecord>($, K.spawn(latest.toolUseId)) : undefined)
@@ -8753,12 +8758,15 @@ async function reviewViaMod($: Host, task: string, subtask: string, text: string
     started = true
     agentId = res.agentId
   }
-  // step c: no start by this call: the review this attempt already has, pending or judged; none: today's answer
+  const answer = (reviewRow: string): string => modReviewAnswer({ text, task, subtask, ...(block !== undefined ? { block } : {}), reviewRow })
+  // step c: no start by this call: the review this attempt already has, pending or judged; none: the ledger's review row, else today's answer
   if (!started) {
     agentId = await reviewAgentOf($, task, subtask, latest.attempt, repo)
-    if (agentId === undefined) return undefined
+    if (agentId === undefined) {
+      const row = await ledgerReviewRow($, spawn, latest.attempt, latest.verdictAt)
+      return row === undefined ? undefined : answer(row)
+    }
   }
-  const answer = (reviewRow: string): string => modReviewAnswer({ text, task, subtask, ...(block !== undefined ? { block } : {}), reviewRow })
   const secs = (waited: number): number => Math.floor(waited / 1000)
   let waited = 0
   let stoppedPolls = 0
@@ -8776,7 +8784,8 @@ async function reviewViaMod($: Host, task: string, subtask: string, text: string
     const running = id !== undefined && (await agentList($)).some(a => a.id === id && a.status === 'running')
     const step0 = reviewWaitStep({ ...(reviewRow !== undefined ? { reviewRow } : {}), known: id !== undefined, running, stoppedPolls, waitedMs: waited, leftMs })
     if (step0.kind === 'row') return answer(step0.text)
-    if (step0.kind === 'stopped') return answer(reviewerStopped(label, latest.sha ?? ''))
+    // MOD-459 (#695): the reviewer's record is gone but its ledger review row is there: that row, not "the reviewer stopped"
+    if (step0.kind === 'stopped') return answer((await ledgerReviewRow($, spawn, latest.attempt, latest.verdictAt)) ?? reviewerStopped(label, latest.sha ?? ''))
     if (step0.kind === 'timeout') return answer(reviewStillRunning(label, secs(waited)))
     stoppedPolls = step0.stoppedPolls
     const step = Math.min(pollStep(waited), leftMs - waited)
@@ -9112,7 +9121,7 @@ async function pendingResumeOf($: Host, spawn: SpawnRecord, agentId: string): Pr
 async function recordResume($: Host, spawn: SpawnRecord, records: readonly AttemptRecord[], agentId: string): Promise<SpawnRecord> {
   const lane = laneOf(spawn)
   const t = await now($)
-  const attempt = nextAttempt(records, spawn.subtask, lane)
+  const attempt = await nextAttemptFloored($, records, spawn.task, spawn.subtask, lane)
   // MOD-279: a resume of an attempt that explored keeps the alias and effort it explored at (its record, and so its started row and its steps)
   const origin = attemptsFor(records, spawn.subtask, lane).find(r => r.attempt === spawn.lineage && r.explore && r.effort !== undefined)
   // MOD-316: a resume carries the base its spawn was cut from
@@ -9289,7 +9298,7 @@ function spawnOfRow(row: SpawnRow): SpawnRecord {
  * `reviewed`: the ledger already holds a review row for the attempt (a review is not started twice). Undefined when the ledger has no
  * spawn row for it or no verdict row after it.
  */
-async function judgedFromLedger($: Host, task: string, subtask: string): Promise<{ latest: { attempt: number; sha?: string; agentId?: string; toolUseId?: string; verdict: string }; spawn: SpawnRecord; reviewed: boolean } | undefined> {
+async function judgedFromLedger($: Host, task: string, subtask: string): Promise<{ latest: { attempt: number; sha?: string; agentId?: string; toolUseId?: string; verdict: string; verdictAt?: number }; spawn: SpawnRecord; reviewed: boolean } | undefined> {
   const { rows } = await ledgerOf($)
   const row = latestSpawnRow(rows, { task, subtask })
   if (!row) return undefined
@@ -9303,10 +9312,46 @@ async function judgedFromLedger($: Host, task: string, subtask: string): Promise
       ...(typeof v.sha === 'string' && v.sha !== '' ? { sha: v.sha } : {}),
       ...(row.agentId ? { agentId: row.agentId } : {}),
       ...(row.toolUseId ? { toolUseId: row.toolUseId } : {}),
+      ...(typeof v.at === 'number' ? { verdictAt: v.at } : {}),
     },
     spawn: spawnOfRow(row),
     reviewed: rows.slice(at < 0 ? 0 : at + 1).some(r => r.kind === 'review' && r.task === row.task && (r.subtask ?? 'main') === row.subtask && r.attempt === row.attempt && !r.replay),
   }
+}
+
+/**
+ * MOD-459 (#695): the number a new spawn of a task takes. The store's ladder when it holds an attempt of the lane (or the lane is a
+ * replay): nextAttempt. Else one above the ledger's floor for the task, so a re-dispatch after a lost store record numbers on from the
+ * ledger. A failed ledger read gives 1. The budget count is not floored: a re-dispatch after a loss gets a fresh budget.
+ */
+async function nextAttemptFloored($: Host, records: readonly AttemptRecord[], task: string, subtask: string, lane?: Lane): Promise<number> {
+  if (lane?.replay || attemptsFor(records, subtask, lane).length > 0) return nextAttempt(records, subtask, lane)
+  try {
+    const { rows } = await ledgerOf($)
+    return Math.max(1, ledgerAttemptFloor(rows, task, subtask) + 1)
+  } catch (err) {
+    debug($, `attempt: ledger not read for ${task} ${subtask}: ${String(err)}`)
+    return 1
+  }
+}
+
+/**
+ * MOD-459 (#695): the review row of an attempt whose reviewer's store record is gone, from the ledger: the newest review row for the
+ * attempt judged after its verdict (`verdictAt` when the caller has it, else the ledger's verdict row). Its line is the stored review
+ * row's (reviewLine, with the spawn's budget and alias) and the ledger tail; its refuted lines follow on their own lines. Undefined
+ * when the ledger holds no such row.
+ */
+async function ledgerReviewRow($: Host, spawn: SpawnRecord, attempt: number, verdictAt: number | undefined): Promise<string | undefined> {
+  const { rows } = await ledgerOf($)
+  const after = verdictAt ?? verdictAtOf(rows, spawn.task, spawn.subtask, attempt)
+  if (after === undefined) return undefined
+  const r = reviewRowOf(rows, { task: spawn.task, subtask: spawn.subtask, attempt, after })
+  if (!r) return undefined
+  const counts = r.review as ReviewTally
+  const usd = typeof r.usd === 'number' ? r.usd : undefined
+  const line = withTail(reviewLine({ task: taskLabel(spawn.task, spawn.subtask), attempt, budget: spawn.budget, alias: spawn.alias, glyph: glyphOf(spawn.alias), ...(usd !== undefined ? { usd } : {}), counts, next: typeof r.next === 'string' ? r.next : '' }), fallbackTail('ledger'))
+  const refuted = Array.isArray(r.refutedLines) ? r.refutedLines.filter((x): x is string => typeof x === 'string') : []
+  return [line, ...refuted].join('\n')
 }
 
 // ---- part 5D: the git guard ---------------------------------------------------------------
@@ -9875,7 +9920,7 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
     const priorRecords = (await loadAttempts($, { task: id, ...(target ? { repo: target.path } : {}) })).filter(r => (r as HereRecord).adhoc !== true)
     const exploring = explorationOf({
       task: id,
-      attempt: nextAttempt(priorRecords, 'main'),
+      attempt: await nextAttemptFloored($, priorRecords, id, 'main'),
       cardCls: { name: className, kind: classKind, hasEffort: typeof card.fields.effort === 'string' && card.fields.effort.trim() !== '', hasReason: cleanReason(card.fields.tier_reason) !== '' || cleanReason(card.fields.effort_reason) !== '' },
       tier,
       alias: alias as Alias,
@@ -11303,7 +11348,7 @@ async function decideSpawn($: Host, e: SpawnEvent, start: (alias: string, cwd?: 
     let { tier, alias } = picked
     // GH-1 item 8: fable asked for (tier map, caller, or the brief's model=) and opus spawned is said out loud
     const fableAsked = fableRequested(alias, fableRewritten, header?.model)
-    const attempt = adhoc ? 1 : nextAttempt(records, subtask, lane)
+    const attempt = adhoc ? 1 : await nextAttemptFloored($, records, task, subtask, lane)
     // MOD-274: the card's class, and the small share of first attempts that run one step below the default to teach the ledger
     const cardCls = adhoc || lane ? undefined : await step(storeGet<CardClassRecord>($, K.cardClass(task, await cardRepo($, p.repo))))
     let explored: ExplorePlan | undefined
@@ -11709,7 +11754,7 @@ async function prepareSpawn($: Host, o: { briefPath: string; subagentType: strin
   const call = spawnCall({ label: p.label, tier, alias, subagentType: p.subagentType, briefPath: o.briefPath })
   const gate = await gateSpawn($, p, { prompt, description: call.description, subagentType: p.subagentType, model: alias }, false, o.looked === true)
   if ('deny' in gate) return gate
-  return { call, tier, alias, source: pick.source, attempt: nextAttempt(p.records, p.subtask, p.lane), budget: p.budget }
+  return { call, tier, alias, source: pick.source, attempt: await nextAttemptFloored($, p.records, p.task, p.subtask, p.lane), budget: p.budget }
 }
 
 /**

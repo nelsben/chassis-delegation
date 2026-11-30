@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **After a lost store record, the next attempt is numbered from the ledger instead of starting at 1, and a reviewer whose record is gone is answered from its ledger row instead of "the reviewer stopped".** (MOD-459, #695)
 - **A task waiting on its review or merge keeps its records through a store prune, and with `reviewSpawn` mod the verdict tool rebuilds a pruned attempt from the ledger.** (MOD-456, #662)
 - **A plugin reload keeps the mod's held wakes and holds.** A watched folder that reloads mid-session no longer drops a verdict wake, the usage-limit hold, the effort nudge, the issue-comment dedupe, announced ready rows or stall timers, and the brain is told once when a reload happened while a worker ran. (MOD-454, #664)
 - **`/delegation update` knows a watched folder reloads on its own.** With `CLAUDE_CODE_PLUGIN_DIR_WATCH=1` it no longer says to reload the window, and without it the reload text names the switch. (MOD-455, #665)
