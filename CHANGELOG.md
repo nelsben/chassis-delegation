@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **An attempt numbered past its budget prints as `attempt 4 (budget 2)`, not `4/2`.** The number is the attempt's place on the ladder, which also counts verify runs and blocked runs; rows within the budget are unchanged. (MOD-464, #700)
 - **The store no longer fills with per-worker path lists.** The lists of paths a worker wrote, of paths changed beside it and of paths changed while two workers ran are deleted when their task is merged or accepted, and a long list is folded to folders instead of being cut. (MOD-462, #698)
 - **After a lost store record, the next attempt is numbered from the ledger instead of starting at 1, and a reviewer whose record is gone is answered from its ledger row instead of "the reviewer stopped".** (MOD-459, #695)
 - **A task waiting on its review or merge keeps its records through a store prune, and with `reviewSpawn` mod the verdict tool rebuilds a pruned attempt from the ledger.** (MOD-456, #662)

@@ -7,7 +7,7 @@
 // writes. The brain makes its Agent call (the spawn block); at its hand-back the mod
 // reads the closing `[[review]]` block: refuted rows go back to the worker as a
 // resume, anything else (including no block at all) is next=accept. Pure: no `$`.
-import type { ReviewResult } from './attempts'
+import { attemptOf, type ReviewResult } from './attempts'
 import type { SpawnCall } from './dispatch'
 import { extractReport, parseReport } from './brief'
 import type { ReviewMode } from './repoconfig'
@@ -391,7 +391,7 @@ const SAID_CAP = 1500
 export function reviewResumeText(v: { label: string; attempt: number; budget: number; refuted: readonly string[]; said: string; misreported?: readonly string[] }): string {
   const rows = v.refuted.length > 0 ? [...v.refuted] : [cutTo(v.said.trim(), SAID_CAP)]
   return [
-    `chassis-delegation: a reviewer read your hand-back for ${v.label} (attempt ${v.attempt}/${v.budget}) against the diff and refuted ${v.refuted.length > 0 ? `${v.refuted.length} claim${v.refuted.length === 1 ? '' : 's'}` : 'a claim'}:`,
+    `chassis-delegation: a reviewer read your hand-back for ${v.label} (attempt ${attemptOf(v.attempt, v.budget)}) against the diff and refuted ${v.refuted.length > 0 ? `${v.refuted.length} claim${v.refuted.length === 1 ? '' : 's'}` : 'a claim'}:`,
     ...rows,
     ...(v.misreported && v.misreported.length > 0
       ? ['These statements in your hand-back were wrong though the work there is right; change nothing in the work for them and state them correctly in your next hand-back:', ...v.misreported]
@@ -403,7 +403,7 @@ export function reviewResumeText(v: { label: string; attempt: number; budget: nu
 /** The long form of a review's row: `chassis-delegation: review task=T-4 attempt=1/3 confirmed=3 refuted=0 unverifiable=1 usd=~0.05 model=… next=accept`. */
 export function reviewVerdictLine(v: { task: string; attempt: number; budget: number; counts: ReviewCounts | undefined; usd?: number; usdApprox?: boolean; model?: string; next: string }): string {
   return (
-    `chassis-delegation: review task=${v.task} attempt=${v.attempt}/${v.budget}` +
+    `chassis-delegation: review task=${v.task} attempt=${attemptOf(v.attempt, v.budget)}` +
     (v.counts ? ` confirmed=${v.counts.confirmed} refuted=${v.counts.refuted} unverifiable=${v.counts.unverifiable}${v.counts.misreported !== undefined && v.counts.misreported > 0 ? ` misreported=${v.counts.misreported}` : ''}` : '') +
     (v.usd !== undefined && Number.isFinite(v.usd) ? ` usd=${v.usdApprox ? '~' : ''}${v.usd.toFixed(2)}` : '') +
     (v.model ? ` model=${v.model}` : '') +

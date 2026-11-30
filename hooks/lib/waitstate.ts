@@ -1,5 +1,6 @@
 // MOD-99 (#161): a briefed worker that is waiting (its turn ended with no hand-back) wakes the brain once per
 // state, says what it waits on, and says it is stalled once past a ceiling. Pure: no `$`.
+import { attemptOf } from './attempts'
 import { extractReport } from './brief'
 import { detectRateLimit } from './verify'
 
@@ -119,7 +120,7 @@ export function textKey(text: string): string {
 
 /** The row for a recorded pause (the long form; the wait state's text rides under it). */
 export const pauseRow = (p: { task: string; attempt: number; budget: number; n: number; reason: string; waited: number; cap?: number }): string =>
-  `chassis-delegation: verdict=paused task=${p.task} attempt=${p.attempt}/${p.budget} pause=${p.n}/${(p.cap ?? PAUSE_CAP) - 1} next=resume — ${p.reason}\n${waitText(p.task, p.waited)}`
+  `chassis-delegation: verdict=paused task=${p.task} attempt=${attemptOf(p.attempt, p.budget)} pause=${p.n}/${(p.cap ?? PAUSE_CAP) - 1} next=resume — ${p.reason}\n${waitText(p.task, p.waited)}`
 
 /** The row's line for a pause that reached the cap and is charged as an attempt. */
 export const pauseCapLine = (n: number, attempt: number, cap: number = PAUSE_CAP): string =>

@@ -49,6 +49,7 @@ import {
   taskLabel,
   type AttemptRecord,
   type Lane,
+  attemptOf,
   isResumeAfterJudged,
   readLine,
   readRecord,
@@ -8053,7 +8054,7 @@ async function pausedHandback($: Host, spawn: SpawnRecord, pause: Pause, n: numb
   const t = await now($)
   const since = spawn.agentId ? waitStates.get(spawn.agentId)?.since : undefined
   const full = pauseRow({ task: label, attempt: spawn.attempt, budget: spawn.budget, n, reason: pause.reason, waited: since !== undefined ? t - since : 0, cap })
-  const quiet = `chassis-delegation: ${label} attempt ${spawn.attempt}/${spawn.budget} paused (${n}/${cap - 1}) · ${waitText(label, since !== undefined ? t - since : 0)} · next=resume — ${pause.reason}`
+  const quiet = `chassis-delegation: ${label} attempt ${attemptOf(spawn.attempt, spawn.budget)} paused (${n}/${cap - 1}) · ${waitText(label, since !== undefined ? t - since : 0)} · next=resume — ${pause.reason}`
   const { verdictSpawn: _vsp, ...heldRec } = (await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn
   await storeSet($, K.spawn(spawn.key), { ...heldRec, verdictAttempt: spawn.attempt, lastFailed: false, verdictBlock: full, verdictLine: quiet, pauses: n, pausedAs: textKey(text) })
   await setLastVerdict($, { task: label, attempt: spawn.attempt, verdict: 'paused', next: 'resume', at: t, text: full })
@@ -10125,7 +10126,7 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
     const s = await spawnSelf($, { prompt: prepared.call.prompt, description: prepared.call.description, subagentType, model: prepared.alias, cwd: worktree, startedBy: 'mod' })
     if (s.deny === undefined) {
       startedByMod = true
-      out.push(`4. started: ${subagentType} on ${prepared.alias} · tier=${prepared.tier} (${prepared.source}) · attempt ${prepared.attempt}/${prepared.budget} · agent ${s.agentId ?? 'unknown'}`)
+      out.push(`4. started: ${subagentType} on ${prepared.alias} · tier=${prepared.tier} (${prepared.source}) · attempt ${attemptOf(prepared.attempt, prepared.budget)} · agent ${s.agentId ?? 'unknown'}`)
       out.push(`brief ${briefPath} · ${place} · branch ${branch} · tier=${prepared.tier} → ${prepared.alias}`)
       out.push(s.agentId !== undefined
         ? `The worker runs in the background and its hand-back wakes this session. To resume it, SendMessage to ${s.agentId}.`
@@ -10134,7 +10135,7 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
   }
   if (!startedByMod) {
     // GH-104: the line says what the spawn spends: the model and the attempt of the budget
-    out.push(`4. spawn prepared: ${subagentType} on ${prepared.alias} · tier=${prepared.tier} (${prepared.source}) · attempt ${prepared.attempt}/${prepared.budget} — nothing runs until the Agent call below is made`)
+    out.push(`4. spawn prepared: ${subagentType} on ${prepared.alias} · tier=${prepared.tier} (${prepared.source}) · attempt ${attemptOf(prepared.attempt, prepared.budget)} — nothing runs until the Agent call below is made`)
     out.push(`brief ${briefPath} · ${place} · branch ${branch} · tier=${prepared.tier} → ${prepared.alias}`)
     out.push('', spawnBlock(prepared.call))
     if (refusedWhy !== undefined) out.push(`note: the mod could not start the worker (${(refusedWhy.split('\n')[0] ?? '').slice(0, 200)}); make this Agent call`)
@@ -10289,7 +10290,7 @@ async function runVerifyDispatch($: Host, id: string, sha: string): Promise<stri
   }
   const rendered = await finalize($, spawn, report)
   await mirrorVerifyReview($, spawn, rendered)
-  const rejudged = target.rejudge ? [`re-judging attempt ${attempt}/${spawn.budget} at ${sha}`] : []
+  const rejudged = target.rejudge ? [`re-judging attempt ${attemptOf(attempt, spawn.budget)} at ${sha}`] : []
   return [...rejudged, ...(redNote ? [redNote] : []), `${head}: no spawn — the verifier ran on ${here ? `the shared checkout ${root}` : `worktree ${repo}`} at ${sha.slice(0, 7)} (base ${delta.base})`, `synthetic report: ${report}`, rendered.full].join('\n')
 }
 

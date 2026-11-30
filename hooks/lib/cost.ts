@@ -3,6 +3,8 @@
 // the dollars come from a built-in price table keyed by model id prefix.
 // Pure: no `$`.
 
+import { attemptOf } from './attempts'
+
 export type Tokens = {
   in: number
   out: number
@@ -171,7 +173,7 @@ export const OVER_SPEND_NEXT = (task: string): string => `check the worktree (wo
 
 /** The over-spend row: `chassis-delegation: T-1 attempt 1/3 over-spend · $4.20 of $2 · next=…`. */
 export const overSpendLine = (v: { label: string; task: string; attempt: number; budget: number; usd: number; spend: number }): string =>
-  `chassis-delegation: ${v.label} attempt ${v.attempt}/${v.budget} over-spend · $${v.usd.toFixed(2)} of ${dollars(v.spend)} · next=${OVER_SPEND_NEXT(v.task)}`
+  `chassis-delegation: ${v.label} attempt ${attemptOf(v.attempt, v.budget)} over-spend · $${v.usd.toFixed(2)} of ${dollars(v.spend)} · next=${OVER_SPEND_NEXT(v.task)}`
 
 /** `T-6 $3.10` — a live worker with its running cost (the label alone while nothing is measured). */
 export const liveWorker = (label: string, usd: number | null | undefined): string => (usd === undefined || usd === null ? label : `${label} $${usd.toFixed(2)}`)

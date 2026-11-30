@@ -174,6 +174,13 @@ export const attemptsFor = (records: readonly AttemptRecord[], subtask: string, 
 export const budgetCount = (records: readonly AttemptRecord[], subtask: string, lane?: Lane): number =>
   attemptsFor(records, subtask, lane).filter(r => !(r.explore && recordFailed(r)) && r.blocked === undefined && r.kind !== 'verify').length
 
+/**
+ * MOD-464 (#700): an attempt's text in a row. The attempt number is its place on the ladder, which also counts verify
+ * runs, blocked runs and failed exploring runs; the budget does not. Within the budget it is `2/2`; past it, `4 (budget 2)`,
+ * so a ladder number above the budget does not read as a broken budget.
+ */
+export const attemptOf = (attempt: number, budget: number): string => (attempt > budget ? `${attempt} (budget ${budget})` : `${attempt}/${budget}`)
+
 /** MOD-21: the reviewer attempts of a subtask (any attempt reviewed), oldest first. */
 export const reviewsFor = (records: readonly AttemptRecord[], subtask: string, lane?: Lane): AttemptRecord[] =>
   records.filter(r => r.kind === 'review' && r.subtask === subtask && inLane(r, lane))
