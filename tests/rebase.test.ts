@@ -3,6 +3,9 @@ import { test } from './harness'
 import { world, spawnInput, turnInput, ROOT, SCRATCH, type RunAnswer } from './harness'
 import { VERDICT_TOOL_NAME } from '../hooks/lib/verdicttool'
 
+// MOD-461: a 60 s timeout for these engine tests: two of them hit the 20 s harness limit once under load (issue #697).
+const SLOW = { timeoutMs: 60000 }
+
 // MOD-291: a rebase of a judged task's branch is not an attempt: the verdict tool reports the last verdict at the new sha
 // (`rebased to <sha>`), and a head with new commits on another tree is `unverified work`, charged to nobody.
 const BRIEF = `${SCRATCH}/briefs/T-4.brief.md`
@@ -44,7 +47,7 @@ const setup = (on: any) => {
 }
 
 describe('MOD-291: a moved head after a consistent verdict', () => {
-  test('a rebase (same tree, new sha): the verdict says rebased, and the attempt count does not move', { options: { ...GM } }, async ($, on) => {
+  test('a rebase (same tree, new sha): the verdict says rebased, and the attempt count does not move', { options: { ...GM }, ...SLOW }, async ($, on) => {
     const w = setup(on)
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT))
@@ -58,7 +61,7 @@ describe('MOD-291: a moved head after a consistent verdict', () => {
     expect(w.appended.length).toBe(before)
   })
 
-  test('new commits on another tree: unverified work is named, dispatch verify= names the head, and no attempt is charged', { options: { ...GM } }, async ($, on) => {
+  test('new commits on another tree: unverified work is named, dispatch verify= names the head, and no attempt is charged', { options: { ...GM }, ...SLOW }, async ($, on) => {
     const w = setup(on)
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT))

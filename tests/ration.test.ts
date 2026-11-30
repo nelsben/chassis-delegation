@@ -4,6 +4,9 @@ import { test } from './harness'
 import { world, sessionStart, spawnInput, NOW } from './harness'
 import { dayKey } from '../hooks/lib/ration'
 
+// MOD-461: a 60 s timeout for these engine tests: two of them hit the 20 s harness limit once under load (issue #697).
+const SLOW = { timeoutMs: 60000 }
+
 const DAY = 86_400_000
 const HOUR = 3_600_000
 const RED = 'chassis-delegation'
@@ -55,7 +58,7 @@ const sec = (ms: number) => Math.round(ms / 1000)
 const text = (r: { text?: unknown }) => String(r.text)
 
 describe('MOD-133: the ration bar in the band', () => {
-  test('a measure with seven_day 41% writes the day record and the band draws the bar, with no live line', { options: { rationDaily: 8.4 } }, async ($, on) => {
+  test('a measure with seven_day 41% writes the day record and the band draws the bar, with no live line', { options: { rationDaily: 8.4 }, ...SLOW }, async ($, on) => {
     const seen = bottom(on)
     const now = eveningAt()
     const resetsAt = now + 4.5 * DAY
@@ -76,7 +79,7 @@ describe('MOD-133: the ration bar in the band', () => {
     }
   })
 
-  test('pace-to-reset by default: the first reading of the day starts it, a second raises used', async ($, on) => {
+  test('pace-to-reset by default: the first reading of the day starts it, a second raises used', SLOW, async ($, on) => {
     const seen = bottom(on)
     const w = world(on)
     await $.session.start(sessionStart)
@@ -90,7 +93,7 @@ describe('MOD-133: the ration bar in the band', () => {
     expect(await bandHas(await band($), /^55% left · resets 4d 12h · today 4\.0\/9\.8 · (on pace|ahead by [\d.]+)$/)).toBe(true)
   })
 
-  test('one write per measure whose readings changed; the same readings write nothing', async ($, on) => {
+  test('one write per measure whose readings changed; the same readings write nothing', SLOW, async ($, on) => {
     bottom(on)
     const w = world(on)
     await $.session.start(sessionStart)
@@ -104,7 +107,7 @@ describe('MOD-133: the ration bar in the band', () => {
     expect(w.store.has(keyOf('seven_day', now))).toBe(false)
   })
 
-  test('the first measure of a session reads the usage windows when the event carries none', async ($, on) => {
+  test('the first measure of a session reads the usage windows when the event carries none', SLOW, async ($, on) => {
     const seen = bottom(on)
     const w = world(on)
     await $.session.start(sessionStart)
@@ -114,7 +117,7 @@ describe('MOD-133: the ration bar in the band', () => {
     expect(await bandHas(await band($), /^59% left · resets 4d 12h · today/)).toBe(true)
   })
 
-  test('ration: off passes the band on', { options: { ration: 'off' } }, async ($, on) => {
+  test('ration: off passes the band on', { options: { ration: 'off' }, ...SLOW }, async ($, on) => {
     const seen = bottom(on)
     const w = world(on)
     await $.session.start(sessionStart)
@@ -124,7 +127,7 @@ describe('MOD-133: the ration bar in the band', () => {
     expect(await footer($, seen)).toEqual([FOCUS])
   })
 
-  test('ration: five_hour reads the five-hour window, one cell per hour', { options: { ration: 'five_hour' } }, async ($, on) => {
+  test('ration: five_hour reads the five-hour window, one cell per hour', { options: { ration: 'five_hour' }, ...SLOW }, async ($, on) => {
     const seen = bottom(on)
     const w = world(on)
     await $.session.start(sessionStart)
@@ -136,7 +139,7 @@ describe('MOD-133: the ration bar in the band', () => {
     expect(await ui.find({ key: 'ration-cell-1' })).toBeUndefined()
   })
 
-  test('with no reading, or a survey showing, the band passes on', async ($, on) => {
+  test('with no reading, or a survey showing, the band passes on', SLOW, async ($, on) => {
     const seen = bottom(on)
     const w = world(on)
     await $.session.start(sessionStart)
@@ -150,7 +153,7 @@ describe('MOD-133: the ration bar in the band', () => {
     void w
   })
 
-  test('a second measure the same day changes the band text', async ($, on) => {
+  test('a second measure the same day changes the band text', SLOW, async ($, on) => {
     bottom(on)
     world(on)
     await $.session.start(sessionStart)
@@ -161,7 +164,7 @@ describe('MOD-133: the ration bar in the band', () => {
     expect(await bandHas(await band($), /^55% left/)).toBe(true)
   })
 
-  test('dashboardBand true with a live worker holds the ration row and the live line', { options: { dashboardBand: true } }, async ($, on) => {
+  test('dashboardBand true with a live worker holds the ration row and the live line', { options: { dashboardBand: true }, ...SLOW }, async ($, on) => {
     bottom(on)
     world(on, { listAgents: true })
     await $.session.start(sessionStart)
@@ -176,7 +179,7 @@ describe('MOD-133: the ration bar in the band', () => {
 })
 
 describe('MOD-128: /delegation ration, the summary and the Spend tile', () => {
-  test('/delegation ration prints the report; the summary has one ration line', async ($, on) => {
+  test('/delegation ration prints the report; the summary has one ration line', SLOW, async ($, on) => {
     bottom(on)
     const w = world(on)
     await $.session.start(sessionStart)
@@ -191,7 +194,7 @@ describe('MOD-128: /delegation ration, the summary and the Spend tile', () => {
     expect(summary.split('\n').filter(l => l.startsWith('ration: '))).toEqual(['ration: ██▉░░░░ 41% · day 3/7 · today 0.0/9.8 · on pace'])
   })
 
-  test('the Spend tile names the window the host reported', async ($, on) => {
+  test('the Spend tile names the window the host reported', SLOW, async ($, on) => {
     bottom(on)
     const w = world(on)
     await $.session.start(sessionStart)
@@ -203,7 +206,7 @@ describe('MOD-128: /delegation ration, the summary and the Spend tile', () => {
 })
 
 describe('MOD-128: the pane bar', () => {
-  test('seven cells, coloured by how each day went; unknown days dim with a question mark', { options: { rationDaily: 10 } }, async ($, on) => {
+  test('seven cells, coloured by how each day went; unknown days dim with a question mark', { options: { rationDaily: 10 }, ...SLOW }, async ($, on) => {
     bottom(on)
     const now = eveningAt()
     const resetsAt = now + 2.5 * DAY // day 5 of 7
@@ -227,7 +230,7 @@ describe('MOD-128: the pane bar', () => {
 })
 
 describe('MOD-128: the host status line and the band are retired from the defaults', () => {
-  test('$.ui.status is never called with text across a session; one clearing call at the start', async ($, on) => {
+  test('$.ui.status is never called with text across a session; one clearing call at the start', SLOW, async ($, on) => {
     bottom(on)
     const w = world(on, { listAgents: true })
     await $.session.start(sessionStart)
@@ -247,14 +250,14 @@ describe('MOD-128: the host status line and the band are retired from the defaul
       return undefined
     }
   }
-  test('the band is not drawn on defaults', async ($, on) => {
+  test('the band is not drawn on defaults', SLOW, async ($, on) => {
     bottom(on)
     const w = world(on)
     queued(w)
     await $.session.start(sessionStart)
     expect(await band($)).toBeUndefined()
   })
-  test('the band is drawn with dashboardBand true', { options: { dashboardBand: true } }, async ($, on) => {
+  test('the band is drawn with dashboardBand true', { options: { dashboardBand: true }, ...SLOW }, async ($, on) => {
     bottom(on)
     const w = world(on)
     queued(w)
