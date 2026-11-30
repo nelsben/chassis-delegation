@@ -6,6 +6,7 @@
 //   full            part 1's multi-line row (the verdict line + claim lines)
 //   silent          no row at all; a toast; the brain reads the store
 
+import { attemptOf } from './attempts'
 import { aliasLabel } from './tier'
 import { reviewClause, type ReviewTally } from './review'
 
@@ -126,7 +127,7 @@ export function quietLine(v: QuietInput): string {
   const reason = verdictReason(v.verdict, v.lines)
   const gateNote = v.verdict === 'consistent' && v.reportGate === 'fail' ? ' (report gate=fail)' : ''
   const label = v.noRepo ? ' (no repo)' : ''
-  const parts = [`chassis-delegation: ${v.task} attempt ${v.attempt}/${v.budget} ${v.verdict}${label}${gateNote}${reason ? ` ${reason}` : ''}`]
+  const parts = [`chassis-delegation: ${v.task} attempt ${attemptOf(v.attempt, v.budget)} ${v.verdict}${label}${gateNote}${reason ? ` ${reason}` : ''}`]
   if (v.alias) parts.push(`${v.glyph ? `${v.glyph} ` : ''}${aliasLabel(v.alias)}`)
   if (v.usd !== undefined && Number.isFinite(v.usd)) parts.push(`${v.usdApprox ? '~' : ''}$${v.usd.toFixed(2)}`)
   if (v.advisor) parts.push(v.advisor.replace(/^ · /, ''))
@@ -156,7 +157,7 @@ export type ReviewLineInput = {
  * The refuted rows, when there are any, go on lines of their own under it.
  */
 export function reviewLine(v: ReviewLineInput): string {
-  const parts = [`chassis-delegation: ${v.task} attempt ${v.attempt}/${v.budget} reviewed`]
+  const parts = [`chassis-delegation: ${v.task} attempt ${attemptOf(v.attempt, v.budget)} reviewed`]
   if (v.alias) parts.push(`${v.glyph ? `${v.glyph} ` : ''}${aliasLabel(v.alias)}`)
   if (v.usd !== undefined && Number.isFinite(v.usd)) parts.push(`${v.usdApprox ? '~' : ''}$${v.usd.toFixed(2)}`)
   parts.push(reviewClause(v.counts, v.recheck))

@@ -4,7 +4,7 @@
 // respawn or an auto-resume, and the synthetic report `--verify` judges. Pure:
 // no `$` (git runs through an injected `exec`).
 import { extractReport } from './brief'
-import { escalatesOn, ESCALATING_CLAIMS } from './attempts'
+import { attemptOf, escalatesOn, ESCALATING_CLAIMS } from './attempts'
 import { parseClaimLine, type ClaimLine } from './quiet'
 import { nextTier, type Tier } from './tier'
 import { BASE_REFS, type ExecOut } from './verify-native'
@@ -353,7 +353,7 @@ export function gateNotRerun(lines: readonly string[]): string | undefined {
  */
 /** MOD-300: the verdict row's attempt text; a verify record names the counted attempts (`2 (verify, counted 1/2)`), so the number matches the budget check. */
 export const attemptFraction = (v: { attempt: number; budget: number; kind?: string; counted?: number }): string =>
-  v.kind === 'verify' && v.counted !== undefined ? `${v.attempt} (verify, counted ${v.counted}/${v.budget})` : `${v.attempt}/${v.budget}`
+  v.kind === 'verify' && v.counted !== undefined ? `${v.attempt} (verify, counted ${v.counted}/${v.budget})` : attemptOf(v.attempt, v.budget)
 
 export const verdictLine = (v: { verdict: Verdict; task: string; attempt: number; budget: number; kind?: string; counted?: number; next: string; usd?: number; usdApprox?: boolean; model?: string; allow?: readonly string[]; gateNotRerun?: string; explore?: string; advisor?: string }): string =>
   `chassis-delegation: verdict=${v.verdict} task=${v.task} attempt=${attemptFraction(v)}` +
@@ -412,13 +412,13 @@ export const isProveResume = (verdict: Verdict, reportGate?: string): boolean =>
 export function resumeText(v: { verdict: Verdict; task: string; attempt: number; budget: number; lines: readonly string[]; prove?: boolean }): string {
   if (v.prove) {
     return [
-      `chassis-delegation: your hand-back for ${v.task} (attempt ${v.attempt}/${v.budget}) came back unverified. These claims could not be checked:`,
+      `chassis-delegation: your hand-back for ${v.task} (attempt ${attemptOf(v.attempt, v.budget)}) came back unverified. These claims could not be checked:`,
       ...uncheckedClaimLines(v.lines),
       'Prove each one in the same worktree (commit what is uncommitted, name the evidence the claim needs), re-run the gate, and end with a fresh [[report v=1 …]] line.',
     ].join('\n')
   }
   return [
-    `chassis-delegation: your hand-back for ${v.task} (attempt ${v.attempt}/${v.budget}) came back ${v.verdict}. The verifier said:`,
+    `chassis-delegation: your hand-back for ${v.task} (attempt ${attemptOf(v.attempt, v.budget)}) came back ${v.verdict}. The verifier said:`,
     ...v.lines,
     'Fix what failed in the same worktree, re-run the gate, commit, and end with a fresh [[report v=1 …]] line.',
   ].join('\n')

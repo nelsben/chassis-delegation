@@ -1308,7 +1308,7 @@ describe('MOD-1: one proof of red per task, and --verify at the last attempt\'s 
     gate.v = 1
     await $.turn.complete(turnInput('agent-4', 'Again.\n' + REPORT('4444444', RED_1)))
     expect(rows(w)).toHaveLength(4)
-    expect(rows(w)[3]).toContain('verdict=refuted task=T-4 attempt=4/3')
+    expect(rows(w)[3]).toContain('verdict=refuted task=T-4 attempt=4 (budget 3)')
     expect(rows(w)[3]).toContain('next=stop — budget exhausted')
     expect(ledgerRows(w).filter(r => r.kind !== 'advisor-cue')).toHaveLength(4) // MOD-367: the refuted attempt 4 also writes one advisor-cue row
   })

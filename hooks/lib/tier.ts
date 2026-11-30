@@ -7,6 +7,8 @@
 // gate=fail) is escalated one tier above that attempt (never below the brief's
 // own tier); a respawn after a no-report is held at that attempt's tier (GH-104).
 
+import { attemptOf } from './attempts'
+
 export type Tier = 'economy' | 'standard' | 'frontier' | 'premium'
 export type Alias = 'haiku' | 'sonnet' | 'opus' | 'fable'
 /** MOD-21: `review` is a reviewer's pick: one tier below the worker's (or the reviewTier option's). */
@@ -194,7 +196,7 @@ export type AttemptOf = { attempt: number; budget: number }
  * surprise: `tier=standard → sonnet (brief) · attempt 2/3`.
  */
 export function noticeText(pick: TierPick, alias: Alias, fableAsked: boolean, at?: AttemptOf): string {
-  const tail = at ? ` · attempt ${at.attempt}/${at.budget}` : ''
+  const tail = at ? ` · attempt ${attemptOf(at.attempt, at.budget)}` : ''
   if (alias === 'fable') return `tier=${pick.tier} → fable (break-glass; allowFable is on; costs about 2.5x opus) (${pick.source})${tail}`
   if (fableAsked && alias === 'opus') return `tier=${pick.tier === 'premium' ? 'frontier' : pick.tier} → ${alias} (fable requested; fable is never spawned by the mod; ${FABLE_HOW})${tail}`
   return `tier=${pick.tier} → ${alias} (${pick.source})${tail}`

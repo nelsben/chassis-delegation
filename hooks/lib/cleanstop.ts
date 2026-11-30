@@ -222,7 +222,7 @@ export function mergeRejudged(verdicts: readonly VerdictFact[]): VerdictFact[] {
       out.push(v)
       continue
     }
-    const head = /^(?:chassis-delegation: )?(\S+ attempt \d+\/\d+) (refuted(?: on [\w-]+)?)/.exec(prior.line)
+    const head = /^(?:chassis-delegation: )?(\S+ attempt (?:\d+\/\d+|\d+ \(budget \d+\))) (refuted(?: on [\w-]+)?)/.exec(prior.line)
     const said = head ? `${head[1]} ${head[2]}` : `${v.task ?? 'task'} attempt ${v.attempt ?? '?'} refuted`
     out.splice(j, 1)
     out.push({ line: `${said}, then re-judged ${v.verdict} at the same sha (a false refute)`, at: v.at, firstAt: prior.at, task: v.task as string, attempt: v.attempt as number, verdict: v.verdict as string })
