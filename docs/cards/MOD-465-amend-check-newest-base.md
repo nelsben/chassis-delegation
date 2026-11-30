@@ -104,6 +104,19 @@ Run each changed test file alone, `node tests/node/run.mjs`, and `node bin/typec
 - The CHANGELOG line is in.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/newestbase.node.mjs: newestBase with a recorded base X, one ref whose merge-base with the sha is Y, and X an ancestor of Y gives Y
+- Red test: failed before the change (.delegation/MOD-465/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 6 s · verify pass reused at merge
+- Gate node: pass · 2490 pass, 0 fail, 1315 skipped (engine tests: claude plugin test runs them) · 18 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 4 s · verify pass reused at merge
+- Gate test: pass · 2445 pass, 0 fail, Ran 2445 tests across 122 files. [237.95s] · 4 min · verify pass reused at merge
+- Test files changed: 2 (tests/hooks.test.ts, tests/node/newestbase.node.mjs); tests added: 7
+- Worker ran:
+  - `node tests/node/run.mjs` on `tests/node/newestbase.node.mjs` and `tests/node/verify-native.git.node.mjs` alone -> 6 pass and 20 pass
+  - `claude plugin test` -> ran twice. The first run had the one failure described above, the second was 2445 pass, 0 fail; no timeouts, so no gate re-run was neede
+
 ## Review
 
 Brain review (Opus 5.5): diff read whole. newestBase(reads, recorded, sha, refs) in verify-native.ts holds the MOD-272 rule unchanged. If recorded is not an ancestor of sha, it gives recorded. Otherwise the candidates are recorded plus each ref's 40-64 hex merge-base, collapsed in a Set; the first that every other is an ancestor of wins, else recorded. The verifier block now calls it with the same reads in the same order. The is-ancestor check moved from the outer condition into the helper, and no answer still leaves mb as it was. pathsAtBase calls it only after a merge-base line, for the brief's own base= and not for a replay base, with refs BASE_REFS plus the other repo's or this session's baseRef. A failed read gives '' or false. The MOD-272 tests are unchanged and pass. The CHANGELOG line is word for word, under a new Unreleased section (0.9.79 had just shipped).
