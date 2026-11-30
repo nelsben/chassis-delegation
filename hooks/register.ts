@@ -419,6 +419,7 @@ import { allowOf, missingBlocks, missingBlockRefusal, noLocalRefusal, renderLoca
 import { cardsOf, syncCardIndex, type CardIndex } from './lib/cardcache'
 import { capLine as capVerdictLine, listed, packSpawn, packVerdict, unpackSpawn } from './lib/verdicttext'
 import { callOfBlock, engineAtLeast, REVIEW_SPAWN_MIN, modReviewAnswer, olderEngineNote, reviewByModLine, reviewByModOn, reviewerStopped, reviewStillRunning, reviewWaitStep, spawnFailedAnswer, unstartedAnswer, unstartedFailedAnswer, unstartedGoneAnswer, withoutStandIn, workerByModOn } from './lib/reviewspawn'
+import { foldPaths, foldRows, pathsChanged, rowsChanged } from './lib/pathlog'
 import { statusRead, unknownStatusNote } from './lib/statusmap'
 import { abortedDeny, budgetDelay, decisionId, isStopped, outOfTimeDeny, stopper, turns, type Stopper } from './lib/serial'
 import { behindLine, changelogSlice, classifyRoot, codeSkewLine, compareVersions, folderVersion, inDevMods, isVersion, migrateConfig, updateLine, upgradeNote, upgradeSteps, upToDateLine } from './lib/update'
@@ -2333,6 +2334,11 @@ function noteWriteEvent(agentId: string, path: string): void {
 
 /** MOD-217: the most paths one worker's write log holds. */
 const WRITE_LOG_CAP = 2000
+/** MOD-462 (#698): the most paths a worker's foreign list holds; past it the list is folded to folders. */
+const FOREIGN_LOG_CAP = 200
+/** MOD-462: the most paths one `who` of a worker's both list holds, and the most rows the list holds. */
+const BOTH_PAIR_CAP = 50
+const BOTH_LOG_CAP = 200
 
 /**
  * MOD-217: a recorded worker's Edit, Write, MultiEdit and NotebookEdit file_path, and the paths bashWrites finds in
@@ -2369,18 +2375,34 @@ async function noteWrites($: Host, e: { tool: unknown; agentId?: string }, extra
     if (foreign.length > 0) {
       const fkey = K.foreign(e.agentId)
       const fhad = (await storeGet<string[]>($, fkey)) ?? []
-      const flog = [...new Set([...fhad, ...foreign])].slice(0, WRITE_LOG_CAP)
-      if (flog.length > fhad.length) await storeSet($, fkey, flog)
+      const flog = foldPaths([...new Set([...fhad, ...foreign])], FOREIGN_LOG_CAP)
+      if (pathsChanged(flog, fhad)) await storeSet($, fkey, flog)
     }
     const paths = [...raw.flatMap(norm), ...charged]
     if (paths.length === 0) return
     for (const path of paths) noteWriteEvent(e.agentId, path)
     const key = K.writes(e.agentId)
     const had = (await storeGet<string[]>($, key)) ?? []
-    const log = [...new Set([...had, ...paths])].slice(0, WRITE_LOG_CAP)
-    if (log.length > had.length) await storeSet($, key, log)
+    const log = foldPaths([...new Set([...had, ...paths])], WRITE_LOG_CAP)
+    if (pathsChanged(log, had)) await storeSet($, key, log)
   } catch (err) {
     debug($, `write log not kept: ${String(err)}`)
+  }
+}
+
+/**
+ * MOD-462 (#698): deletes the writes, foreign and both lists of every distinct agent among a task's attempt records, once
+ * the task is merged or accepted: the verifier reads them only to judge that worker's own hand-back. A failed delete is a debug line.
+ */
+async function dropPathLogs($: Host, records: readonly { agentId?: string | undefined }[]): Promise<void> {
+  for (const id of new Set(records.map(r => r.agentId).filter((a): a is string => typeof a === 'string' && a !== ''))) {
+    for (const key of [K.writes(id), K.foreign(id), K.both(id)]) {
+      try {
+        await $.store.delete(key)
+      } catch (err) {
+        debug($, `store.delete ${key} failed: ${String(err)}`)
+      }
+    }
   }
 }
 
@@ -2484,7 +2506,8 @@ async function chargedDelta($: Host, before: DeltaSnap, delta: readonly string[]
       const base = win.keys[0] !== undefined ? `${win.keys[0]}/` : ''
       const rows = c.both.map(b => ({ who: `${win.label} and ${b.labels.join(', ')}`, path: base !== '' && b.path.startsWith(base) ? b.path.slice(base.length) : b.path }))
       const seen = new Set(had.map(r => `${r.who}\0${r.path}`))
-      await storeSet($, key, [...had, ...rows.filter(r => !seen.has(`${r.who}\0${r.path}`))].slice(0, WRITE_LOG_CAP))
+      const next = foldRows([...had, ...rows.filter(r => !seen.has(`${r.who}\0${r.path}`))], BOTH_PAIR_CAP, BOTH_LOG_CAP)
+      if (rowsChanged(next, had)) await storeSet($, key, next)
     }
     return c.mine
   } catch (err) {
@@ -4019,6 +4042,7 @@ async function acceptOne($: Host, id: string, note: string): Promise<{ line: str
   const at = await now($)
   await saveAttempts($, task, patchRecord(await loadAttemptsRaw($, task), subtask, last.attempt, { retired: 'accepted', accepted: { ...(note ? { note } : {}), at } }))
   await appendLedger($, { ...acceptRow(last, 'accepted', at), sessionId: await sessionIdOf($) })
+  await dropPathLogs($, records)
   return { line: `accepted ${id} by hand (attempt ${last.attempt})${note ? `: ${note}` : ''}; its owed row is retired`, changed: true }
 }
 
@@ -4793,6 +4817,11 @@ async function finishRecord($: Host, o: { root: string; id: string; def: string;
   const stamp = await brainStampNow($)
   await appendLedger($, { kind: 'merged', task: id, sha, ...(pr ? { pr: Number(pr) } : {}), at: t, ...(sid ? { sessionId: sid } : {}), ...(stamp ? { brain: stamp } : {}) })
   await clearOwed($, id)
+  try {
+    await dropPathLogs($, await loadAttemptsRaw($, { task: id }))
+  } catch (err) {
+    debug($, `${id}: path lists not dropped: ${String(err)}`)
+  }
   if (sid) {
     const list = ((await storeGet<MergedEntry[]>($, K.merged(sid))) ?? []).filter(m => m.task !== id)
     await storeSet($, K.merged(sid), [...list, { task: id, sha, ...(version ? { version } : {}), at: t }].slice(-MERGED_CAP))
