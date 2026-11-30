@@ -6,10 +6,6 @@
 
 - **The ledger records what the adaptive rule would have picked.** Each first attempt that could explore carries `wouldApply`, the pair the rule named for its kind of card at that moment, or `none`; nothing is applied, and the replay script prints how long each pick has held. (MOD-491, #683)
 
-### Changed
-
-- **A spike brief says the findings gate checks its form exactly.** Every question section, the verdict question too, needs a citation of its own, and every flag has its colon right after the word. (#732)
-
 ### Fixed
 
 - **The adaptive rule sees tier-down exploratory cards.** An exploratory card that ran one tier down was left out of the evidence because it ran on the economy tier, so no tier-down pair could be suggested. (#729)
@@ -20,6 +16,7 @@
 ### Changed
 
 - **The adaptive suggestion needs a clearer cost gap.** A cheaper pair is suggested only when its mean cost per confirmed card is under the default's by more than two standard errors of the difference; an equal-cost pair was suggested on about three runs in ten before, and is on about three in a hundred now. (MOD-490, #682)
+- **A spike brief says the findings gate checks its form exactly.** Every question section, the verdict question too, needs a citation of its own, and every flag has its colon right after the word. (#732)
 
 ## 0.9.79 — 2026-11-29
 
