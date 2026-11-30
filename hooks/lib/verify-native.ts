@@ -211,6 +211,34 @@ export type RedClaim = { status: 'held' | 'failed' | 'unchecked'; detail: string
 /** Where the branch delta starts, first that resolves: the remote default branch, then the local one. */
 export const BASE_REFS = ['origin/main', 'main', 'origin/master', 'master'] as const
 
+/** MOD-465: the two git reads `newestBase` makes; the caller owns the git (and any timeout). */
+export type BaseReads = {
+  /** The first line of `git merge-base <a> <b>`; '' when there is none or the read failed. */
+  mergeBase: (a: string, b: string) => Promise<string>
+  /** Whether `git merge-base --is-ancestor <a> <b>` exits 0. */
+  isAncestor: (a: string, b: string) => Promise<boolean>
+}
+
+/**
+ * MOD-272 / MOD-465: the worker rebased onto a newer main, so the recorded merge-base is still the dispatch
+ * commit. The newest of it and merge-base(ref, sha) per ref, the one every other candidate is an ancestor of.
+ * A recorded base that is not an ancestor of the sha, or no single newest candidate, keeps the recorded one.
+ */
+export async function newestBase(reads: BaseReads, recorded: string, sha: string, refs: readonly string[]): Promise<string> {
+  if (!(await reads.isAncestor(recorded, sha))) return recorded
+  const cands = new Set<string>([recorded])
+  for (const ref of refs) {
+    const c = await reads.mergeBase(ref, sha)
+    if (/^[0-9a-f]{40,64}$/i.test(c)) cands.add(c)
+  }
+  for (const c of cands) {
+    let all = true
+    for (const o of cands) if (o !== c && !(await reads.isAncestor(o, c))) all = false
+    if (all) return c
+  }
+  return recorded
+}
+
 export const GATE_OUTPUT_LINES = 8
 // MOD-229: only the fallback when no io.gate is passed (the pure path, through exec); the engine always passes io.gate
 const DEFAULT_GATE_TIMEOUT_MS = 9 * 60 * 1000
@@ -860,23 +888,18 @@ export async function verifyNative(input: NativeInput, io: NativeIo): Promise<Na
       mb = firstLine(await out('merge-base', base, full))
       if (!mb && (await out('rev-parse', '--verify', '--quiet', base)) !== undefined) mb = base
       // MOD-272: the worker rebased onto a newer main; the recorded base is still the dispatch sha, so another
-      // card's merged files would show in the delta. Take the newest of merge-base(recorded, sha) and merge-base(ref, sha)
-      // per ref (every candidate an ancestor of it); no single newest candidate keeps the recorded base. A replay base is unchanged.
-      if (mb && !input.base && contract.base && (await out('merge-base', '--is-ancestor', mb, full)) !== undefined) {
-        const cands = new Set<string>([mb])
-        for (const ref of [...BASE_REFS, ...(input.baseRef?.trim() ? [input.baseRef.trim()] : [])]) {
-          const c = firstLine(await out('merge-base', ref, full))
-          if (/^[0-9a-f]{40,64}$/i.test(c)) cands.add(c)
-        }
-        let newest = ''
-        for (const c of cands) {
-          let all = true
-          for (const o of cands) if (o !== c && (await out('merge-base', '--is-ancestor', o, c)) === undefined) all = false
-          if (all) {
-            newest = c
-            break
-          }
-        }
+      // card's merged files would show in the delta. newestBase takes the newest of merge-base(recorded, sha) and
+      // merge-base(ref, sha) per ref (MOD-465); a replay base is unchanged.
+      if (mb && !input.base && contract.base) {
+        const newest = await newestBase(
+          {
+            mergeBase: async (a, b) => firstLine(await out('merge-base', a, b)),
+            isAncestor: async (a, b) => (await out('merge-base', '--is-ancestor', a, b)) !== undefined,
+          },
+          mb,
+          full,
+          [...BASE_REFS, ...(input.baseRef?.trim() ? [input.baseRef.trim()] : [])],
+        )
         if (newest && newest !== mb) {
           mb = newest
           base = `main (rebased past ${/^[0-9a-f]{40,}$/i.test(contract.base) ? contract.base.slice(0, 7) : contract.base})`
