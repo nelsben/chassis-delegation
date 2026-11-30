@@ -115,6 +115,18 @@ Run each changed test file alone, `node tests/node/run.mjs`, and `node bin/typec
 - The CHANGELOG line is in.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/retentionfloor.node.mjs: over PRESSURE_BYTES with the target out of reach, a closed task whose records are one minute old and that is not in open loses no record
+- Red test: failed before the change (.delegation/MOD-514/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2528 pass, 0 fail, 1322 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2452 pass, 0 fail, Ran 2452 tests across 133 files. [93.13s] · 1.6 min · verify pass reused at merge
+- Test files changed: 3 (tests/node/retentionfloor.node.mjs, tests/node/retentionundated.node.mjs, tests/retention.test.ts); tests added: 16
+- Worker ran:
+  - `node tests/node/run.mjs` on each changed file alone (`retentionfloor.node.mjs` 14 pass, `retentionundated.node.mjs` 10 pass, `retentionhost.node.mjs` 22 pass, 
+
 ## Review
 
 Brain review (Opus 5.5): diff read whole. Three constants exported. openTasks holds a pending attempt for PENDING_HOLD_MS (24 h). Under pressure the undated and young passes run once per floor, 24 h then 1 h, the second only while the store is at or over the target; a task is recent when its newest dated record, over all metas, is strictly under the floor, and neither pass takes a recent task's record or a key already gone. The old pass is unchanged. Review 1 refuted one Done-when line that contradicted Design item 4 (an 8-day record of a task with a fresh attempt goes by the old pass, as before); the card's line was wrong, not the code, so the brain corrected the line in the card and brief and re-verified at the same sha: 17 confirmed, 0 refuted. The CHANGELOG line is word for word, last under the existing Fixed heading. The internals list states the new rules; the "Sizes are measured" paragraph still names only open tasks as holding bytes, a nit left as is.
