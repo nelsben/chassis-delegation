@@ -56,6 +56,12 @@ This is a short note, not a design. It does not consider Managed Agents as a hos
 ## Testing
 
 - Planned: none
+- Red test: none
+- Gate findings: pass · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - ran the repo's own `findingsCheck` (hooks/lib/spike.ts) on the file against the brief's six questions and verdicts adopt, adapt and skip -> ok, 6 answered, 71 c
+  - could not run the `findings` gate through the verifier (it runs at your sha).
 
 ## Review
 
