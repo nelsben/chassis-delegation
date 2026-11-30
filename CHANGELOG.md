@@ -6,6 +6,10 @@
 
 - **The ledger records what the adaptive rule would have picked.** Each first attempt that could explore carries `wouldApply`, the pair the rule named for its kind of card at that moment, or `none`; nothing is applied, and the replay script prints how long each pick has held. (MOD-491, #683)
 
+### Changed
+
+- **A spike brief says the findings gate checks its form exactly.** Every question section, the verdict question too, needs a citation of its own, and every flag has its colon right after the word. (#732)
+
 ### Fixed
 
 - **The adaptive rule sees tier-down exploratory cards.** An exploratory card that ran one tier down was left out of the evidence because it ran on the economy tier, so no tier-down pair could be suggested. (#729)
