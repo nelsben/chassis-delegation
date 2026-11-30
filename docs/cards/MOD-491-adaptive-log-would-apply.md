@@ -127,6 +127,19 @@ Run each changed test file alone and `node bin/typecheck.mjs .` in the foregroun
 - The docs sentence and the CHANGELOG line are in.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/adaptive.node.mjs: wouldApplyOf for an eligible attempt-1 card whose class has a suggestion from the card's own pair gives that suggestion's alias/effort, and gives 'none' when the class has no suggestion
+- Red test: failed before the change (.delegation/MOD-491/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 4 s · verify pass reused at merge
+- Gate node: pass · 2513 pass, 0 fail, 1322 skipped (engine tests: claude plugin test runs them) · 11 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2452 pass, 0 fail, Ran 2452 tests across 133 files. [113.80s] · 1.9 min · verify pass reused at merge
+- Test files changed: 3 (tests/node/adaptive-replay.mjs, tests/node/adaptive.node.mjs, tests/wouldapply.test.ts); tests added: 13
+- Worker ran:
+  - `node tests/node/adaptive-replay.mjs` on a small hand-made ledger -> printed `held: sonnet/low for 28.3 days over 1 cards (since 2026-11-02)` for the class with
+  - the engine suite ran once before the final test-file typing fix and once after at the committed sha -> 2452 pass both times.
+
 ## Review
 
 Brain review (Opus 5.5): source diff read whole. wouldApplyOf is pure and repeats explorePlan's eligibility without the draw. It gives the suggested pair, 'none' when the class has no suggestion or the card does not run the pair the suggestion speaks about, and undefined when the card could not explore. heldRun keeps one row per task (the earliest), takes the trailing run of the same pair, and gives nothing when the latest pick is 'none'. In decideSpawn, the ledger block now also runs when adaptive is not off; explorationOf still gates on explore > 0 itself (reviewer confirmed at register.ts:3557). wouldApply is read with the tier and alias from before exploring, set only after a good ledger read, and written to the record and the spawn row. Nothing about the spawn changes. The engine test seeds a ledger through world() files with no harness change. Until #729 (MOD-512) lands, wouldApplyOf inherits the eligible bug, so tier-down evidence is not seen and a tier-down pair logs 'none'; MOD-512 is blocked on this card for that reason. The misreported row is right (spawn-event rows count too), and it narrows the worker's stated limit rather than finding a defect.
