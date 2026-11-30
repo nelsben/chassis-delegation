@@ -106,6 +106,8 @@ Also moot or new: the "Across attempts" row of the side-by-side table (`docs/wor
 
 ## Q7
 
+Sources the probe rests on: the spawn block without `isolation` (`hooks/lib/dispatch.ts:745-759`), the `agent.spawn` hook that sets `cwd` (`hooks/register.ts:11957`), the mod's git guard (`hooks/register.ts:12023-12046`), the `vcs.isolate` event text (`plugin-authoring/types/claude-code.d.ts:5993-6038`) and the native checks (https://code.claude.com/docs/en/worktrees, "How Claude Code enforces isolation").
+
 The live probe, for the brain to run as a dev mod on engine 2.1.332 or later. Not run here. Use a throwaway git repo as the session's folder, never this repo, so no real checkout is at risk.
 
 Setup (before any step):
