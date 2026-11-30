@@ -41,6 +41,18 @@ Not in this card: the 30-card explore cap (`hooks/lib/explore.ts`), the rescued-
 - The CHANGELOG line is in, word for word.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/adaptive.node.mjs: suggest over default sonnet/medium standard-tier cards and explored tier-down rows (tier economy, explore true, exploreFrom sonnet/medium, haiku/medium) that pass and cost less gives haiku/medium
+- Red test: failed before the change (.delegation/MOD-512/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2514 pass, 0 fail, 1322 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2452 pass, 0 fail, Ran 2452 tests across 133 files. [88.01s] · 88 s · verify pass reused at merge
+- Test files changed: 1 (tests/node/adaptive.node.mjs); tests added: 1
+- Worker ran:
+  - none beyond the gate.
+
 ## Review
 
 Brain review (Opus 5.5): diff read whole. eligible now skips only the tier check for an explored card (`!c.explored && …`); the effortSource and reason checks still apply to every card, and the doc comment says why. The new test builds real tier-down rows (tier economy, haiku/medium, explore true, exploreFrom sonnet/medium) and gets haiku/medium; the same rows without explore give none. The existing all-economy test is unchanged and still gives none, because the default pair's cards drop out. Red: 1 fail before the change. The CHANGELOG line is word for word. The one misreported row (90 s against 88 s) is rounding. This also feeds MOD-491's wouldApply log, which now sees tier-down evidence. Not in this card: the 30-card explore cap and the rate that hides a rescued first attempt, both left open as MOD-467 found.
