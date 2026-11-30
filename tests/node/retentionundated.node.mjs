@@ -44,7 +44,7 @@ describe('MOD-420: the undated pass', () => {
     const plan = run(over(rest), { open: ['T-9'] })
     expect(plan.delete).toEqual([])
   })
-  test('over pressure, a task with a pending attempt younger than the retain time keeps its undated records', () => {
+  test('over pressure, a task with a pending attempt no older than 24 hours keeps its undated records', () => {
     const rest = [
       ['delegation.tasks.T-9@/some/repo', [{ verdict: 'pending', at: NOW - DAY }]],
       ['delegation.postedRow.T-9@/some/repo:1:1', { row: 'r' }],
