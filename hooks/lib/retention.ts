@@ -15,6 +15,12 @@ export const RATION_RETAIN_MS = 14 * 24 * 60 * 60 * 1000
 export const PRESSURE_BYTES = 3.5 * MIB
 /** ... until the store is under this. */
 export const TARGET_BYTES = 3 * MIB
+/** MOD-514: a pending attempt holds its task open this long after its newest timestamp. */
+export const PENDING_HOLD_MS = 24 * 60 * 60 * 1000
+/** MOD-514: under pressure, a task whose newest dated record is younger than this loses nothing ... */
+export const PRESSURE_FLOOR_MS = 24 * 60 * 60 * 1000
+/** ... and when that floor cannot bring the store under TARGET_BYTES, this one applies in its place. */
+export const PRESSURE_FLOOR_MIN_MS = 60 * 60 * 1000
 
 export type StoreEntry = readonly [key: string, value: unknown]
 export type RetentionInput = {
@@ -168,12 +174,12 @@ function metas(entries: readonly StoreEntry[]): Meta[] {
   })
 }
 
-/** The tasks the plan never touches: the open ones given, and (a worker of another session) any with a pending attempt younger than RETAIN_MS. */
+/** The tasks the plan never touches: the open ones given, and (a worker of another session) any with a pending attempt no older than PENDING_HOLD_MS (MOD-514: 24 hours, not RETAIN_MS). */
 function openTasks(entries: readonly StoreEntry[], open: Iterable<string>, now: number): Set<string> {
   const out = new Set([...open].map(taskOfLabel))
   for (const [k, v] of entries) {
     if (!k.startsWith(TASKS) || !Array.isArray(v)) continue
-    const pending = v.some(r => r && typeof r === 'object' && (r as Record<string, unknown>).verdict === 'pending' && now - (ownTs(r) ?? -Infinity) <= RETAIN_MS)
+    const pending = v.some(r => r && typeof r === 'object' && (r as Record<string, unknown>).verdict === 'pending' && now - (ownTs(r) ?? -Infinity) <= PENDING_HOLD_MS)
     if (pending) out.add(taskOfLabel(k.slice(TASKS.length)))
   }
   return out
@@ -215,7 +221,9 @@ const byAge = (a: Meta, b: Meta): number => (a.ts as number) - (b.ts as number) 
  * The keys to delete, oldest first. A per-task record goes once its newest timestamp is more than RETAIN_MS old
  * and its task is not open; over PRESSURE_BYTES, first the records of the plan's families that have no timestamp
  * (their task record or agent pointer is gone: MOD-420) and whose task is not open go, in key order, then closed
- * records younger than RETAIN_MS, oldest first, until the store is under TARGET_BYTES. Below PRESSURE_BYTES a record
+ * records younger than RETAIN_MS, oldest first, until the store is under TARGET_BYTES. MOD-514: neither pass takes a record
+ * of a task whose newest dated record is under PRESSURE_FLOOR_MS old; when that leaves the store at TARGET_BYTES or more,
+ * both passes run again with PRESSURE_FLOOR_MIN_MS in its place. Below PRESSURE_BYTES a record
  * with no timestamp stays. An open task's records, the `keep` keys, the session-level and ration keys without a
  * timestamp and the global keys (adhoc, evals, alias, updateCheck, brain, postAsk, prune) are never in it. MOD-233: a session-level key (recent,
  * debrief, merged, notes, friction) goes RATION_RETAIN_MS after its newest timestamp, pressure or not.
@@ -242,18 +250,29 @@ export function retentionPlan(input: RetentionInput): RetentionPlan {
   }
   const undated: Meta[] = []
   if (before > PRESSURE_BYTES) {
-    // MOD-420: no timestamp to age by, so they go first, in key order; the plan's families only, never an open task's
-    const loose = all.filter(m => m.owned && m.ts === undefined && !keep.has(m.key) && !(m.task !== undefined && open.has(m.task))).sort((a, b) => a.key.localeCompare(b.key))
-    for (const m of loose) {
+    // MOD-514: a task's newest dated record, over every meta that carries the task (the open and keep ones too)
+    const newestOf = new Map<string, number>()
+    for (const m of all) if (m.task !== undefined && m.ts !== undefined) newestOf.set(m.task, Math.max(newestOf.get(m.task) ?? m.ts, m.ts))
+    // one round per floor; the second only when the first left the store at or over the target
+    for (const floor of [PRESSURE_FLOOR_MS, PRESSURE_FLOOR_MIN_MS]) {
       if (size < TARGET_BYTES) break
-      drop(m)
-      undated.push(m)
-    }
-    // a task's records that share a timestamp go together, so a spawn is not left without its agent pointer
-    const young = closed.filter(m => !gone.has(m.key) && m.task !== undefined).sort(byAge)
-    for (let i = 0; i < young.length && size >= TARGET_BYTES; ) {
-      const head = young[i] as Meta
-      for (; i < young.length && young[i]!.task === head.task && young[i]!.ts === head.ts; i++) drop(young[i] as Meta)
+      const recent = (m: Meta): boolean => {
+        const t = m.task === undefined ? undefined : newestOf.get(m.task)
+        return t !== undefined && now - t < floor
+      }
+      // MOD-420: no timestamp to age by, so they go first, in key order; the plan's families only, never an open task's
+      const loose = all.filter(m => m.owned && m.ts === undefined && !gone.has(m.key) && !keep.has(m.key) && !(m.task !== undefined && open.has(m.task)) && !recent(m)).sort((a, b) => a.key.localeCompare(b.key))
+      for (const m of loose) {
+        if (size < TARGET_BYTES) break
+        drop(m)
+        undated.push(m)
+      }
+      // a task's records that share a timestamp go together, so a spawn is not left without its agent pointer
+      const young = closed.filter(m => !gone.has(m.key) && m.task !== undefined && !recent(m)).sort(byAge)
+      for (let i = 0; i < young.length && size >= TARGET_BYTES; ) {
+        const head = young[i] as Meta
+        for (; i < young.length && young[i]!.task === head.task && young[i]!.ts === head.ts; i++) drop(young[i] as Meta)
+      }
     }
   }
   const order = closed.filter(m => gone.has(m.key)).sort(byAge)

@@ -140,7 +140,7 @@ describe('MOD-89: the retention plan', () => {
     expect(plan(entries).delete).toEqual([])
   })
 
-  test('a pending attempt younger than 7 days counts as open under pressure (a worker of another session)', () => {
+  test('MOD-514: a pending attempt no older than 24 hours counts as open under pressure (a worker of another session)', () => {
     const pad = 'x'.repeat(100 * 1024)
     const entries: StoreEntry[] = []
     for (let i = 0; i < 40; i++) entries.push(spawn(`k${i}`, `T-${i}`, NOW - DAY, { pad }), attempts(`T-${i}`, NOW - DAY, 'pending', `k${i}`))
