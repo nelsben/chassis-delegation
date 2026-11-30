@@ -85,6 +85,19 @@ Run each new file alone in the foreground, one at a time, then `node bin/typeche
 - No file outside `tests/` changes.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 9 s · verify pass reused at merge
+- Gate node: pass · 2497 pass, 0 fail, 1317 skipped (engine tests: claude plugin test runs them) · 24 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 5 s · verify pass reused at merge
+- Gate test: pass · 2447 pass, 0 fail, Ran 2447 tests across 132 files. [171.33s] · 2.9 min · verify pass reused at merge
+- Test files changed: 17 (tests/hooks2-dispatch.test.ts, tests/hooks2-init.test.ts, tests/hooks2-queue.test.ts, tests/hooks2-spend.test.ts, tests/hooks2.test.ts, tests/hooks3-base.test.ts, tests/hooks3-card.test.ts, tests/hooks3-debrief.test.ts, +9 more); tests added: 365
+- Worker ran:
+  - whole-repo duplicate check of the title lines before and after -> identical, as above.
+  - could not run `claude plugin test` on one file by name (the runner takes only a folder) -> ran each file in a scratch copy of the repo that held only that file.
+
 ## Review
 
 Brain review (Opus 5.5): a pure move, checked by the reviewer line by line: the sorted describe and test title lines and the sorted non-import body lines of the old three files equal those of the 13 new ones, no skip or only, every top-level describe sits in the file the card's table names, and the nine shared helpers live in tests/hookskit.ts with nothing left behind. The whole engine suite still runs 2447 tests, the same count as before the split, now across 132 files. Misreport accepted as a slip: the per-file describe+test counts are 114, 146, 159, not 116, 146, 161; the comparison itself is right. The two extra runner tests in hooks2 are generated tests, not added ones (the suite total is unchanged).
