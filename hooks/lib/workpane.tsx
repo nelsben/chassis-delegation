@@ -21,7 +21,7 @@ import type { RenderNode } from 'claude-code'
 import type { Scheme } from './live'
 import type { PaneTable } from './pane'
 import { modelGlyph, type GlyphMap } from './glyph'
-import { ACTION_LABEL, boardCounts, boardLayout, BOARD_COLS, BOARD_LABEL, firstCol, keySlug, leafOfCard, linkHref, LOZENGE, laneCount, mdEscape, mdLink, barSvg, pillSvg, progressCells, SELECTED_BG, STATE_LABEL, SURFACE_BG, TIER_COLOR, TRACK_BG, TYPE_MARK, markColor, twoLines, typeIcon, workLayout, WORK_STATES, type BoardCol, type BoardLane, type WorkAction, type WorkEvent, type WorkItem, type WorkModel, type WorkRow, type WorkState, type WorkType, type WorkUi } from './work'
+import { ACTION_LABEL, boardCounts, boardLayout, BOARD_COLS, BOARD_LABEL, firstCol, keySlug, leafOfCard, linkHref, LOZENGE, laneCount, mdEscape, mdLink, barSvg, pictureKinds, PICTURE_BUDGET, pillSvg, progressCells, SELECTED_BG, STATE_LABEL, SURFACE_BG, TIER_COLOR, TRACK_BG, TYPE_MARK, markColor, twoLines, typeIcon, workLayout, WORK_STATES, type BoardCol, type BoardLane, type WorkAction, type WorkEvent, type WorkItem, type WorkModel, type WorkRow, type WorkState, type WorkType, type WorkUi } from './work'
 
 export type WorkView = {
   model: WorkModel
@@ -107,9 +107,10 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
   const fields = p.surface !== 'mobile'
   const Input = fields ? p.t.Input : undefined
   const Select = fields ? p.t.Select : undefined
-  // MOD-404 (#567): one drawing holds at most 250 pictures, then an Svg draws as its alt text; each Svg asks first and draws its terminal form when told no
+  // MOD-404 (#567): one drawing holds at most PICTURE_BUDGET pictures, then an Svg draws as its alt text; each Svg asks first and draws its terminal form when told no
+  // (MOD-500: the list plans its kinds first, so this stays the last guard)
   let pictures = 0
-  const picture = (): boolean => Svg !== undefined && pictures++ < 240
+  const picture = (): boolean => Svg !== undefined && pictures++ < PICTURE_BUDGET
   const press = (key: string, label: string, onPress: () => void, o: { dim?: boolean } = {}): RenderNode =>
     remote ? (
       <Markdown key={key} text={mdLink(label, linkHref(key))} pressableLinks={[linkHref(key)]} onLinkPress={() => onPress()} dimColor={o.dim} />
@@ -137,8 +138,9 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
     )
   }
   // MOD-397 (#554): the type mark: the glyph on the terminal; on a remote surface the 14 px icon, then a space
-  const markNode = (type: WorkType): RenderNode =>
-    Svg && picture() ? (
+  // MOD-500 (#704): `on` is false when the list's picture plan left the type marks out
+  const markNode = (type: WorkType, on = true): RenderNode =>
+    Svg && on && picture() ? (
       <Box flexDirection="row" flexWrap="nowrap">
         <Svg source={typeIcon(type, v.scheme)} alt={type} width={14} height={14} />
         <Text> </Text>
@@ -219,9 +221,10 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
   const toolbar = remote ? remoteToolbar : terminalToolbar
 
   // MOD-393 (#548): 8 cells, the done part in the done colour and the rest in the track colour, then the count
-  const bar = (done: number, leaves: number): RenderNode => {
+  // MOD-500 (#704): `id` is the row's key slug, so each bar's boxes have their own keys; `on` is false when the list's picture plan left the bars out
+  const bar = (id: string, done: number, leaves: number, on = true): RenderNode => {
     // MOD-404 (#567): on a remote surface the bar is a 64 x 6 Svg, then the count
-    if (Svg && picture()) {
+    if (Svg && on && picture()) {
       return (
         <Box flexDirection="row" flexWrap="nowrap" alignItems="center">
           <Svg source={barSvg(done, leaves, v.scheme)} alt={`${done} of ${leaves} done`} width={64} height={6} />
@@ -233,12 +236,12 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
     return (
       <Box flexDirection="row" flexWrap="nowrap">
         {n > 0 ? (
-          <Box key="work-bar-done" width={n} backgroundColor={doneFg(v.scheme)}>
+          <Box key={`work-bar-done-${id}`} width={n} backgroundColor={doneFg(v.scheme)}>
             <Text>{' '.repeat(n)}</Text>
           </Box>
         ) : null}
         {8 - n > 0 ? (
-          <Box key="work-bar-track" width={8 - n} backgroundColor={TRACK_BG[v.scheme]}>
+          <Box key={`work-bar-track-${id}`} width={8 - n} backgroundColor={TRACK_BG[v.scheme]}>
             <Text>{' '.repeat(8 - n)}</Text>
           </Box>
         ) : null}
@@ -309,6 +312,20 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
     </Text>
   )
 
+  // MOD-500 (#704): one drawing holds at most PICTURE_BUDGET pictures, so the list counts what its rows would ask for, once, and each
+  // kind is drawn on every row or on none (pills first, then bars, then type marks); a kind left out draws its terminal form
+  const plan = (() => {
+    const n = { marks: 0, pills: 0, bars: 0 }
+    for (const r of v.rows) {
+      if (r.kind !== 'item') continue
+      const parent = r.item.children.length > 0
+      if (!r.item.group) n.marks++
+      if (!parent && L.status >= 12) n.pills++
+      if (parent && L.card) n.bars++
+    }
+    return pictureKinds(n)
+  })()
+
   const itemRow = (it: WorkItem, depth: number, open: boolean | undefined): RenderNode => {
     const k = keySlug(it.key)
     const parent = it.children.length > 0
@@ -332,7 +349,7 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
           <Box width={L.work} overflow="hidden" flexDirection="row" flexWrap="nowrap">
             {indent.length > 0 ? <Box width={indent.length} /> : null}
             <Box width={2}>{parent ? press(`work-toggle-${k}`, open ? '▾' : '▸', () => hd.toggle(it.key)) : selected ? <Text color="#1d7afc">▌</Text> : null}</Box>
-            {mark ? markNode(it.type) : <Box width={2} />}
+            {mark ? markNode(it.type, plan.marks) : <Box width={2} />}
             <Box width={Math.max(4, L.work - indent.length - 4)} overflow="hidden">
               {pressLine(
                 `work-row-head-${k}`,
@@ -349,7 +366,7 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
             <Text>{indent}</Text>
             {parent ? press(`work-toggle-${k}`, open ? '▾' : '▸', () => hd.toggle(it.key)) : selected ? <Text color="#1d7afc">▌ </Text> : <Text>{'  '}</Text>}
             {parent ? <Text>{' '}</Text> : null}
-            {mark ? markNode(it.type) : <Text>{'  '}</Text>}
+            {mark ? markNode(it.type, plan.marks) : <Text>{'  '}</Text>}
             {numText !== '' ? (
               v.repo !== undefined ? (
                 <Link key={`work-issue-${k}`} href={`https://github.com/${v.repo}/issues/${it.number}`} label={numText} />
@@ -371,7 +388,7 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
           {lozenge ? (
             dot ? (
               <Text color={lozenge.fg}>● </Text>
-            ) : Svg && picture() ? (
+            ) : Svg && plan.pills && picture() ? (
               pillNode(it.state)
             ) : (
               <Text bold color={lozenge.fg} backgroundColor={lozenge.bg}>
@@ -385,7 +402,7 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
         {L.card ? (
           <Box width={L.card} overflow="hidden" flexDirection="row" flexWrap="nowrap">
             {parent ? (
-              bar(it.done, it.leaves)
+              bar(k, it.done, it.leaves, plan.bars)
             ) : (
               <Text wrap="truncate-end">{it.card ?? ''}</Text>
             )}
@@ -502,6 +519,7 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
       const lozenge = LOZENGE[it.state][v.scheme]
       const by = it.by ?? []
       const cost = typeof it.usd === 'number' ? ` · $${it.usd.toFixed(2)}` : ''
+      const glyph = badge(it)
       return (
         <Box
           key={`work-card-${k}`}
@@ -528,7 +546,7 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
           </Box>
           {(it.state === 'working' || it.state === 'review') && it.model !== undefined ? (
             <Box flexDirection="row" flexWrap="nowrap">
-              {badge(it) !== '' ? <Text>{`${badge(it)} `}</Text> : it.tier !== undefined ? <Text color={TIER_COLOR[it.tier]}>● </Text> : <Text dimColor>● </Text>}
+              {glyph !== '' ? <Text>{`${glyph} `}</Text> : it.tier !== undefined ? <Text color={TIER_COLOR[it.tier]}>● </Text> : <Text dimColor>● </Text>}
               <Text wrap="truncate-end">{[it.model, it.attempt].filter((x): x is string => x !== undefined && x !== '').join(' · ') + cost}</Text>
             </Box>
           ) : null}
@@ -560,6 +578,7 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
         return out
       }
       const title = r.group ? 'No epic' : cut(r.title, Math.max(4, B.col * (stack ? 1 : 2)))
+      const picked = l.open && picking ? body(pick) : []
       return (
         <Box key={`work-lane-${k}`} flexDirection="column" gap={gap}>
           {remote ? (
@@ -577,7 +596,7 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
                   { sep: ' ' },
                 )}
               </Box>
-              {bar(r.done, r.leaves)}
+              {bar(k, r.done, r.leaves)}
             </Box>
           ) : (
             <Box flexDirection="row" flexWrap="nowrap">
@@ -596,12 +615,12 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
                 {title}
               </Text>
               <Text>{'  '}</Text>
-              {bar(r.done, r.leaves)}
+              {bar(k, r.done, r.leaves)}
             </Box>
           )}
           {!l.open ? null : picking ? (
             <Box key={`work-col-${k}-${pick}`} flexDirection="column" gap={gap} width={B.col}>
-              {body(pick).length > 0 ? body(pick) : <Text dimColor>{`None in ${BOARD_LABEL[pick]}`}</Text>}
+              {picked.length > 0 ? picked : <Text dimColor>{`None in ${BOARD_LABEL[pick]}`}</Text>}
             </Box>
           ) : stack ? (
             <Box flexDirection="column" gap={gap}>
@@ -710,6 +729,7 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
     const dash = <Text>—</Text>
     const typeName = it.number === undefined ? 'Card' : it.type.charAt(0).toUpperCase() + it.type.slice(1)
     const by = it.by ?? []
+    const glyph = badge(it)
     const closeLabel = side ? 'Close' : v.view === 'board' ? '← Back to board' : '← Back to list'
     const queuedNote = it.state === 'queued' && it.slot ? ' waiting for a slot' : it.state === 'queued' && it.onDisk ? ' worktree on disk' : ''
     return (
@@ -766,7 +786,7 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
             'Worker',
             it.model !== undefined ? (
               <Box flexDirection="row" flexWrap="nowrap">
-                {badge(it) !== '' ? <Text>{`${badge(it)} `}</Text> : it.tier !== undefined ? <Text color={TIER_COLOR[it.tier]}>● </Text> : <Text dimColor>● </Text>}
+                {glyph !== '' ? <Text>{`${glyph} `}</Text> : it.tier !== undefined ? <Text color={TIER_COLOR[it.tier]}>● </Text> : <Text dimColor>● </Text>}
                 <Text>{it.model}</Text>
               </Box>
             ) : (

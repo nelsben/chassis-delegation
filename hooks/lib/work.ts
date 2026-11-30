@@ -339,6 +339,17 @@ export function workLayout(columns: number): WorkLayout {
   return { mode: 'narrow', work: Math.max(16, columns - status), status, card: 0, worker: 0, cost: 0 }
 }
 
+/** MOD-500 (#704): one drawing holds at most this many pictures (Svgs); past it an Svg draws as its alt text. */
+export const PICTURE_BUDGET = 240
+
+/** MOD-500 (#704): which kinds of picture a list draws, given how many of each its rows would ask for. A kind is drawn for the whole list or not at all: pills first, then bars, then type marks. */
+export function pictureKinds(n: { marks: number; pills: number; bars: number }, budget = PICTURE_BUDGET): { marks: boolean; pills: boolean; bars: boolean } {
+  const pills = n.pills <= budget
+  const bars = pills && n.pills + n.bars <= budget
+  const marks = bars && n.pills + n.bars + n.marks <= budget
+  return { marks, pills, bars }
+}
+
 /** Filled cells of a parent's progress bar. */
 export function progressCells(done: number, leaves: number, width = 8): number {
   if (leaves <= 0 || done <= 0) return 0
@@ -601,7 +612,7 @@ export function boardCounts(lanes: readonly BoardLane[]): Record<BoardCol, numbe
   return out
 }
 
-const leavesOf =(it: WorkItem): WorkItem[] => (it.children.length === 0 ? [it] : it.children.flatMap(leavesOf))
+const leavesOf = (it: WorkItem): WorkItem[] => (it.children.length === 0 ? [it] : it.children.flatMap(leavesOf))
 
 /** The lanes of the board for a set of filters, in the model's order. */
 export function workBoard(m: WorkModel, ui: WorkUi): BoardLane[] {
