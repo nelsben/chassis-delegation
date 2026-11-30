@@ -97,6 +97,20 @@ Run each changed test file alone and `node bin/typecheck.mjs .` in the foregroun
 - The CHANGELOG line is in.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/lostrecord.node.mjs: ledgerAttemptFloor over a ledger holding spawn rows for T-1 main at attempts 1 and 2, with no merged row after them, gives 2
+- Red test: failed before the change (.delegation/MOD-459/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 6 s · verify pass reused at merge
+- Gate node: pass · 2455 pass, 0 fail, 1310 skipped (engine tests: claude plugin test runs them) · 37 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 6 s · verify pass reused at merge
+- Gate test: pass · 2440 pass, 0 fail, Ran 2440 tests across 121 files. [601.61s] · 10 min · verify pass reused at merge
+- Test files changed: 3 (tests/hooks4.test.ts, tests/lostrecord.test.ts, tests/node/lostrecord.node.mjs); tests added: 11
+- Worker ran:
+  - node suite (full) -> 2455 pass, 0 fail
+  - claude plugin test, two runs -> first run 19 timeouts only (load), rerun 2440 pass, 0 fail
+  - claude plugin validate and node bin/typecheck.mjs on the worktree -> both pass
+
 ## Review
 
 Brain review (Opus 5.5): diff read whole. ledgerAttemptFloor counts the lane's spawn, resume and verify rows since the newest merged row; review, replay and other-subtask rows are left out. nextAttemptFloored reads the ledger only when the store holds no attempt of the lane and the lane is not a replay, and a failed read gives 1. All 7 nextAttempt call sites use it. The budget is not floored. ledgerReviewRow is read in reviewViaMod's three paths: the reviewed-from-ledger early return, step c with no reviewer agent, and the stopped step before "the reviewer stopped". judgedFromLedger now also returns verdictAt. The tests/hooks4.test.ts amend is justified: under the floor, the MOD-35 respawn is attempt 2. The reviewer's misreport is a prose count nit ("seven plus dispatchBody"; the true count is 7), not a defect.
