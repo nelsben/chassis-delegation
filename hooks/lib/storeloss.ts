@@ -180,6 +180,20 @@ export function fieldsOfRow(r: SpawnRow): SpawnFields & { key: string } {
 /** What a verdict reached through the fallback says on its row's tail. */
 export const fallbackTail = (from: Fallback): string => `(from ${from === 'ledger' ? 'the ledger' : 'memory'}: the store had no record)`
 
+/** MOD-515: the `claim gate:` lines a ledger verdict row's `gates` give, for a review brief built with no verdict lines. */
+export function gateClaimsOfRow(gates: unknown): string[] {
+  if (!Array.isArray(gates)) return []
+  const out: string[] = []
+  for (const g of gates) {
+    if (!g || typeof g !== 'object') continue
+    const { id, ok, line } = g as { id?: unknown; ok?: unknown; line?: unknown }
+    if (typeof id !== 'string' || id === '' || typeof ok !== 'boolean') continue
+    const first = typeof line === 'string' ? (line.split('\n')[0] ?? '').trim() : ''
+    out.push(`claim gate: ${ok ? 'held' : 'failed'} — ${id} ${ok ? 'passed' : 'failed'} (from the ledger${first !== '' ? `: ${first}` : ''})`)
+  }
+  return out
+}
+
 /** The debug line, once per verdict reached through the fallback. */
 export const fallbackLog = (label: string, attempt: number, from: Fallback): string =>
   `${label} attempt ${attempt}: judged from ${from === 'ledger' ? 'the ledger spawn row and the brief' : "the hook's memory"}; the store had no record`

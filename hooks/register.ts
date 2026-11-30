@@ -249,7 +249,7 @@ import { headMove, rebasedText, unverifiedWorkLine, type HeadMove } from './lib/
 import { glyphIssues, modelGlyph, parseGlyphs, withGlyph, type GlyphMap } from './lib/glyph'
 import { PRESSURE_BYTES, PRESSURE_TEXT_MS, SizeEstimate, TARGET_BYTES, WATCH_SCAN_MS, awaitingTasks, entryBytes, isPruneRecord, prunedLine, refusedRow, refusedWritesLine, retentionPlan, scanDue, slimSpawns, storeBytes, storeLine, type PruneRecord, type StoreEntry } from './lib/retention'
 import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type MigrationPlan } from './lib/taskkeys'
-import { fallbackLog, fallbackTail, fieldsOfRow, isSpawnRow, latestSpawnRow, ledgerAttemptFloor, ledgerJudgedLine, parseLedger, reviewRowOf, spawnRow, verdictAfter, verdictAtOf, withTail, type Fallback, type LedgerRow, type RowQuery, type SpawnRow } from './lib/storeloss'
+import { fallbackLog, fallbackTail, fieldsOfRow, gateClaimsOfRow, isSpawnRow, latestSpawnRow, ledgerAttemptFloor, ledgerJudgedLine, parseLedger, reviewRowOf, spawnRow, verdictAfter, verdictAtOf, withTail, type Fallback, type LedgerRow, type RowQuery, type SpawnRow } from './lib/storeloss'
 import { closesTask, handedBackRow, plainTaskOf, postsRows, runningSection, startedRow, type RunningWorker, type StartKind } from './lib/rows'
 import { cardsHandedBack, nudgeDown, nudgeText, nudgeUp, type EffortNudge } from './lib/nudge'
 import { deliveryFor, parseVerbosity, quietLine, reviewLine, shortNext, type Rendered, type Verbosity } from './lib/quiet'
@@ -8875,7 +8875,10 @@ async function unstartedReview($: Host, task: string, subtask: string, text: str
   const said = spawn.agentId ? await workerText($, spawn.agentId, '') : ''
   const block = extractReport(said) ?? ''
   const report = block !== '' ? parseReport(block) : undefined
-  const built = await prepareReview($, spawn, { block, sha: report?.sha?.trim() || sha, branch: report?.branch?.trim() ?? '', text: said })
+  // MOD-515 (#735): the gate results the ledger's verdict row for this attempt holds, so the block does not say no gate ran
+  const ledgerSide = fromLedger ?? (await judgedFromLedger($, task, subtask).catch(() => undefined))
+  const lines = ledgerSide && ledgerSide.latest.attempt === latest.attempt ? ledgerSide.gateLines : []
+  const built = await prepareReview($, spawn, { block, sha: report?.sha?.trim() || sha, branch: report?.branch?.trim() ?? '', text: said, ...(lines.length > 0 ? { lines } : {}) })
   if ('why' in built) return unstartedFailedAnswer({ text, task, subtask, why: built.why })
   debug($, `${label}: no held reviewer block and no reviewer found; the verdict carries a rebuilt spawn block${fromLedger ? ' (from the ledger)' : ''}`)
   return unstartedAnswer({ text, task, subtask, block: built.block, reason: 'the held spawn block is gone and no reviewer was found' })
@@ -9356,7 +9359,7 @@ function spawnOfRow(row: SpawnRow): SpawnRecord {
  * `reviewed`: the ledger already holds a review row for the attempt (a review is not started twice). Undefined when the ledger has no
  * spawn row for it or no verdict row after it.
  */
-async function judgedFromLedger($: Host, task: string, subtask: string): Promise<{ latest: { attempt: number; sha?: string; agentId?: string; toolUseId?: string; verdict: string; verdictAt?: number }; spawn: SpawnRecord; reviewed: boolean } | undefined> {
+async function judgedFromLedger($: Host, task: string, subtask: string): Promise<{ latest: { attempt: number; sha?: string; agentId?: string; toolUseId?: string; verdict: string; verdictAt?: number }; spawn: SpawnRecord; reviewed: boolean; gateLines: string[] } | undefined> {
   const { rows } = await ledgerOf($)
   const row = latestSpawnRow(rows, { task, subtask })
   if (!row) return undefined
@@ -9373,6 +9376,7 @@ async function judgedFromLedger($: Host, task: string, subtask: string): Promise
       ...(typeof v.at === 'number' ? { verdictAt: v.at } : {}),
     },
     spawn: spawnOfRow(row),
+    gateLines: gateClaimsOfRow(v.gates),
     reviewed: rows.slice(at < 0 ? 0 : at + 1).some(r => r.kind === 'review' && r.task === row.task && (r.subtask ?? 'main') === row.subtask && r.attempt === row.attempt && !r.replay),
   }
 }

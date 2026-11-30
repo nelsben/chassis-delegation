@@ -13,6 +13,7 @@
 - **Small fixes from earlier reviews.** A verdict that moved its base past a rebase names the ref it used, not always `main`; a gate that ran twice keeps its result line; a failed second card commit at merge no longer leaves the worktree dirty; the tree tool refuses `issue` together with `all`; a planned task suggested for a card shows its real title; and the advisor report counts `saidNoCall`. (MOD-499, #703)
 - **Under `scopeAmends: new-files`, a file another card merged before the worker rebased counts as existing.** An amend for it is held for approval, not applied. (MOD-465, #707)
 - **A store over 3.5 MiB no longer loses the records of a task judged moments ago.** Under pressure, a task whose newest dated record is under 24 hours old loses nothing, whichever session prunes; when that cannot bring the store under 3 MiB the floor is 1 hour. A `pending` attempt now holds its task for 24 hours, not 7 days, so attempts that never got a verdict cannot keep the store over the line. (MOD-514, #734)
+- **A reviewer block rebuilt after the held one was lost carries the gate results.** The lines come from the ledger's verdict row for the attempt, so the reviewer is no longer told that no gate ran. (MOD-515, #735)
 
 ### Changed
 

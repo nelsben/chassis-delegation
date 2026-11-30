@@ -4,7 +4,7 @@
 import { expect } from 'claude-code/testing'
 import { test } from './harness'
 import type { TestBody } from 'claude-code/testing'
-import { world, spawnInput, turnInput, sessionStart, ROOT, SCRATCH, type RunAnswer } from './harness'
+import { world, REVIEW_TEMPLATE, spawnInput, turnInput, sessionStart, ROOT, SCRATCH, type RunAnswer } from './harness'
 
 type Tester = Parameters<TestBody>[0]
 const REPO_FILE = `${ROOT}/.chassis-delegation.json`
@@ -92,6 +92,36 @@ test('MOD-456 the attempt records and the held block gone: the answer carries a 
   expect(answer).toContain('spawn: Agent')
   expect(answer).toContain('[[review-of v=1 task=T-4')
   expect(answer).not.toContain('(reviewSpawn=mod)')
+})
+
+test('MOD-515 the attempt records and the held block gone: the rebuilt block carries the gate results from the ledger verdict row', async ($, on) => {
+  // the harness's stand-in review template has no gate record section; this one has, as the real template does, so the world
+  // reads its files itself (the brief template is not needed: no dispatch runs here)
+  const w = world(on as never, { files: { [BRIEF]: HEADER + '\nbody', [REPO_FILE]: GATES }, run: nativeRun(), agentId: 'agent-4', skip: ['fs.read'] })
+  ;(on as (n: string, h: unknown) => void)('fs.read', (_$: unknown, e: { path: string; as?: string }) => {
+    const text = w.files.get(e.path) ?? (e.path.endsWith('/templates/review.md') ? `${REVIEW_TEMPLATE}\n{{gaterecord}}` : undefined)
+    if (text === undefined) throw new Error(`ENOENT: ${e.path}`)
+    return { value: text }
+  })
+  await start($, on)
+  await modOn($)
+  await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
+  await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT('1234abcd')))
+  dropKeys(w, k => k.startsWith('delegation.tasks.'))
+  for (const [k, v] of w.store) {
+    if (k.startsWith('delegation.spawn.') && v && typeof v === 'object') {
+      const { verdictSpawn: _gone, ...rest } = v as Record<string, unknown>
+      w.store.set(k, rest)
+    }
+  }
+  // the verdict row for the attempt carries one passed gate
+  const rows = ledgerRows(w).map(r => (r.verdict === 'consistent' && r.event !== 'spawn' ? { ...r, gates: [{ id: 'prettier', ok: true, ms: 5, line: '3 files checked' }] } : r))
+  w.files.set(LEDGER, rows.map(r => JSON.stringify(r)).join('\n') + '\n')
+  const answer = await verdictTool($)
+  expect(reviewSpawns(w)).toHaveLength(0)
+  expect(answer).toContain('[[review-of v=1 task=T-4')
+  expect(answer).toContain('claim gate: held — prettier passed (from the ledger: 3 files checked)')
+  expect(answer).not.toContain('(no gate record')
 })
 
 test('MOD-456 every store record for the task gone: the answer comes from the ledger and carries a reviewer spawn block built from its spawn row', async ($, on) => {
