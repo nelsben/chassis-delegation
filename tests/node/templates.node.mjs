@@ -314,3 +314,17 @@ describe('MOD-369: the brief states the stop rule in every mode', () => {
     }
   })
 })
+
+describe('MOD-457: the brief tells the worker to end its background commands before the report line', () => {
+  const line = 'Before your report line, every background command you started has ended or you have stopped it, and you start none after it.'
+  test('the brief template holds the line that starts "Before your report line, every background command you started has ended"', () => {
+    expect(read('hooks/templates/brief.md').includes(line)).toBe(true)
+  })
+  test('the new line comes before the pause line', () => {
+    const lines = read('hooks/templates/brief.md').split('\n')
+    const at = lines.findIndex(l => l.startsWith('- Before your report line, every background command you started has ended'))
+    const pause = lines.findIndex(l => l.startsWith('- To stop while your own background job runs'))
+    expect(at).toBeGreaterThan(-1)
+    expect(pause).toBeGreaterThan(at)
+  })
+})
