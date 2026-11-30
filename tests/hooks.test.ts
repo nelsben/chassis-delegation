@@ -394,12 +394,13 @@ describe('tool.call on Agent: report capture and verify', () => {
       const NEW = 'c'.repeat(40) // main after another card merged a/y.ts; the worker rebased onto it
       const Y = '[[amend v=1 scope+=a/y.ts reason=it exists]]'
       const brief = SCOPED.replace(' scope=', ` base=${OLD} scope=`)
+      // OLD is an ancestor of every commit asked about (the sha and NEW), NEW of nothing but itself
       const inner = baseRun([], 'A\ta/x.ts\nM\ta/y.ts\n')
       const run = (argv: string[]): RunAnswer | undefined => {
         const sub = argv.slice(3)
         const last = sub[sub.length - 1] ?? ''
         if (argv[0] === 'git' && sub[0] === 'rev-parse' && sub.includes('--quiet') && /^[0-9a-f]{40}:/.test(last)) return { exitCode: last === `${NEW}:a/y.ts` ? 0 : 1, stdout: '' }
-        if (argv[0] === 'git' && sub[0] === 'merge-base' && sub[1] === '--is-ancestor') return { exitCode: sub[2] === OLD && sub[3] === NEW ? 0 : 1, stdout: '' }
+        if (argv[0] === 'git' && sub[0] === 'merge-base' && sub[1] === '--is-ancestor') return { exitCode: sub[2] === OLD || sub[2] === sub[3] ? 0 : 1, stdout: '' }
         if (argv[0] === 'git' && sub[0] === 'merge-base') return { exitCode: 0, stdout: `${sub[1] === OLD ? OLD : NEW}\n` }
         return inner(argv)
       }
