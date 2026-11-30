@@ -35,6 +35,12 @@ The fixes merged since 0.9.78 (MOD-454 to MOD-464) reach adopters only in a tagg
 ## Testing
 
 - Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 6 s · verify pass reused at merge
+- Gate node: pass · 2484 pass, 0 fail, 1314 skipped (engine tests: claude plugin test runs them) · 17 s · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - claude plugin test not run here; the engine suite was not part of the gate for this card.
 
 ## Review
 
