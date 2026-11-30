@@ -50,6 +50,28 @@ ${extra}## 0.5.0 — 2026-10-08
 - three a
 `
 
+describe('MOD-455: a watched clone is told it reloads on its own', () => {
+  test('classifyRoot for a clone outside dev-mods with watched true gives reload watched and the watched story', () => {
+    const c = classifyRoot('/Users/b/Documents/chassis-delegation', HOME, true, true)
+    expect(c.kind).toBe('clone')
+    expect(c.reload).toBe('watched')
+    expect(c.devMods).toBe(false)
+    expect(c.reloadStory).toBe('reload: this folder is watched (CLAUDE_CODE_PLUGIN_DIR_WATCH=1), so this session loads the new code on its own about 15 seconds after the folder goes quiet, even during a turn; no window reload is needed.')
+  })
+  test('watched false keeps restart, and its story holds the To skip this next time line', () => {
+    const c = classifyRoot('/Users/b/Documents/chassis-delegation', HOME, true, false)
+    expect(c.reload).toBe('restart')
+    expect(c.reloadStory).toContain('reload: not done. This session does not watch /Users/b/Documents/chassis-delegation, so it still runs the old copy: reload the window to load it.')
+    expect(c.reloadStory).toContain('To skip this next time: set CLAUDE_CODE_PLUGIN_DIR_WATCH=1 in the env block of ~/.claude/settings.json (see docs/install.md), then reload once; a terminal session watches the folder without it.')
+  })
+  test('watched true on a dev-mods folder stays turn-end', () => {
+    expect(classifyRoot(DEV, HOME, true, true).reload).toBe('turn-end')
+  })
+  test('watched true on a folder that is not a clone stays none', () => {
+    expect(classifyRoot('/opt/mods/chassis-delegation', HOME, false, true).reload).toBe('none')
+  })
+})
+
 describe('MOD-3: the changelog slice', () => {
   test('between 0.4.0 and 0.5.0 it is exactly the 0.5.0 section', () => {
     expect(changelogSlice(LOG(), '0.4.0').text).toBe('## 0.5.0 — 2026-10-08\n\n- five a\n- five b')
