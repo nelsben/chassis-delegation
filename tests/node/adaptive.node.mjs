@@ -201,6 +201,20 @@ describe('MOD-275: the suggestion function, on hand-built ledgers', () => {
     const economy = ledger(60, 60).map(r => ({ ...r, tier: 'economy' }))
     expect(suggest(economy, 'feature/wide')).toBeUndefined()
   })
+  // MOD-512: an exploratory card that ran one tier down ran on economy; the draw already required standard, so it stays in the evidence
+  const tierDown = (n, m = n, exploring = true) => [
+    ...Array.from({ length: n }, (_, i) => row(`D-${i}`, 'sonnet', 'medium', true, 0.89 + (i % 2 ? 0.1 : -0.1))),
+    ...Array.from({ length: m }, (_, i) => {
+      const r = row(`T-${i}`, 'haiku', 'medium', true, 0.5 + (i % 2 ? 0.05 : -0.05), { tier: 'economy' })
+      return exploring ? { ...r, effortSource: 'explore', explore: true, exploreFrom: 'sonnet/medium' } : r
+    }),
+  ]
+  test('MOD-512: a cheaper tier-down pair from explored economy cards is suggested; the same rows without explore give none', async () => {
+    const { suggest } = await A()
+    expect(suggest(tierDown(60, 60), 'feature/wide')).toMatchObject({ alias: 'haiku', effort: 'medium', defaultAlias: 'sonnet', defaultEffort: 'medium' })
+    expect(suggest(tierDown(60, 60, false), 'feature/wide')).toBeUndefined()
+  })
+
   test('the cost gap must exceed two standard errors of the difference of the two means', async () => {
     const { suggest } = await A()
     // 60 default cards at $0.89 +- 0.10 (se 0.0130) against 60 explored cards at a mean +- 0.05 (se 0.0065): one combined se is 0.0146
