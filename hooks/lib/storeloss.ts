@@ -190,3 +190,50 @@ export function withTail(text: string, tail: string): string {
 /** The verdict tool's answer for an attempt the ledger judged in an earlier process. */
 export const ledgerJudgedLine = (plugin: string, label: string, attempt: number, verdict: string, next?: string): string =>
   `${plugin}: ${label} attempt ${attempt} ${verdict}${next ? ` · next=${next}` : ''} ${fallbackTail('ledger')}`
+
+/**
+ * MOD-459 (#695): the highest attempt the ledger holds for a task's subtask since its newest merged row: a spawn start or a judged
+ * attempt (kind spawn, resume or verify); a review row, a replay's row and a row of another subtask are not counted. 0 when none.
+ * The next spawn of a task whose store records are gone is one above it.
+ */
+export function ledgerAttemptFloor(rows: readonly LedgerRow[], task: string, subtask: string): number {
+  let mergedAt: number | undefined
+  for (const r of rows) {
+    if (r.kind === 'merged' && r.task === task && typeof r.at === 'number' && (mergedAt === undefined || r.at > mergedAt)) mergedAt = r.at
+  }
+  let floor = 0
+  for (const r of rows) {
+    if (r.task !== task || (r.subtask ?? 'main') !== subtask || r.replay === true || typeof r.attempt !== 'number') continue
+    const judged = r.event === 'spawn' || r.kind === 'spawn' || r.kind === 'resume' || r.kind === 'verify'
+    if (!judged) continue
+    if (mergedAt !== undefined && !(typeof r.at === 'number' && r.at > mergedAt)) continue
+    if (r.attempt > floor) floor = r.attempt
+  }
+  return floor
+}
+
+/** MOD-459 (#695): the time an attempt was judged in the ledger: its newest verdict row's `at`; undefined when the ledger holds none. */
+export function verdictAtOf(rows: readonly LedgerRow[], task: string, subtask: string, attempt: number): number | undefined {
+  for (const r of [...rows].reverse()) {
+    if (typeof r.verdict !== 'string' || isSpawnRow(r) || r.kind === 'review' || r.replay === true) continue
+    if (r.task !== task || (r.subtask ?? 'main') !== subtask || r.attempt !== attempt) continue
+    if (typeof r.at === 'number') return r.at
+  }
+  return undefined
+}
+
+/**
+ * MOD-459 (#695): the newest review row of an attempt whose reviewer's store record is gone. It must carry numeric counts, and its
+ * verdictAt (else its at) must be later than `after`, the time the attempt was judged: a review of an earlier judging does not count.
+ */
+export function reviewRowOf(rows: readonly LedgerRow[], q: { task: string; subtask: string; attempt: number; after: number }): LedgerRow | undefined {
+  for (const r of [...rows].reverse()) {
+    if (r.kind !== 'review' || r.task !== q.task || (r.subtask ?? 'main') !== q.subtask || r.attempt !== q.attempt) continue
+    const c = r.review as Record<string, unknown> | undefined
+    if (!c || typeof c.confirmed !== 'number' || typeof c.refuted !== 'number' || typeof c.unverifiable !== 'number') continue
+    const at = typeof r.verdictAt === 'number' ? r.verdictAt : typeof r.at === 'number' ? r.at : undefined
+    if (at === undefined || at <= q.after) continue
+    return r
+  }
+  return undefined
+}

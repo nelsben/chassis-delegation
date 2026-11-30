@@ -1826,7 +1826,9 @@ describe('MOD-35: a merged task is not woken for, an accept is on the ledger, a 
     const w = world(on, { files: { [BRIEF]: HEADER + '\nbody', [`${ROOT}/.delegation/ledger.jsonl`]: JSON.stringify(row) + '\n' }, run: runWith(1), agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT))
-    expect(ledgerOf(w).filter(r => r.verdict === 'consistent')).toHaveLength(1)
+    // MOD-459 (#695): the ledger judged attempt 1 and holds no store record, so this spawn is attempt 2 (the ledger floor); the guard holds per attempt
+    expect(ledgerOf(w).filter(r => r.verdict === 'consistent' && r.attempt === 1)).toHaveLength(1)
+    expect(ledgerOf(w).filter(r => r.verdict === 'consistent' && r.attempt === 2)).toHaveLength(1)
   })
 
   test('the brain\'s `gh pr merge agent/frontend/T-4 --rebase` appends an accept row with how merged, once', { options: { ...GM } }, async ($, on) => {
