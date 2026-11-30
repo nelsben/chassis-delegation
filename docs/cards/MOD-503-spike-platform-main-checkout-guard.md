@@ -58,6 +58,12 @@ This spike answers that from the sources and the code, and writes the live probe
 ## Testing
 
 - Planned: none
+- Red test: none
+- Gate findings: pass · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - could not run the findings gate (the verifier runs it at my sha)
+- Attempts: 2
 
 ## Review
 
