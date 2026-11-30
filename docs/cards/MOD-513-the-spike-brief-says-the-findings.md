@@ -27,6 +27,17 @@ Issue #732. Spike workers keep failing the findings gate on form, not content. M
 - Run tests/node/spikecard.node.mjs and tests/node/templates.node.mjs alone, then node tests/node/run.mjs and node bin/typecheck.mjs ., all in the foreground; the verifier runs the engine suite.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/spikecard.node.mjs: the real template rendered for a spike card contains 'The findings gate checks this form exactly'
+- Red test: failed before the change (.delegation/MOD-513/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 4 s · verify pass reused at merge
+- Gate node: pass · 2514 pass, 0 fail, 1322 skipped (engine tests: claude plugin test runs them) · 11 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 3 s · verify pass reused at merge
+- Gate test: pass · 2452 pass, 0 fail, Ran 2452 tests across 133 files. [113.41s] · 1.9 min · verify pass reused at merge
+- Test files changed: 2 (tests/harness.ts, tests/node/spikecard.node.mjs)
+- Attempts: 2
+
 ## Review
 
 Brain review (Opus 5.5): diff read whole. The spike section's gate line in hooks/templates/brief.md now says the findings gate checks the form exactly (every `## Q` section without an `Unanswered:` line, the verdict question too, cites a URL or path:line of its own; every flag is `⚠ Unverified: ` or `⚠ Conflict: ` with the colon right after the word), word for word; tests/harness.ts carries the same line; spikecard.node.mjs asserts the sentence in a spike brief, its absence from a build brief, and its presence in the harness. Attempt 1's review rightly refuted a second `### Changed` heading under Unreleased (MOD-490 had already added one; the brain's own diff read missed it because the hunk context stopped short); attempt 2 moved the bullet under the existing heading. Review: 9 confirmed, 0 refuted.
