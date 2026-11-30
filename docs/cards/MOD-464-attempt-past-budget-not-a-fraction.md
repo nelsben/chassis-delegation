@@ -80,6 +80,17 @@ Run `tests/node/attemptof.node.mjs` and `tests/hooks2.test.ts` alone and `node b
 - The CHANGELOG line is in.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/attemptof.node.mjs: attemptOf(4, 2) gives the text 4 (budget 2) and attemptOf(2, 2) gives 2/2
+- Red test: failed before the change (.delegation/MOD-464/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 17 s · verify pass reused at merge
+- Gate node: pass · 2484 pass, 0 fail, 1314 skipped (engine tests: claude plugin test runs them) · 35 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 8 s · verify pass reused at merge
+- Gate test: pass · 2444 pass, 0 fail, Ran 2444 tests across 122 files. [232.02s] · 3.9 min · verify pass reused at merge
+- Test files changed: 2 (tests/hooks2.test.ts, tests/node/attemptof.node.mjs); tests added: 7
+- Attempts: 2
+
 ## Review
 
 Brain review (Opus 5.5): diff read whole, over both attempts. attemptOf in attempts.ts gives "4 (budget 2)" past the budget and "n/b" otherwise. attemptFraction keeps its verify form. Every print site the card listed calls attemptOf, and mergeRejudged reads both forms. Attempt 1 was refuted: the dashboard and Work pane attempt cell (live.ts worktreeRows) still printed n/b. A brain sweep before the resume found a second missed site, the work.ts "Dispatched to" timeline line. Both were granted in one amend (scope+=hooks/lib/live.ts, hooks/lib/work.ts) and fixed in attempt 2, with node tests through worktreeRows and workActivity. A zero stays 0/b. The pane files are untouched. Existing pins of 1/3, 1/2 and 2/2 are within budget and unchanged. The corrected readLine reason is accepted, and the pattern is unchanged. Note for the owner: the Work pane truncates long text at the line end, so "4 (budget 2)" can clip in a narrow view; the pane is tabled.
