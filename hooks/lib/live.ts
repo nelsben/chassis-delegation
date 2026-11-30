@@ -4,7 +4,7 @@
 // drawing shows is made here: the spend series, the events, the worktree rows,
 // spend by model, the chart geometry (an Svg source, or Raster cells).
 import type { AttemptRecord } from './attempts'
-import { taskLabel } from './attempts'
+import { attemptOf, taskLabel } from './attempts'
 import { base64, elapsed } from './dashboard'
 import { brainSummary, brainTileText, type AdHoc, type BrainRecord, type BrainSummary } from './brain'
 import { withRepoName, worktreePath } from './paths'
@@ -293,7 +293,7 @@ export function worktreeRows(input: WorktreeInput): WorktreeRow[] {
       branch: wt?.branch ?? '',
       ...(toks.length > 0 ? { tokens: toks.reduce((a, b) => a + b, 0) } : {}),
       ...(usds.length > 0 ? { usd: round4(usds.reduce((a, b) => a + b, 0)) } : {}),
-      attempt: `${latest?.attempt ?? 0}/${input.budget}`,
+      attempt: attemptOf(latest?.attempt ?? 0, input.budget),
       ...(resource !== undefined ? { resource } : {}),
     })
   }

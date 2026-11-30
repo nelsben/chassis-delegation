@@ -2,6 +2,7 @@
 // become one tree with one state per leaf; the view model says which rows show for a set of filters; the text form is
 // what `/delegation work` prints. No I/O, no clock: the caller reads the issues and the time.
 
+import { attemptOf } from './attempts'
 import type { Tier } from './tier'
 import type { Scheme } from './live'
 
@@ -516,7 +517,7 @@ export function workActivity(rows: readonly Record<string, unknown>[], card: str
     const kind = r.kind
     if (kind === undefined && r.event === 'spawn' && num(r.at)) {
       const alias = typeof r.alias === 'string' ? r.alias : 'a worker'
-      const att = num(r.attempt) ? ` · attempt ${r.attempt}${num(r.budget) ? `/${r.budget}` : ''}` : ''
+      const att = num(r.attempt) ? ` · attempt ${num(r.budget) ? attemptOf(r.attempt, r.budget) : r.attempt}` : ''
       add(`Dispatched to ${alias}${att}`, r.at, i)
     }
     if ((kind === 'spawn' || kind === 'resume') && typeof r.verdict === 'string' && num(r.verdictAt)) {
