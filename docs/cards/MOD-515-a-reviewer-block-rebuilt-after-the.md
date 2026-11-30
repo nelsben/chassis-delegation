@@ -94,6 +94,19 @@ Run each changed test file alone, `node tests/node/run.mjs`, and `node bin/typec
 - The CHANGELOG line is in.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/gateclaims.node.mjs: gateClaimsOfRow for one passed gate with a line gives one claim gate held line that ends with the ledger line
+- Red test: failed before the change (.delegation/MOD-515/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2534 pass, 0 fail, 1323 skipped (engine tests: claude plugin test runs them) · 9 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2453 pass, 0 fail, Ran 2453 tests across 133 files. [89.29s] · 89 s · verify pass reused at merge
+- Test files changed: 2 (tests/node/gateclaims.node.mjs, tests/reviewgone.test.ts); tests added: 7
+- Worker ran:
+  - ran `claude plugin test` with the `register.ts` change reverted -> the new engine test failed on the missing claim line, then passed with the fix restored.
+  - the engine suite takes no file arguments (it ran all 133 files each time), so I read the MOD-456 and MOD-515 lines in the full output -> all pass.
+
 ## Review
 
 Brain review (Opus 5.5): read the full diff. gateClaimsOfRow in storeloss.ts turns a ledger verdict row's gates into claim lines and skips malformed items; judgedFromLedger returns gateLines; unstartedReview passes them to prepareReview only when the ledger row is for the same attempt, and a throw in the extra ledger read counts as no lines. prepareReview and gateRecord are unchanged. Six node tests plus one engine test in reviewgone.test.ts. CHANGELOG line last under Fixed, headings intact. 5 files, all in scope. Review 13 confirmed, 0 refuted. Accept.
