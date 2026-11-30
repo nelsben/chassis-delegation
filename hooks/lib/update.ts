@@ -10,8 +10,8 @@ export const CHANGELOG_CAP = 40
 export type RootClass = {
   /** clone: a git clone (it can be updated); folder: anything else (nothing is changed). */
   kind: 'clone' | 'folder'
-  /** turn-end: the engine reloads it when the turn ends; restart: the window must be reloaded; none: nothing was updated. */
-  reload: 'turn-end' | 'restart' | 'none'
+  /** turn-end: the engine reloads it when the turn ends; watched: the folder is watched (CLAUDE_CODE_PLUGIN_DIR_WATCH=1) and reloads on its own once it goes quiet; restart: the window must be reloaded; none: nothing was updated. */
+  reload: 'turn-end' | 'watched' | 'restart' | 'none'
   reloadStory: string
   devMods: boolean
 }
@@ -21,8 +21,8 @@ const trimSlash = (s: string): string => s.replace(/\/+$/, '')
 /** MOD-28: is the loaded folder one the engine hot-reloads (under `~/.claude/dev-mods`)? */
 export const inDevMods = (root: string, home: string): boolean => home !== '' && trimSlash(root).startsWith(`${trimSlash(home)}/.claude/dev-mods/`)
 
-/** The loaded plugin root → what it is and what happens to the session after it moves. */
-export function classifyRoot(root: string, home: string, isClone: boolean): RootClass {
+/** The loaded plugin root → what it is and what happens to the session after it moves. `watched` is CLAUDE_CODE_PLUGIN_DIR_WATCH=1. */
+export function classifyRoot(root: string, home: string, isClone: boolean, watched = false): RootClass {
   const r = trimSlash(root)
   const devMods = inDevMods(root, home)
   if (!isClone) {
@@ -40,13 +40,22 @@ export function classifyRoot(root: string, home: string, isClone: boolean): Root
   if (devMods) {
     return { kind: 'clone', reload: 'turn-end', devMods, reloadStory: 'reload: this folder is under ~/.claude/dev-mods, so it reloads when the turn ends.' }
   }
+  if (watched) {
+    return {
+      kind: 'clone',
+      reload: 'watched',
+      devMods,
+      reloadStory: 'reload: this folder is watched (CLAUDE_CODE_PLUGIN_DIR_WATCH=1), so this session loads the new code on its own about 15 seconds after the folder goes quiet, even during a turn; no window reload is needed.',
+    }
+  }
   return {
     kind: 'clone',
     reload: 'restart',
     devMods,
     reloadStory: [
-      `reload: not done. Nothing can reload a folder outside ~/.claude/dev-mods, so this session still runs the old copy: reload the window to load ${r}.`,
+      `reload: not done. This session does not watch ${r}, so it still runs the old copy: reload the window to load it.`,
       'In the VS Code extension: Developer: Reload Window. In a terminal: restart claude. The session can be reopened with its transcript.',
+      'To skip this next time: set CLAUDE_CODE_PLUGIN_DIR_WATCH=1 in the env block of ~/.claude/settings.json (see docs/install.md), then reload once; a terminal session watches the folder without it.',
       'The folder is the one CLAUDE_CODE_PLUGIN_DIRS or --plugin-dir points at.',
     ].join('\n'),
   }

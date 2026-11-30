@@ -10989,8 +10989,14 @@ async function runUpdate($: Host): Promise<string> {
   } catch {
     home = ''
   }
+  let watched = false
+  try {
+    watched = (await $.env.get('CLAUDE_CODE_PLUGIN_DIR_WATCH')) === '1'
+  } catch {
+    watched = false
+  }
   const isClone = await exists($, `${root}/.git`)
-  const cls = classifyRoot(root, home, isClone)
+  const cls = classifyRoot(root, home, isClone, watched)
   if (cls.kind === 'folder') return cls.reloadStory
   const fail = (why: string) => `update refused, nothing changed: ${why}`
   const dirty = await gitIn($, root, ['status', '--porcelain'])
