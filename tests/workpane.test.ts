@@ -791,8 +791,8 @@ describe('MOD-390 (#540): the Work list columns, header rule, hierarchy and narr
   test('the Card cell draws a parent its progress bar and count, and a leaf its card id', async ($, on) => {
     const { ui } = await open($, on, 130)
     expect(await ui.find({ type: 'Text', text: /[█░]/ })).toBeUndefined()
-    expect((await ui.find({ type: 'Box', key: 'work-bar-done' }))?.props.backgroundColor).toMatch(/^#(216e4e|7ee2b8)$/)
-    expect((await ui.find({ type: 'Box', key: 'work-bar-track' }))?.props.backgroundColor).toMatch(/^#(dcdfe4|38414a)$/)
+    expect((await ui.find({ type: 'Box', key: 'work-bar-done-i11' }))?.props.backgroundColor).toMatch(/^#(216e4e|7ee2b8)$/)
+    expect((await ui.find({ type: 'Box', key: 'work-bar-track-i11' }))?.props.backgroundColor).toMatch(/^#(dcdfe4|38414a)$/)
     expect(await ui.find({ type: 'Text', text: /^ \d+\/\d+$/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^MOD-9$/ })).toBeDefined()
   })
@@ -1321,7 +1321,7 @@ describe('MOD-404 (#567): pills, thin bars and rounded cards on a remote surface
     const ui = await listOn($, 'terminal')
     expect(await svgsOf(ui)).toEqual([])
     expect((await textsOf(ui)).some((t: any) => t.props?.backgroundColor !== undefined)).toBe(true)
-    expect(await ui.find({ key: 'work-bar-track' })).toBeDefined()
+    expect(await ui.find({ key: 'work-bar-track-i11' })).toBeDefined()
   })
 
   test('the terminal board draws no Svg and a flat card', async ($, on) => {
@@ -1331,19 +1331,33 @@ describe('MOD-404 (#567): pills, thin bars and rounded cards on a remote surface
     expect(await svgsOf(ui)).toEqual([])
   })
 
-  test('with 260 leaves on vscode at most 240 Svgs are drawn and the rows after the budget draw the Text lozenge', async ($, on) => {
+  test('with 260 leaves on vscode every drawn row keeps its pill, the type marks draw as text, and at most 240 Svgs are drawn', async ($, on) => {
     const many = [issue(10, 'Big epic', 'OPEN', 'epic'), ...Array.from({ length: 260 }, (_, i) => issue(100 + i, `Leaf ${i}`, 'OPEN', 'story', 10))]
     const w = setup(on, { cards: false, gh: () => ({ exitCode: 0, stdout: JSON.stringify(many) }) })
     const ui = await listOn($, 'vscode')
     expect(await ui.find({ key: 'work-row-i100' }), w.debugLogs.join('\n')).toBeDefined()
-    const count = (await svgsOf(ui)).length
-    expect(count).toBeGreaterThan(200)
-    expect(count).toBeLessThanOrEqual(240)
+    expect((await svgsOf(ui)).length).toBeLessThanOrEqual(240)
     const rows = under(await ui.find({ key: 'work-pane' }), 'Box').filter((n: any) => String(n.key ?? n.props?.key).startsWith('work-row-i'))
-    expect(rows.length, `${rows.length} rows`).toBeGreaterThan(130)
-    const last = rows[rows.length - 1]
-    // an issue with no card is Backlog, whose Text lozenge has no background
-    expect(under(last, 'Svg'), String(last.key ?? last.props?.key)).toEqual([])
-    expect(under(last, 'Text').some((t: any) => JSON.stringify(t).includes('BACKLOG'))).toBe(true)
+    expect(rows.length, `${rows.length} rows`).toBeGreaterThan(190)
+    const leafRows = rows.filter((r: any) => String(r.key ?? r.props?.key) !== 'work-row-i10')
+    for (const r of leafRows) {
+      const name = String(r.key ?? r.props?.key)
+      // a pill is an 18 px high Svg, a type mark a 14 px one
+      expect(under(r, 'Svg').filter((x: any) => x.props.height === 18).length, name).toBe(1)
+      expect(under(r, 'Svg').filter((x: any) => x.props.height === 14).length, name).toBe(0)
+    }
+    // the mark is its glyph as Text, on the first row and the last
+    expect(under(leafRows[0], 'Text').some((t: any) => JSON.stringify(t).includes('■')), 'first').toBe(true)
+    expect(under(leafRows[leafRows.length - 1], 'Text').some((t: any) => JSON.stringify(t).includes('■')), 'last').toBe(true)
+  })
+
+  test('a list of 20 rows on vscode still draws a type mark Svg on every row', async ($, on) => {
+    const few = [issue(10, 'Small epic', 'OPEN', 'epic'), ...Array.from({ length: 19 }, (_, i) => issue(100 + i, `Leaf ${i}`, 'OPEN', 'story', 10))]
+    const w = setup(on, { cards: false, gh: () => ({ exitCode: 0, stdout: JSON.stringify(few) }) })
+    const ui = await listOn($, 'vscode')
+    expect(await ui.find({ key: 'work-row-i100' }), w.debugLogs.join('\n')).toBeDefined()
+    const rows = under(await ui.find({ key: 'work-pane' }), 'Box').filter((n: any) => String(n.key ?? n.props?.key).startsWith('work-row-i'))
+    expect(rows.length, `${rows.length} rows`).toBe(20)
+    for (const r of rows) expect(under(r, 'Svg').filter((x: any) => x.props.height === 14).length, String(r.key ?? r.props?.key)).toBe(1)
   })
 })

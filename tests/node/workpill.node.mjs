@@ -45,3 +45,26 @@ describe('MOD-404 (#567): the progress bar, pure', () => {
     expect(rects(barSvg(0, 0, 'light')).length).toBe(1)
   })
 })
+
+describe('MOD-500 (#704): the picture plan of a list, pure', () => {
+  test('200 marks, 200 pills and 10 bars under a budget of 240 keep the pills and the bars and drop the marks', async () => {
+    const { pictureKinds } = await lib()
+    expect(pictureKinds({ marks: 200, pills: 200, bars: 10 }, 240)).toEqual({ marks: false, pills: true, bars: true })
+  })
+
+  test('everything fits: all three kinds are drawn, and the default budget is 240', async () => {
+    const { pictureKinds, PICTURE_BUDGET } = await lib()
+    expect(PICTURE_BUDGET).toBe(240)
+    expect(pictureKinds({ marks: 100, pills: 100, bars: 5 })).toEqual({ marks: true, pills: true, bars: true })
+  })
+
+  test('pills alone over the budget: all three kinds are text', async () => {
+    const { pictureKinds } = await lib()
+    expect(pictureKinds({ marks: 10, pills: 241, bars: 0 }, 240)).toEqual({ marks: false, pills: false, bars: false })
+  })
+
+  test('pills fit and the bars do not: pills true, bars and marks false', async () => {
+    const { pictureKinds } = await lib()
+    expect(pictureKinds({ marks: 0, pills: 235, bars: 6 }, 240)).toEqual({ marks: false, pills: true, bars: false })
+  })
+})
