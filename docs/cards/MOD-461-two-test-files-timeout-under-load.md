@@ -62,6 +62,23 @@ The two files are the tests. After the edit, run each file alone once more in th
 - The test counts of both files are unchanged.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 9 s · verify pass reused at merge
+- Gate node: pass · 2467 pass, 0 fail, 1311 skipped (engine tests: claude plugin test runs them) · 22 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 6 s · verify pass reused at merge
+- Gate test: pass · 2441 pass, 0 fail, Ran 2441 tests across 121 files. [228.47s] · 3.8 min · verify pass reused at merge
+- Test files changed: 2 (tests/ration.test.ts, tests/rebase.test.ts); tests added: 17
+- Worker ran:
+  - ration.test.ts run 1 -> 15 pass, wall 8 s; slowest test 881 ms
+  - ration.test.ts run 2 -> 15 pass, wall 6 s; slowest test 533 ms
+  - ration.test.ts run 3 -> 15 pass, wall 6 s; slowest test 643 ms
+  - rebase.test.ts run 1 -> 2 pass, wall 2 s; slowest test 767 ms
+  - rebase.test.ts run 2 -> 2 pass, wall 2 s; slowest test 857 ms
+  - rebase.test.ts run 3 -> 2 pass, wall 1 s; slowest test 621 ms
+
 ## Review
 
 Brain review (Opus 5.5): diff read whole. Each file has one SLOW = { timeoutMs: 60000 } with a MOD-461 comment, and every test call takes it (15 in ration, 2 in rebase). The forms are spread into an options object or passed bare, and no name, assertion or count changed. The worker measured three runs alone per file before the edit: no test took over 3 s, so no wait was found and nothing else changed, as item 2 allows. The reviewer's three unverifiable rows concern the worker's own run timings, which leave no log in the tree.
