@@ -73,6 +73,18 @@ Nothing beyond the test names.
 - The CHANGELOG line is in.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/update.test.ts: classifyRoot for a clone outside dev-mods with watched true gives reload 'watched' and the watched story
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 14 s · verify pass reused at merge
+- Gate node: pass · 2444 pass, 0 fail, 1308 skipped (engine tests: claude plugin test runs them) · 28 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 11 s · verify pass reused at merge
+- Gate test: pass · 2438 pass, 0 fail, Ran 2438 tests across 120 files. [298.00s] · 5 min · verify pass reused at merge
+- Test files changed: 1 (tests/update.test.ts); tests added: 4
+- Worker ran:
+  - claude plugin test on the red file before the fix -> the two MOD-455 assertions failed (reload 'restart' not 'watched'; old restart text), the dev-mods and non-
+
 ## Review
 
 Brain review (Opus 5.5): diff read whole. classifyRoot gains watched (default false). The not-a-clone and dev-mods branches are unchanged. A watched clone outside dev-mods gives reload 'watched' with the card's one-line story word for word, and the restart story has the card's four lines. runUpdate reads CLAUDE_CODE_PLUGIN_DIR_WATCH as a string literal, and a throw counts as false. The refusal while a worker runs, the nothing-changed line and codeSkewLine are untouched. The CHANGELOG line is word for word.
