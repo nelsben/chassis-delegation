@@ -389,6 +389,26 @@ describe('tool.call on Agent: report capture and verify', () => {
       expect(rows(w)[0]?.text).toContain(HELD('new-files', Y))
       expect(rows(w)[0]?.text.split('\n')[0]).toContain('next=approve the amend')
     })
+    test('new-files: a file main gained before the worker rebased is held', { options: { verdictVerbosity: 'full', ...GM } }, async ($, on) => {
+      const OLD = 'a'.repeat(40) // the dispatch commit, the brief's base=
+      const NEW = 'c'.repeat(40) // main after another card merged a/y.ts; the worker rebased onto it
+      const Y = '[[amend v=1 scope+=a/y.ts reason=it exists]]'
+      const brief = SCOPED.replace(' scope=', ` base=${OLD} scope=`)
+      const inner = baseRun([], 'A\ta/x.ts\nM\ta/y.ts\n')
+      const run = (argv: string[]): RunAnswer | undefined => {
+        const sub = argv.slice(3)
+        const last = sub[sub.length - 1] ?? ''
+        if (argv[0] === 'git' && sub[0] === 'rev-parse' && sub.includes('--quiet') && /^[0-9a-f]{40}:/.test(last)) return { exitCode: last === `${NEW}:a/y.ts` ? 0 : 1, stdout: '' }
+        if (argv[0] === 'git' && sub[0] === 'merge-base' && sub[1] === '--is-ancestor') return { exitCode: sub[2] === OLD && sub[3] === NEW ? 0 : 1, stdout: '' }
+        if (argv[0] === 'git' && sub[0] === 'merge-base') return { exitCode: 0, stdout: `${sub[1] === OLD ? OLD : NEW}\n` }
+        return inner(argv)
+      }
+      const w = world(on, { files: { [BRIEF]: brief + '\nbody', ...repoFile('new-files') }, run, agentId: 'agent-4' })
+      await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
+      await $.turn.complete(turnInput('agent-4', [Y, reportOf('a/x.ts', 'a/y.ts')].join('\n')))
+      expect(w.files.get(BRIEF)).toBe(brief + '\nbody')
+      expect(rows(w)[0]?.text).toContain(HELD('new-files', Y))
+    })
     test('new-files: a new file beside a scoped file is applied', { options: { verdictVerbosity: 'full', ...GM } }, async ($, on) => {
       const Z = '[[amend v=1 scope+=a/z.ts reason=a new helper]]'
       const w = world(on, { files: { [BRIEF]: SCOPED + '\nbody', ...repoFile('new-files') }, run: baseRun([], 'A\ta/x.ts\nA\ta/z.ts\n'), agentId: 'agent-4' })

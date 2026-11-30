@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Under `scopeAmends: new-files`, a file another card merged before the worker rebased counts as existing.** An amend for it is held for approval, not applied. (MOD-465, #707)
+
 ## 0.9.79 — 2026-11-29
 
 ### Fixed

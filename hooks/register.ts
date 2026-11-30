@@ -346,7 +346,7 @@ import {
   type WorkPresent,
 } from './lib/verify'
 import { briefHasEngineGate, engineLanesLine, heldLoadLine, isLoaded, loadedWords, throttledSlots, NPROC_ARGV, parseProcLoad, parseSysctlLoad, PROC_LOADAVG, SYSCTL_LOAD_ARGV, type LoadReading } from './lib/load'
-import { BASE_REFS, briefContract, briefWantsRed, isMalformedReport, porcelainPaths, STATUS_ARGS, verifyCardless, verifyNative, type RedEvidence } from './lib/verify-native'
+import { BASE_REFS, briefContract, newestBase, briefWantsRed, isMalformedReport, porcelainPaths, STATUS_ARGS, verifyCardless, verifyNative, type RedEvidence } from './lib/verify-native'
 import { aliasLines, driftMessage, newAgentTypes, nextSighting, parseSighting, parseCandidateIds } from './lib/watch'
 import { allowance, bar, cellDay, dayIndex, dayKey, dayRecord, daySegments, inWindow, pace, parseRecord, rationKey, rationReport, rationText, resetsIn, segments, surplus, type DayRecord, type Window as RationWindow } from './lib/ration'
 import { MOD_VERSION } from './lib/version'
@@ -7689,6 +7689,25 @@ async function pathsAtBase($: Host, spawn: SpawnRecord, briefText: string, sha: 
       const mb = await git('merge-base', base, sha)
       const first = mb && mb.exitCode === 0 ? (mb.stdout.split('\n')[0] ?? '').trim() : ''
       if (first) at = first
+      // MOD-465: the worker may have rebased past another card's merge, so a file that card added is not new. Only
+      // the brief's own base= moves this way: a replay base is fixed on purpose, baseRef and BASE_REFS move with main.
+      const fromBrief = !(spawn.replay && spawn.base) && !!briefBase && isGitRef(briefBase)
+      if (first && fromBrief) {
+        const otherRef = (other ? other.baseRef : cfg.baseRef) ?? ''
+        const refs = [...BASE_REFS, ...(otherRef.trim() ? [otherRef.trim()] : [])]
+        at = await newestBase(
+          {
+            mergeBase: async (a, b) => {
+              const r = await git('merge-base', a, b)
+              return r && r.exitCode === 0 ? (r.stdout.split('\n')[0] ?? '').trim() : ''
+            },
+            isAncestor: async (a, b) => (await git('merge-base', '--is-ancestor', a, b))?.exitCode === 0,
+          },
+          at,
+          sha,
+          refs,
+        )
+      }
     }
     for (const p of paths) {
       const r = await git('rev-parse', '--verify', '--quiet', `${at}:${p}`)
