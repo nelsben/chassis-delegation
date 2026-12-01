@@ -109,3 +109,54 @@ test('MOD-449 the same hand-back for a repo with no config keeps the session\'s 
   expect(reviewSpawns(w)).toHaveLength(0)
   expect(answer).toContain('spawn: Agent')
 })
+
+// MOD-517 (#739): the reviewer's spawn record carries the card's repo, so the judged review is saved under that repo's key
+const REVIEW = (sha: string) => `confirmed: a/x.ts gains the parser — a/x.ts:12\n[[review v=1 task=T-4 attempt=1 sha=${sha} confirmed=2 refuted=0 unverifiable=0 misreported=0]]`
+const reviewerOf = (w: { store: Map<string, unknown> }) => [...w.store.values()].find(v => (v as { purpose?: unknown; task?: unknown }).purpose === 'review' && (v as { task?: unknown }).task === 'T-4') as { agentId?: string; repo?: string } | undefined
+const reviewRecords = (w: { store: Map<string, unknown> }, key: string) => ((w.store.get(key) ?? []) as { kind?: string; verdict?: string }[]).filter(r => r.kind === 'review')
+
+test('MOD-517 a review of a card for another repo, once judged, leaves the review record under that repo\'s key reading reviewed', async ($, on) => {
+  const config = otherConfig({ reviewSpawn: 'mod' })
+  const w = world(on as never, { files: { ...files(config), [BRIEF]: header(OTHER) + '\nbody' }, dirs: dirs(config), run: nativeRun(), agentId: 'agent-4', store: { [`delegation.taskRepo.T-4@${ROOT}`]: OTHER } })
+  await start($, on)
+  await set($, 'review', 'on')
+  await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
+  await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT('1234abcd')))
+  await verdictTool($)
+  expect(reviewSpawns(w)).toHaveLength(1)
+  const reviewer = reviewerOf(w)
+  expect(reviewer?.repo).toBe(OTHER)
+  await $.turn.complete(turnInput(reviewer?.agentId ?? 'agent-2', REVIEW('1234abcd')))
+  await verdictTool($)
+  expect(reviewRecords(w, `delegation.tasks.T-4@${OTHER}`)).toHaveLength(1)
+  expect(reviewRecords(w, `delegation.tasks.T-4@${OTHER}`).some(r => r.verdict === 'reviewed')).toBe(true)
+  expect(reviewRecords(w, `delegation.tasks.T-4@${OTHER}`).some(r => r.verdict === 'pending')).toBe(false)
+  expect(w.store.has(`delegation.tasks.T-4@${ROOT}`)).toBe(false)
+})
+
+test('MOD-517 the reviewer spawn record of a card for another repo carries that repo', async ($, on) => {
+  const config = otherConfig({ reviewSpawn: 'mod' })
+  const w = world(on as never, { files: { ...files(config), [BRIEF]: header(OTHER) + '\nbody' }, dirs: dirs(config), run: nativeRun(), agentId: 'agent-4', store: { [`delegation.taskRepo.T-4@${ROOT}`]: OTHER } })
+  await start($, on)
+  await set($, 'review', 'on')
+  await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
+  await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT('1234abcd')))
+  await verdictTool($)
+  expect(reviewerOf(w)).toMatchObject({ purpose: 'review', repo: OTHER })
+})
+
+test('MOD-517 a review of a card of the session\'s own repo has no repo on its spawn record and is judged under the root\'s key', async ($, on) => {
+  const w = world(on as never, { files: { [`${ROOT}/docs/cards/${NAME}`]: CARD, [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ gateMap: GATE_MAP }), [BRIEF]: '[[brief v=1 task=T-4 subtask=main purpose=build tier=standard model=sonnet scope=a/** forbid=b/** gate=prettier budget=3-attempts report=chassis.report.v1]]\nbody' }, dirs: { [`${ROOT}/docs/cards`]: [NAME] }, run: nativeRun(), agentId: 'agent-4' })
+  await start($, on)
+  await set($, 'review', 'on')
+  await set($, 'reviewSpawn', 'mod')
+  await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
+  await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT('1234abcd')))
+  await verdictTool($)
+  const reviewer = reviewerOf(w)
+  expect(reviewer).toBeDefined()
+  expect(reviewer && 'repo' in reviewer).toBe(false)
+  await $.turn.complete(turnInput(reviewer?.agentId ?? 'agent-2', REVIEW('1234abcd')))
+  await verdictTool($)
+  expect(reviewRecords(w, `delegation.tasks.T-4@${ROOT}`).some(r => r.verdict === 'reviewed')).toBe(true)
+})
