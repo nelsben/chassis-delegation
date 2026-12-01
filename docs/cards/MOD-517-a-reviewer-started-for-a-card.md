@@ -76,6 +76,20 @@ Run only `tests/reviewrepo.test.ts` yourself, in the foreground. The verifier ru
 - No other change in behaviour: the ledger rows, the verdict text and the review brief are as today, and no pass repairs records already stuck as pending (they age out).
 - CHANGELOG.md has a new `## Unreleased` section above `## 0.9.80 — 2026-11-30` with a `### Fixed` heading holding the line given under Design item 3, word for word.
 
+## Testing
+
+- Planned: tests/reviewrepo.test.ts: MOD-517 a review of a card for another repo, once judged, leaves the review record under that repo's key reading reviewed
+- Red test: failed before the change (.delegation/MOD-517/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 4 s · verify pass reused at merge
+- Gate node: pass · 2534 pass, 0 fail, 1326 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/7a15e5fe1b99603c264510beeb42bb2f/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2456 pass, 0 fail, Ran 2456 tests across 133 files. [105.27s] · 1.8 min · verify pass reused at merge
+- Test files changed: 1 (tests/reviewrepo.test.ts); tests added: 3
+- Worker ran:
+  - scratch copy of the worktree holding only tests/reviewrepo.test.ts, run before the fix -> 2 fail, 6 pass (the red evidence above).
+  - same scratch copy after the fix -> 8 pass, 0 fail.
+  - grep for other readers of a review spawn's repo -> spawn.review returns early in the judging-time card repo lookup and in alreadyMerged, so judging is unchanged
+
 ## Review
 
 Brain review (Opus 5.5): read the full diff. decideReview computes reviewRepo = refOf(reviewRef).repo, the key the review attempt record was saved under, and sets it on the reviewer SpawnRecord only when non-empty; judging code untouched. Three tests in reviewrepo.test.ts: other-repo review judged to reviewed under /other with no root key, the spawn record carries /other, own-repo has no repo and is judged under the root. CHANGELOG adds Unreleased/Fixed above 0.9.80. 3 files, in scope. Review 11 confirmed, 0 refuted; the two misreported rows are report wording (an orphan path the worker named that returns early for reviewers, and readers listed under tested instead of choice), not code. Accept.
