@@ -11716,6 +11716,8 @@ async function decideReview($: Host, e: SpawnEvent, marker: ReviewMarker, start:
   }
   const reviewRef: TaskRef = worker ?? marker.task
   await saveAttempts($, reviewRef, [...(await loadAttempts($, reviewRef)), rec])
+  // MOD-517 (#739): the repo the review record is keyed under, so the judging reads and writes that same key ('' for the session's own repo)
+  const reviewRepo = (await refOf($, reviewRef)).repo
   const spawn: SpawnRecord = {
     key,
     task: marker.task,
@@ -11727,6 +11729,7 @@ async function decideReview($: Host, e: SpawnEvent, marker: ReviewMarker, start:
     alias,
     budget: worker?.budget ?? cfg.defaultBudget,
     purpose: 'review',
+    ...(reviewRepo ? { repo: reviewRepo } : {}),
     ...(briefPath ? { briefPath } : {}),
     description: e.description,
     subagentType: e.subagentType,

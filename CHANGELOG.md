@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A review of a card dispatched into another repo marks its attempt record reviewed.** The reviewer's record carries the card's repo, so the judged review no longer leaves its attempt record `pending`, which held the task open for 24 hours, nor an empty task list under the session's own repo. (MOD-517, #739)
+
 ## 0.9.80 — 2026-11-30
 
 ### Added
