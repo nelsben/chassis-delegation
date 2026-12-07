@@ -63,6 +63,17 @@ Under `### Added` in `## Unreleased` (add the heading if it is not there):
 - No file under `tests/` changes except the two new test files and the two assertions in `tests/merge.test.ts` named under Decided (the command list gains one line; the `--verify` assertion is narrowed to branch refs); every other assertion of that file, and `tests/node/testingsection.node.mjs`, `tests/mergecheck.test.ts` and `tests/mergedverdict.test.ts`, pass unchanged. If another existing test fails only because the prepare step now runs that one command, stop and send an amend that names the test and its file. No existing test is deleted, weakened or inverted.
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 1,200 bytes; the added bytes are the read of the full sha and the two values passed to `markMerged`.
 
+## Testing
+
+- Planned: tests/judgedcard.test.ts: after merge prepare the worktree card has status merged and a judged line with the 40-character sha the verdict judged
+- Red test: failed before the change (.delegation/MOD-536/red-2.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2624 pass, 0 fail, 1397 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2511 pass, 0 fail, Ran 2511 tests across 136 files. [107.18s] · 1.8 min · verify pass reused at merge
+- Test files changed: 3 (tests/judgedcard.test.ts, tests/merge.test.ts, tests/node/judgedcard.node.mjs); tests added: 16
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line of hooks/register.ts, hooks/lib/mergecmd.ts and the three docs files at bb01f28. markMerged writes judged and patch directly after status only when given its fourth parameter and replaces lines already there; cardDiff sets the two lines aside only inside the front matter; the prepare step resolves the full sha directly before the fetch, only for a consistent last attempt, and keeps only a 40-character answer, so a failed read never stops a merge. Two attempts: attempt 1 stopped, as the card told it to, on an existing test that asserts no command carries --verify; that was a miss in the card (the brain had checked for whole command lists only), ruled in attempt 2 by narrowing that assertion to branch refs. Gates: validate, node 2624, typecheck, engine 2511. hooks/register.ts 681,569 to 682,211 bytes.
