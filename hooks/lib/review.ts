@@ -132,8 +132,12 @@ export function reviewClause(counts: ReviewTally | undefined, recheck?: boolean)
   return (counts.refuted === 0 ? `${word}: ${counts.confirmed} confirmed, ${counts.unverifiable} unverifiable` : `${word}: ${counts.confirmed} confirmed, ${counts.refuted} refuted, ${counts.unverifiable} unverifiable`) + mis
 }
 
-/** Is a reviewer due for a consistent verdict at this worker tier? `on-frontier` reviews frontier and premium cards only. */
-export const reviewDue = (mode: ReviewMode, workerTier: Tier): boolean => mode === 'on' || (mode === 'on-frontier' && (workerTier === 'frontier' || workerTier === 'premium'))
+/**
+ * Is a reviewer due for a consistent verdict at this worker tier? `on-frontier` reviews frontier and premium cards only.
+ * MOD-548: a verdict judged from git (`fromGit`) is reviewed whenever the mode is not `off`, whatever the tier.
+ */
+export const reviewDue = (mode: ReviewMode, workerTier: Tier, fromGit = false): boolean =>
+  (fromGit && mode !== 'off') || mode === 'on' || (mode === 'on-frontier' && (workerTier === 'frontier' || workerTier === 'premium'))
 
 /** The one line a reviewer's refused edit is told. */
 export const reviewerDeny = (tool: string, label: string): string =>
@@ -197,6 +201,14 @@ export function handbackSection(result: ReviewedHandback, cap: number, note?: st
   const own = result.source === 'transcript' ? HANDBACK_NOTE_TRANSCRIPT : HANDBACK_NOTE_REPORT_ONLY
   return `${own}\n\n${text}`
 }
+
+/** MOD-548: the note a verdict judged from git is introduced with, directly above the worker's text. */
+export const HANDBACK_NOTE_GIT =
+  "(The worker gave no report line. The mod wrote the report line from the branch and judged this sha from git. What follows is the worker's last message, which may say little. Take each Done-when statement of the card as one claim and check it against the diff. Write no row about the missing report line.)"
+
+/** MOD-548: `handbackSection`, with the git note above it when the verdict was judged from git (whatever the source of the text). */
+export const handbackFor = (result: ReviewedHandback, cap: number, note?: string, fromGit?: boolean): string =>
+  fromGit ? `${HANDBACK_NOTE_GIT}\n\n${handbackSection(result, cap, note)}` : handbackSection(result, cap, note)
 
 // ---- the re-check after a refuted review (MOD-424) -----------------------------------------------
 

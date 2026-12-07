@@ -4,7 +4,7 @@
 // respawn or an auto-resume, and the synthetic report `--verify` judges. Pure:
 // no `$` (git runs through an injected `exec`).
 import { extractReport } from './brief'
-import { attemptOf, escalatesOn, ESCALATING_CLAIMS } from './attempts'
+import { attemptOf, escalatesOn, ESCALATING_CLAIMS, GIT_JUDGED } from './attempts'
 import { parseClaimLine, type ClaimLine } from './quiet'
 import { nextTier, type Tier } from './tier'
 import { BASE_REFS, type ExecOut } from './verify-native'
@@ -202,7 +202,7 @@ export function advise(input: AdviseInput): Advice {
 
 /** Finished work in a worker's worktree: its branch head, the branch, and the commits it is ahead of the base. */
 export type WorkPresent = { sha: string; branch: string; ahead: number }
-export type WorkProbe = ({ present: true } & WorkPresent) | { present: false; why: string }
+export type WorkProbe = ({ present: true } & WorkPresent) | { present: false; why: string; dirty?: true }
 export type GitExec = (argv: readonly string[], init?: { cwd?: string; timeoutMs?: number }) => Promise<ExecOut>
 
 const GIT_READ_MS = 15 * 1000
@@ -256,7 +256,7 @@ export async function probeWork(input: { repo: string; base?: string; judged?: r
   const status = await out('status', '--porcelain')
   if (status === undefined) return { present: false, why: `git status failed in ${input.repo}` }
   const dirty = status.split('\n').filter(l => l.trim() !== '').length
-  if (dirty > 0) return { present: false, why: `${dirty} uncommitted path${dirty === 1 ? '' : 's'} in the worktree` }
+  if (dirty > 0) return { present: false, why: `${dirty} uncommitted path${dirty === 1 ? '' : 's'} in the worktree`, dirty: true }
   const base = await resolveBase(out, input.base)
   if (!base) return { present: false, why: 'no base to count commits from' }
   const log = await out('log', '--format=%H', `${base}..HEAD`)
@@ -266,6 +266,17 @@ export async function probeWork(input: { repo: string; base?: string; judged?: r
   const ref = firstLineOf(await out('rev-parse', '--abbrev-ref', 'HEAD'))
   return { present: true, sha: head, branch: ref && ref !== 'HEAD' ? ref : '(detached HEAD)', ahead }
 }
+
+/** MOD-548: the line a no-report row carries when the worker was asked for its report, gave none, and left uncommitted paths. */
+export const GIT_DIRTY_NOTE = 'note: uncommitted changes in the worktree; not judged from git'
+
+/**
+ * MOD-548: may this no-report hand-back be judged from git (before the work probe)? The repo file's early list names gitVerify
+ * (`on`), the hand-back is silent (no report, pause or usage-limit words), the spawn is briefed, not a replay, builds, has a
+ * worktree of its own, and was asked for its report on this attempt.
+ */
+export const gitJudgeable = (on: boolean, silent: boolean, s: { adhoc?: boolean; review?: unknown; briefPath?: string; replay?: boolean; here?: unknown; purpose: string; attempt: number; reportAsked?: number }): boolean =>
+  on && silent && !s.adhoc && !s.review && s.briefPath !== undefined && !s.replay && !s.here && s.purpose === 'build' && s.reportAsked === s.attempt
 
 /** MOD-150: the clause a refuted row carries when the branch's work is already on the base. */
 export const onBaseClause = (base: string): string => `the work is already on ${base} (cherry-picked or merged); nothing to resume`
@@ -352,10 +363,10 @@ export function gateNotRerun(lines: readonly string[]): string | undefined {
  * end of the line.
  */
 /** MOD-300: the verdict row's attempt text; a verify record names the counted attempts (`2 (verify, counted 1/2)`), so the number matches the budget check. */
-export const attemptFraction = (v: { attempt: number; budget: number; kind?: string; counted?: number }): string =>
-  v.kind === 'verify' && v.counted !== undefined ? `${v.attempt} (verify, counted ${v.counted}/${v.budget})` : attemptOf(v.attempt, v.budget)
+export const attemptFraction = (v: { attempt: number; budget: number; kind?: string; counted?: number; fromGit?: boolean }): string =>
+  v.kind === 'verify' && v.counted !== undefined ? `${v.attempt} (verify, counted ${v.counted}/${v.budget})` : v.fromGit ? `${attemptOf(v.attempt, v.budget)} (${GIT_JUDGED})` : attemptOf(v.attempt, v.budget)
 
-export const verdictLine = (v: { verdict: Verdict; task: string; attempt: number; budget: number; kind?: string; counted?: number; next: string; usd?: number; usdApprox?: boolean; model?: string; allow?: readonly string[]; gateNotRerun?: string; explore?: string; advisor?: string }): string =>
+export const verdictLine = (v: { verdict: Verdict; task: string; attempt: number; budget: number; kind?: string; counted?: number; fromGit?: boolean; next: string; usd?: number; usdApprox?: boolean; model?: string; allow?: readonly string[]; gateNotRerun?: string; explore?: string; advisor?: string }): string =>
   `chassis-delegation: verdict=${v.verdict} task=${v.task} attempt=${attemptFraction(v)}` +
   (v.usd !== undefined && Number.isFinite(v.usd) ? ` usd=${v.usdApprox ? '~' : ''}${v.usd.toFixed(2)}` : '') +
   // MOD-365: the advisor segment (advisorPart) follows the dollars; a row with no dollars gets it after the other segments

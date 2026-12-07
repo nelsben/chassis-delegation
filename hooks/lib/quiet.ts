@@ -6,7 +6,7 @@
 //   full            part 1's multi-line row (the verdict line + claim lines)
 //   silent          no row at all; a toast; the brain reads the store
 
-import { attemptOf } from './attempts'
+import { attemptOf, GIT_JUDGED } from './attempts'
 import { aliasLabel } from './tier'
 import { reviewClause, type ReviewTally } from './review'
 
@@ -114,6 +114,8 @@ export type QuietInput = {
   advisor?: string
   /** MOD-126: the brief's allow ids, one `allow <a,b>` clause before `next=`. */
   allow?: readonly string[]
+  /** MOD-548: the verdict was judged from git (no report line): one clause before `next=`. */
+  fromGit?: boolean
   next: string
   lines: readonly string[]
 }
@@ -133,6 +135,7 @@ export function quietLine(v: QuietInput): string {
   if (v.advisor) parts.push(v.advisor.replace(/^ · /, ''))
   parts.push(...amendClauses(v.lines))
   if (v.allow && v.allow.length > 0) parts.push(`allow ${v.allow.join(',')}`)
+  if (v.fromGit) parts.push(GIT_JUDGED)
   parts.push(`next=${shortNext(v.next)}`)
   return parts.join(' · ')
 }

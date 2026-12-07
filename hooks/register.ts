@@ -261,7 +261,7 @@ import {
   reviewHandback,
   handbackHasWords,
   ledgerLines,
-  handbackSection,
+  handbackFor,
   recheckOf,
   recheckNote,
   gateRecord,
@@ -320,6 +320,8 @@ import {
   contextBlock,
   detectRateLimit,
   filesPathFor,
+  gitJudgeable,
+  GIT_DIRTY_NOTE,
   isFailing,
   isProveResume,
   newestRed,
@@ -6573,6 +6575,13 @@ async function workOnBase($: Host, s: SpawnRecord, header: BriefHeader | undefin
  * with no worktree of its own (its tree would be the session root).
  */
 async function workInWorktree($: Host, s: LookFor, header: BriefHeader | undefined, records: readonly AttemptRecord[], lane: Lane | undefined): Promise<WorkPresent | undefined> {
+  return (await lookWork($, s, header, records, lane))?.work
+}
+
+/** MOD-548: what the look at a worktree found: the work present, or that uncommitted paths held it back. */
+type WorkLook = { repo: string; base: string | undefined; work?: WorkPresent; dirty?: true | undefined }
+
+async function lookWork($: Host, s: LookFor, header: BriefHeader | undefined, records: readonly AttemptRecord[], lane: Lane | undefined): Promise<WorkLook | undefined> {
   if (s.here || header?.repo === 'here' || header?.repo === 'none') return undefined
   let root: string
   try {
@@ -6587,7 +6596,7 @@ async function workInWorktree($: Host, s: LookFor, header: BriefHeader | undefin
   const seen = await probeWork({ repo, ...(base ? { base } : {}), judged: judgedShas(records, s.subtask, lane) }, (argv, init) => run($, [...argv], init))
   if (!seen.present) {
     debug($, `${label}: no work present in ${repo} (${seen.why})`)
-    return undefined
+    return { repo, base, dirty: seen.dirty }
   }
   // MOD-291: the last attempt judged consistent, its head moved onto the same tree: a rebase, not finished work (no work-present attempt)
   const judgedLast = attemptsFor(records, s.subtask, lane).at(-1)
@@ -6595,11 +6604,11 @@ async function workInWorktree($: Host, s: LookFor, header: BriefHeader | undefin
     const moved = await headMoveIn($, repo, judgedLast.sha)
     if (moved?.kind === 'rebased') {
       debug($, `${label}: rebased to ${seen.sha.slice(0, 7)} (same tree as ${judgedLast.sha.slice(0, 7)}); not work`)
-      return undefined
+      return { repo, base }
     }
   }
   debug($, `${label}: ${workPresentLine(seen)} (${seen.ahead} commit${seen.ahead === 1 ? '' : 's'} ahead)`)
-  return { sha: seen.sha, branch: seen.branch, ahead: seen.ahead }
+  return { repo, base, work: { sha: seen.sha, branch: seen.branch, ahead: seen.ahead } }
 }
 
 /**
@@ -6643,6 +6652,23 @@ async function recordWorkPresent(
   }
   await saveAttempts($, s, [...all, rec])
   return attempt
+}
+
+/** GH-104, MOD-548: the synthetic report line (delta files, newest red file when the brief asks for one; `red` is a re-judge's) for `--verify` and for a verdict judged from git. */
+async function gitReportFor($: Host, o: { repo: string; task: string; subtask: string; branch: string; sha: string; base: string | undefined; briefText: string; red?: string | undefined }): Promise<{ report: string; base: string } | { why: string }> {
+  const delta = await branchDelta({ repo: o.repo, sha: o.sha, ...(o.base ? { base: o.base } : {}) }, (argv, init) => run($, [...argv], init))
+  if ('why' in delta) return delta
+  let red = o.red
+  const contract = briefContract(o.briefText)
+  if (red === undefined && contract.ok && briefWantsRed(contract.redTest)) {
+    try {
+      const name = newestRed((await $.fs.list(`${o.repo}/.delegation/${o.task}`)).map(e => e.name))
+      red = name ? `.delegation/${o.task}/${name}` : undefined
+    } catch {
+      red = undefined
+    }
+  }
+  return { report: syntheticReport({ task: o.task, subtask: o.subtask, branch: o.branch, sha: o.sha, files: delta.files, ...(red ? { red } : {}) }), base: delta.base }
 }
 
 /** MOD-20: the lock's read-check-write, one verifier at a time inside this process (the store has no compare-and-set). */
@@ -7423,7 +7449,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   // MOD-21: a reviewer's hand-back is read for its [[review]] block, not checked as a worker's report
   if (spawnIn.review) return finalizeReview($, spawnIn, text, measured)
   // MOD-211: a malformed verdict is cached for the same report line only; a resent line is judged again on the same attempt
-  const block = extractReport(text)
+  let block = extractReport(text)
   const resent = (s: SpawnRecord): boolean => s.malformed !== undefined && s.malformed !== block
   if (spawnIn.verdictAttempt === spawnIn.attempt && hasVerdictText(spawnIn) && !resent(spawnIn)) return renderedOf(spawnIn)
   // A caller may hold a record read before an earlier fire stored its verdict.
@@ -7432,7 +7458,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   const { malformed: _malformed, ...spawnClean } = spawnIn
   let spawn: SpawnRecord = spawnClean
   const tokens = measured.tokens
-  const report = block ? parseReport(block) : undefined
+  let report = block ? parseReport(block) : undefined
   // MOD-56: a worker's hand-back with no report that names a usage limit
   const rateLimit = !spawn.adhoc ? detectRateLimit(text) : undefined
   if (rateLimit) {
@@ -7486,10 +7512,25 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
     if (n < cap) return pausedHandback($, spawn, pause, n, text, cap)
     pauseCharge = pauseCapLine(n, spawn.attempt, cap)
   }
+  // MOD-548: asked for its report, gave none, clean worktree with work: judged from git on this attempt
+  let look: WorkLook | undefined
+  let fromGit = false
+  if (gitJudgeable(earlyOn(cfg, 'gitVerify'), !block && !pause && !rateLimit, spawn)) {
+    const briefText = (await readText($, spawn.briefPath as string)) ?? ''
+    look = await lookWork($, spawn, parseHeader(briefText), await loadAttempts($, spawn), laneOf(spawn))
+    if (look?.work) {
+      const made = await gitReportFor($, { repo: look.repo, task: spawn.task, subtask: spawn.subtask, branch: look.work.branch, sha: look.work.sha, base: look.base, briefText })
+      if ('report' in made) {
+        block = made.report
+        report = parseReport(block)
+        fromGit = true
+      } else debug($, `${spawn.task}: not judged from git (${made.why})`)
+    }
+  }
   const cardless = report !== undefined && isCardless(spawn)
   if (!block) verdict = 'no-report'
   else if (cardless) {
-    const v = await runCardless($, spawn, report)
+    const v = await runCardless($, spawn, report ?? {})
     verdict = v.verdict
     lines = v.lines
   } else if (spawn.adhoc || !spawn.briefPath) {
@@ -7531,8 +7572,8 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   }
 
   // MOD-482: asked once for its report line and gave none
-  const askedNote = verdict === 'no-report' && spawn.reportAsked === spawn.attempt ? REPORT_ASKED_NOTE : undefined
-  if (askedNote) lines = [...lines, askedNote]
+  const askedNotes = verdict === 'no-report' && spawn.reportAsked === spawn.attempt ? [REPORT_ASKED_NOTE, ...(look?.dirty ? [GIT_DIRTY_NOTE] : [])] : []
+  lines = [...lines, ...askedNotes]
   const t = await now($)
   // GH-106: the worker's own cost from its turn usage; else the session's growth, marked ~ (other workers inflate it)
   const own = spawn.agentId ? await workerCost($, spawn.agentId, spawn.attempt) : undefined
@@ -7618,6 +7659,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
         reportGate: report?.gate,
         // GH-104: the sha the report named, so a later look at the worktree knows it is judged
         ...(report?.sha ? { sha: report.sha.trim() } : {}),
+        ...(fromGit ? { judgedFrom: 'git' as const } : {}),
         ...(patchId ? { patchId } : {}),
         ...(rateLimit ? { stop: 'rate_limited' as const, ...(rateLimit.resetsAt ? { resetsAt: rateLimit.resetsAt } : {}) } : {}),
         // GH-115: the first failed claim, so a scope or files refute holds the tier on a respawn
@@ -7658,7 +7700,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
       adhoc: false,
       lines,
       // MOD-21: a consistent verdict is followed by a reviewer when the option says so; a repo=none brief and a replay have no diff to read
-      review: reviewDue((await reviewOptsFor($, sessionReview(), hostPlatform, spawn.repo)).review, spawn.tier) && !noRepo && !spawn.replay,
+      review: reviewDue((await reviewOptsFor($, sessionReview(), hostPlatform, spawn.repo)).review, spawn.tier, fromGit) && !noRepo && !spawn.replay,
     })
   }
   // MOD-211 (#271): a report line with no sha= is a line to resend, not a failed attempt: nothing is charged and nothing is resumed or escalated
@@ -7673,10 +7715,10 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   }
   // GH-104: a resume or a respawn looks at the worker's worktree first: finished work there is judged, not redone
   let work: WorkPresent | undefined
-  if (!spawn.adhoc && spawn.briefPath && (advice.kind === 'resume' || advice.kind === 'respawn')) {
+  if (!spawn.adhoc && spawn.briefPath && !fromGit && (advice.kind === 'resume' || advice.kind === 'respawn')) {
     const lane = laneOf(spawn)
     const briefText = await readText($, spawn.briefPath)
-    work = await workInWorktree($, spawn, briefText !== undefined ? parseHeader(briefText) : undefined, await loadAttempts($, spawn), lane)
+    work = look ? look.work : await workInWorktree($, spawn, briefText !== undefined ? parseHeader(briefText) : undefined, await loadAttempts($, spawn), lane)
     if (work) {
       await recordWorkPresent($, spawn, work, lane)
       advice = verifyAdvice(work)
@@ -7687,7 +7729,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   // MOD-431: with reviewSpawn mod on an engine at the floor the mod starts the reviewer: the row carries a stand-in line, the block is held on the record
   let byMod = false
   if (advice.kind === 'review') {
-    const built = await prepareReview($, spawn, { block: block ?? '', sha: report?.sha?.trim() ?? '', branch: report?.branch?.trim() ?? '', text, lines })
+    const built = await prepareReview($, spawn, { block: block ?? '', sha: report?.sha?.trim() ?? '', branch: report?.branch?.trim() ?? '', text, lines, fromGit })
     if ('block' in built) {
       reviewBlock = built.block
       const spawnMode = (await reviewOptsFor($, sessionReview(), hostPlatform, spawn.repo)).reviewSpawn
@@ -7746,7 +7788,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
     const cueLine = await raiseAdvisorCue($, 'refute2', spawn)
     if (cueLine !== '') lines = [...lines, cueLine]
   }
-  const verdictRows = contextBlock(verdictLine({ verdict: shownVerdict as Verdict, task: shownLabel, attempt: shownAttempt, budget: spawn.budget, ...(judged?.kind === 'verify' ? { kind: 'verify', counted: countedAtJudge } : {}), usd, usdApprox, model, next, allow, gateNotRerun: gateNotRerun(lines), ...(adv ? { advisor: advisorPart(adv) } : {}), ...(judged?.explore && judged.exploreFrom ? { explore: exploreLabel(judged.exploreFrom, judged.alias, judged.effort) } : {}) }) + downClause, workLine ? [workLine, ...lines] : lines)
+  const verdictRows = contextBlock(verdictLine({ verdict: shownVerdict as Verdict, task: shownLabel, attempt: shownAttempt, budget: spawn.budget, fromGit, ...(judged?.kind === 'verify' ? { kind: 'verify', counted: countedAtJudge } : {}), usd, usdApprox, model, next, allow, gateNotRerun: gateNotRerun(lines), ...(adv ? { advisor: advisorPart(adv) } : {}), ...(judged?.explore && judged.exploreFrom ? { explore: exploreLabel(judged.exploreFrom, judged.alias, judged.effort) } : {}) }) + downClause, workLine ? [workLine, ...lines] : lines)
   const spawnText = respawn ?? reviewBlock
   // MOD-431: the stand-in line rides in place of the block when the mod starts the reviewer
   const shownSpawn = byMod && reviewBlock !== undefined ? reviewByModLine(spawn.task, spawn.subtask) : spawnText
@@ -7754,8 +7796,8 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   const tail = from ? fallbackTail(from) : undefined
   if (from) debug($, fallbackLog(shownLabel, shownAttempt, from))
   const full = withTailIf(shownSpawn ? `${verdictRows}\n${shownSpawn}` : verdictRows, tail)
-  const quiet = quietLine({ task: shownLabel, attempt: shownAttempt, budget: spawn.budget, verdict: rateLimit || blocked ? shownVerdict : verdict, ...(noRepo ? { noRepo } : {}), ...(report?.gate ? { reportGate: report.gate } : {}), alias: spawn.alias, glyph: glyphOf(spawn.alias), ...(usd !== undefined ? { usd, usdApprox } : {}), ...(adv ? { advisor: advisorPart(adv) } : {}), next, lines, allow }) + (pauseCharge ? ` · ${pauseCharge}` : '') + downClause
-  const line = withTailIf([quiet, ...(askedNote ? [askedNote] : []), ...(liveNoteLine ? [liveNoteLine] : []), ...(workLine ? [workLine] : []), ...(shownSpawn ? [shownSpawn] : [])].join('\n'), tail)
+  const quiet = quietLine({ task: shownLabel, attempt: shownAttempt, budget: spawn.budget, verdict: rateLimit || blocked ? shownVerdict : verdict, ...(noRepo ? { noRepo } : {}), ...(report?.gate ? { reportGate: report.gate } : {}), alias: spawn.alias, glyph: glyphOf(spawn.alias), ...(usd !== undefined ? { usd, usdApprox } : {}), ...(adv ? { advisor: advisorPart(adv) } : {}), fromGit, next, lines, allow }) + (pauseCharge ? ` · ${pauseCharge}` : '') + downClause
+  const line = withTailIf([quiet, ...askedNotes, ...(liveNoteLine ? [liveNoteLine] : []), ...(workLine ? [workLine] : []), ...(shownSpawn ? [shownSpawn] : [])].join('\n'), tail)
   const latest = (await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn
   const { malformed: _old, pausedAs: _pausedAs, pauseCharged: _pc, verdictSpawn: _vsp, ...latestClean } = latest
   await storeSet($, K.spawn(spawn.key), { ...latestClean, ...(pauseCharge ? { pauseCharged: true } : {}), verdictAttempt: spawn.attempt, lastFailed: spawn.lastFailed, ...(byMod && reviewBlock !== undefined ? { verdictBlock: full, verdictLine: line, verdictSpawn: reviewBlock } : packVerdict(full, line, spawnText)), ...(malformed && block !== undefined ? { malformed: block } : {}) })
@@ -9562,8 +9604,6 @@ async function runVerifyDispatch($: Host, id: string, sha: string): Promise<stri
   // the synthetic report: the delta the verifier will take, and the newest red file when the brief asks for one
   const contract = briefContract(briefText)
   const base = (contract.ok ? contract.base : undefined) || (other ? other.baseRef : cfg.baseRef) || undefined
-  const delta = await branchDelta({ repo, sha, ...(base ? { base } : {}) }, (argv, init) => run($, [...argv], init))
-  if ('why' in delta) return `${head}: ${delta.why}`
   // MOD-1: --verify at the last attempt's own sha re-judges that attempt instead of opening another
   const target = verifyTarget(ladder, subtask, sha)
   let red: string | undefined
@@ -9592,15 +9632,10 @@ async function runVerifyDispatch($: Host, id: string, sha: string): Promise<stri
         // an unreadable folder or file keeps the recorded red
       }
     }
-  } else if (contract.ok && briefWantsRed(contract.redTest)) {
-    try {
-      const name = newestRed((await $.fs.list(`${repo}/.delegation/${id}`)).map(e => e.name))
-      red = name ? `.delegation/${id}/${name}` : undefined
-    } catch {
-      red = undefined
-    }
   }
-  const report = syntheticReport({ task: id, subtask, branch, sha, files: delta.files, ...(red ? { red } : {}) })
+  const made = await gitReportFor($, { repo, task: id, subtask, branch, sha, base, briefText, red })
+  if ('why' in made) return `${head}: ${made.why}`
+  const report = made.report
 
   // the attempt it judges: the work-present one when it is last, else a new verify attempt
   const t = await now($)
@@ -9651,7 +9686,7 @@ async function runVerifyDispatch($: Host, id: string, sha: string): Promise<stri
   const rendered = await finalize($, spawn, report)
   await mirrorVerifyReview($, spawn, rendered)
   const rejudged = target.rejudge ? [`re-judging attempt ${attemptOf(attempt, spawn.budget)} at ${sha}`] : []
-  return [...rejudged, ...(redNote ? [redNote] : []), `${head}: no spawn — the verifier ran on ${here ? `the shared checkout ${root}` : `worktree ${repo}`} at ${sha.slice(0, 7)} (base ${delta.base})`, `synthetic report: ${report}`, rendered.full].join('\n')
+  return [...rejudged, ...(redNote ? [redNote] : []), `${head}: no spawn — the verifier ran on ${here ? `the shared checkout ${root}` : `worktree ${repo}`} at ${sha.slice(0, 7)} (base ${made.base})`, `synthetic report: ${report}`, rendered.full].join('\n')
 }
 
 // ---- part 5B: /delegation init and the init tool ----------------------------------------
@@ -11064,7 +11099,7 @@ const GATE_TAIL_LINES = 8
  * the tree, the sha, the base, the report and what the worker said, the model one tier below the worker's. A template
  * that cannot be read gives the reason instead (the verdict is then next=accept: a review never blocks on its own failure).
  */
-async function prepareReview($: Host, spawn: SpawnRecord, input: { block: string; sha: string; branch: string; text: string; lines?: readonly string[] }): Promise<{ block: string } | { why: string }> {
+async function prepareReview($: Host, spawn: SpawnRecord, input: { block: string; sha: string; branch: string; text: string; lines?: readonly string[]; fromGit?: boolean }): Promise<{ block: string } | { why: string }> {
   // MOD-28: the review template as loaded with this code, never a fresh read of the folder
   const loaded = await loadedTemplates($)
   const template = loaded.text.get('review.md')
@@ -11079,10 +11114,10 @@ async function prepareReview($: Host, spawn: SpawnRecord, input: { block: string
   // MOD-416: the worker's own words, read only when the verifier passed the report line alone (a spawn with an agentId)
   const agentId = spawn.agentId
   const heard: string[] =
-    handbackHasWords(input.text) || !agentId
+    handbackHasWords(input.text) || !agentId || input.fromGit
       ? []
       : [...(handbacks.get(agentId) !== undefined ? [handbacks.get(agentId) as string] : []), ...(await transcriptHandbacks($, agentId))]
-  const handed = reviewHandback(input.text, heard, input.sha)
+  const handed = input.fromGit ? { text: input.text, source: 'given' as const } : reviewHandback(input.text, heard, input.sha)
   // MOD-424: a report-only review after a review that refuted rows, at another sha, is a re-check of those rows
   const recheck = handed.source === 'report-only' ? recheckOf(reviewsFor(await loadAttempts($, spawn), spawn.subtask, laneOf(spawn)), input.sha) : undefined
   const plan = reviewPlan({
@@ -11105,7 +11140,7 @@ async function prepareReview($: Host, spawn: SpawnRecord, input: { block: string
       base,
       report: input.block,
       gaterecord: gateRecord(input.lines ?? [], gateTails.get(label) ?? []),
-      handback: handbackSection(handed, HANDBACK_CAP, recheck ? recheckNote(recheck, worktree, input.sha) : undefined),
+      handback: handbackFor(handed, HANDBACK_CAP, recheck ? recheckNote(recheck, worktree, input.sha) : undefined, input.fromGit),
       // MOD-422: the card's output folder is readable, read only
       readable: reviewReadable(worktree, header?.fields.outdir),
       outdirrule: outdirRule(header?.fields.outdir),

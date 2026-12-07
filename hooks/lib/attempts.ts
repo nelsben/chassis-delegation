@@ -72,6 +72,8 @@ export type AttemptRecord = {
   resetsAt?: string
   /** The report's own `gate=` claim. */
   reportGate?: string
+  /** MOD-548: the verdict was reached by the mod from the branch, the worker having given no report line. */
+  judgedFrom?: 'git'
   /** MOD-338: how many decisions the worker listed as left open by the card; 0 when it wrote 'choice: none'; absent when it stated nothing. */
   choices?: number
   /**
@@ -183,6 +185,9 @@ export const budgetCount = (records: readonly AttemptRecord[], subtask: string, 
  * runs, blocked runs and failed exploring runs; the budget does not. Within the budget it is `2/2`; past it, `4 (budget 2)`,
  * so a ladder number above the budget does not read as a broken budget.
  */
+/** MOD-548: the words a verdict judged from git carries (the row's attempt part and the one-line form's clause). */
+export const GIT_JUDGED = 'judged from git, no report'
+
 export const attemptOf = (attempt: number, budget: number): string => (attempt > budget ? `${attempt} (budget ${budget})` : `${attempt}/${budget}`)
 
 /** MOD-21: the reviewer attempts of a subtask (any attempt reviewed), oldest first. */
