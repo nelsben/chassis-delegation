@@ -21,6 +21,7 @@
 - **A card or brief with no budget line gets 2 attempts, and the `defaultBudget` option is removed.** The built-in was 3. A card that needs more says so on its own line (`budget: 3-attempts`); cards written by the card tool already carry one and are not affected. A `defaultBudget` still set in the user options file is named there as `no such option` and ignored. (MOD-565, #842)
 - **A worker waiting on its own background work is held as a wait, whatever its words.** A briefed worker whose turn ends after it started a background command or a monitor, with no hand-back call and no report line, is waiting: no verdict is written and no attempt is used, and the stalled line still speaks after `waitStallMin`. Before, only a turn whose last paragraph matched the wait words was held, and the rest were judged no-report while the worker waited. (MOD-570, #853)
 - **A pause while the worker's own background work runs is not charged.** A pause in an attempt where the worker started a background command or a monitor gets the own-job allowance (twelve, or `pauseCap` when higher), whatever its reason says. Before, the allowance depended on the words of the reason. (MOD-573, #855)
+- **The brief says how to run a long gate.** The gate sentence now tells a worker to raise the command's timeout for a gate of up to ten minutes, and to start a longer one in the background and wait for it. (MOD-574, #856)
 
 ### Removed
 

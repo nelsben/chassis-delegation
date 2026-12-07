@@ -335,3 +335,22 @@ describe('MOD-570: the brief tells the worker a wait on its own background work 
     expect(read('hooks/templates/brief.md').split('\n').includes(line)).toBe(true)
   })
 })
+
+describe('MOD-574: the gate line says how to run a long gate', () => {
+  const want = "with the command's timeout raised to cover it (up to 10 minutes); a gate that runs longer is started in the background, and you end your message and are woken when it ends;"
+  test('the worktree gate line says so', async () => {
+    const { renderSections } = await import('../../hooks/lib/dispatch.ts')
+    expect(renderSections(read('hooks/templates/brief.md'), 'worktree').includes(want)).toBe(true)
+  })
+  test('the none gate line says so', async () => {
+    const { renderSections } = await import('../../hooks/lib/dispatch.ts')
+    expect(renderSections(read('hooks/templates/brief.md'), 'none').includes(want)).toBe(true)
+  })
+  test('the here gate line says so', async () => {
+    const { renderSections } = await import('../../hooks/lib/dispatch.ts')
+    expect(renderSections(read('hooks/templates/brief.md'), 'here').includes(want)).toBe(true)
+  })
+  test('the template no longer holds the old bare foreground sentence', () => {
+    expect(read('hooks/templates/brief.md').split('Run it in the foreground (not run_in_background);').length - 1).toBe(0)
+  })
+})
