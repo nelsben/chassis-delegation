@@ -88,6 +88,18 @@ Existing tests that pin the old behaviour (they change; nothing else in those fi
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It may grow by up to 900 bytes: the second read, the `epic` flag on the root, and the two lines on the confirm path.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/reconcile.node.mjs: a root given epic true and every sub-issue closed gets the two comment lines in the close lines and no live gh issue close line
+- Red test: failed before the change (.delegation/MOD-541/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2721 pass, 0 fail, 1535 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2652 pass, 0 fail, Ran 2652 tests across 145 files. [104.86s] · 1.7 min · verify pass reused at merge
+- Test files changed: 4 (tests/node/reconcile.node.mjs, tests/node/reconcileall.node.mjs, tests/reconcile.test.ts, tests/reconcileall.test.ts); tests added: 18
+- Worker ran:
+  - the whole engine suite twice (before and after the docs edit) -> 2652 pass, 0 fail.
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line of hooks/lib/reconcile.ts, hooks/register.ts and the docs at daf3006. reconcileOf carries epic through to the root it returns; an epic root gets the two comment lines in place of the live close and is not counted as a live close, so an epic-only report prints no confirm hint. In reconcileWith a root with the type:epic label is an epic with no second read; for tree reconcile <n>, an unlabelled root the report proposes is read once more with the parent field set and isEpicView decides, and a failed or unparseable read counts as an epic. On confirm an epic root runs no close, with or without --only, and prints the two lines after the left-open check; closes below the root run as before. Two existing tests in the MOD-362 describe of tests/reconcile.test.ts changed as the card names; one still tests a real root close. Guide and changelog texts are word for word. One Sonnet attempt; review 21 confirmed, none refuted. Gates: validate 0, node 2721, typecheck 0, engine 2652. hooks/register.ts 698,764 to 699,610 bytes.
