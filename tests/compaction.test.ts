@@ -157,7 +157,7 @@ describe('MOD-15: the posture line for a brain that has a call to make', () => {
 })
 
 describe('MOD-344: the brain record counts the compactions', () => {
-  const OFF = { options: { autoDebrief: false, autoEval: false } }
+  const OFF = { options: { autoDebrief: false } }
   const FABLE = 'claude-fable-5-1'
   const BRAIN_KEY = 'delegation.brain.0'
   const doneTurn = (u: ReturnType<typeof usage>) => ({ answer: 'ok', durationMs: 10, isAborted: false, turnId: 'turn-main', reason: 'answer', usage: u }) as never
