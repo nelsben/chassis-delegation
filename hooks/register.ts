@@ -1,6 +1,6 @@
 // chassis-delegation — brain-seat delegation for Claude Code: part 1 (SPEC v1 +
 // amendment 1), part 2 (the dispatch tool, quiet verdicts, the clean-stop
-// debrief, the eval trigger, compaction state, the scheduler) and part 5
+// debrief, compaction state, the scheduler) and part 5
 // (standalone: native verification, a built-in tier map, a per-repo config
 // file, `/delegation init`, portable briefs, a native git guard, a built-in
 // debrief). The hooks stay thin: every decision is a pure function in ./lib,
@@ -482,12 +482,6 @@ const K = {
   postAsk: (sessionId: string) => `delegation.postAsk.${sessionId}`,
   /** The friction the mod saw in a session (5E): corrections, denials, refutes. */
   friction: (sessionId: string) => `delegation.friction.${sessionId}`,
-  /** origin/main when the last T1 eval runner started (2D): never twice per sha. */
-  lastSha: 'delegation.eval.lastSha',
-  /** The eval runner that is out. */
-  evalInflight: 'delegation.eval.inflight',
-  /** Every eval block the runners reported. */
-  evals: 'delegation.evals',
   /** MOD-20: whose engine-suite gate (`claude plugin test`) is running; verifiers take turns on it. */
   engineGate: 'delegation.engineGate',
   /** MOD-22: the listing of a research card's absolute scope and forbid roots, taken at /dispatch. */
@@ -529,10 +523,6 @@ const LEDGER_FILE = '.delegation/ledger.jsonl'
 type DebriefRecord = { lastAt: number; watermark: number; lines: number; sessionId: string; mode?: 'breadcrumbs' | 'events'; builtIn?: boolean; agentId?: string; finishedAt?: number; path?: string; denied?: string; window?: DebriefWindow; prior?: DebriefRecord | null; skippedTo?: number; /** MOD-91 */ lastAttemptAt?: number; failedChecks?: { watermark: number; count: number } }
 /** `delegation.friction.<session>`: every friction event's count, and the last 100. */
 type FrictionRecord = { total: number; events: FrictionEvent[] }
-/** `delegation.eval.inflight`: the eval runner that is out (2D). */
-type EvalInflight = { agentId?: string; tier: string; sha: string; at: number; sessionId: string }
-/** One `delegation.evals` row. */
-type EvalEntry = { tier: string; sha: string; total?: number; pass?: number; fail?: number; result?: string; failing: string[]; at: number; agentId: string; sessionId: string }
 
 /**
  * GH-16: what a repo=here attempt record carries besides the attempt: `here`,
@@ -3590,8 +3580,7 @@ async function classOfFor($: Host, root: string, rows: LedgerRow[]): Promise<Cla
 // ---- part 2E: the delegation state -------------------------------------------------
 /**
  * MOD-238: prompt.compose asks for the snapshot once per model step of the brain. Its result is kept 3 s and handed out as a
- * structuredClone (statusReport mutates what it gets); a write of a task, spawn, queue, recent, debrief, postAsk, evals or
- * evalInflight key, a redraw, or a change in the agents' statuses drops it.
+ * structuredClone (statusReport mutates what it gets); a write of a task, spawn, queue, recent, debrief or postAsk key, a redraw, or a change in the agents' statuses drops it.
  */
 const SNAP_TTL_MS = 3000
 let snapCache: { at: number; sig: string; snap: StateSnapshot } | undefined
@@ -3606,10 +3595,7 @@ function snapKeyChanged(key: string): void {
     proposalsMemo.clear()
     harnessMemo.clear()
   }
-  if (
-    key.startsWith(K.tasks('')) || key.startsWith(K.spawn('')) || key.startsWith(K.recent('')) || key.startsWith(K.debrief('')) || key.startsWith(K.postAsk(''))
-    || key === K.evals || key === K.evalInflight
-  ) snapChanged()
+  if (key.startsWith(K.tasks('')) || key.startsWith(K.spawn('')) || key.startsWith(K.recent('')) || key.startsWith(K.debrief('')) || key.startsWith(K.postAsk(''))) snapChanged()
 }
 /** MOD-238: the owed rows' last retire results, from the 15-minute timer; compose reads them and spawns no git. */
 let retireSeen = new Map<string, { retired: boolean; checked: boolean }>()
@@ -3718,10 +3704,6 @@ async function snapshot($: Host, opts: { retire?: boolean } = {}): Promise<State
     const open = openProposals(latest.proposals, latest.statuses)
     if (open > 0) s.proposalsOpen = open
   }
-  const inflight = await storeGet<EvalInflight>($, K.evalInflight)
-  const last = ((await storeGet<EvalEntry[]>($, K.evals)) ?? []).filter(e => e.sessionId === sid).at(-1)
-  if (inflight && inflight.sessionId === sid) s.eval = { tier: inflight.tier, sha: inflight.sha, at: inflight.at, running: true, ...(inflight.agentId ? { agentId: inflight.agentId } : {}) }
-  else if (last) s.eval = { tier: last.tier, sha: last.sha, at: last.at, ...(last.pass !== undefined ? { pass: last.pass } : {}), ...(last.total !== undefined ? { total: last.total } : {}) }
   return s
 }
 
@@ -11561,7 +11543,7 @@ async function prepareSpawn($: Host, o: { briefPath: string; subagentType: strin
 
 /**
  * A spawn the mod makes itself: decided by `decideSpawn`, started with
- * `$.agent.spawn`. MOD-12 (#22): only the debrief and eval runners start this
+ * `$.agent.spawn`. MOD-12 (#22): only the debrief runner starts this
  * way. On engines before 2.1.332 the engine stepped the mod's own hooks past an
  * agent it spawns, so a worker never did; from 2.1.332 the mod's own hooks hear
  * and see an agent the mod starts (MOD-431: the reviewer under reviewSpawn mod),

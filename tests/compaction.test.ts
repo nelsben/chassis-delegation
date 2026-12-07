@@ -16,14 +16,13 @@ const busy = (): StateSnapshot => ({
   queued: [{ task: 'FE-227', position: 1 }],
   owed: ['OPS-231: resume agent=agent-9'],
   debrief: { at: AT, agentId: 'agent-7', path: '/h/.claude/harness/debriefs/2026-10-03-x.json' },
-  eval: { tier: 'T1', sha: 'abcdef1234567890', pass: 61, total: 63, at: AT },
   prs: ['#926'],
 })
 
 describe('the delegation state', () => {
   test('nothing running, pending, queued or owed is empty, whatever the history says', () => {
     expect(isEmptyState(emptySnapshot())).toBe(true)
-    expect(isEmptyState({ ...emptySnapshot(), recent: busy().recent, debrief: busy().debrief, eval: busy().eval })).toBe(true)
+    expect(isEmptyState({ ...emptySnapshot(), recent: busy().recent, debrief: busy().debrief })).toBe(true)
     expect(isEmptyState(busy())).toBe(false)
     expect(isEmptyState({ ...emptySnapshot(), owed: ['T-1: respawn at frontier'] })).toBe(false)
   })
@@ -37,7 +36,6 @@ describe('the delegation state', () => {
     expect(lines).toContain('- owed: OPS-231: resume agent=agent-9')
     expect(lines).toContain('- verdict: chassis-delegation: OPS-230 attempt 1/3 consistent · sonnet · next=accept')
     expect(lines).toContain('- last debrief: 2026-10-03 14:00Z agent agent-7 — /h/.claude/harness/debriefs/2026-10-03-x.json')
-    expect(lines).toContain('- last eval: T1 61/63 at abcdef12 (2026-10-03 14:00Z)')
     expect(lines).toContain('- PRs named in reports: #926')
   })
 

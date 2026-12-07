@@ -17,7 +17,6 @@ export type Metrics = {
   escalations: { resume: number; respawn: number }
   /** Background debriefs started. */
   debriefs: number
-  evals: { run: number; failed: number }
   /** `session.compact` hooks served (the state block attached). */
   compactions: number
   /** Dollars the briefed workers spent (3B), summed as their turns complete. */
@@ -33,7 +32,6 @@ export const emptyMetrics = (firstSeen: number): Metrics => ({
   spawns: { haiku: 0, sonnet: 0, opus: 0 },
   escalations: { resume: 0, respawn: 0 },
   debriefs: 0,
-  evals: { run: 0, failed: 0 },
   compactions: 0,
   usd: 0,
   consistentBy: { haiku: 0, sonnet: 0, opus: 0 },
@@ -45,8 +43,6 @@ export type MetricEvent =
   | { kind: 'resume' }
   | { kind: 'verdict'; verdict: string; alias: string; falseRefute?: boolean }
   | { kind: 'debrief' }
-  | { kind: 'eval' }
-  | { kind: 'eval-failed' }
   | { kind: 'compaction' }
   | { kind: 'usd'; usd: number }
 
@@ -86,16 +82,17 @@ function foldRetired(stored: unknown): unknown {
  * its counts into `consistent`.
  */
 export function fillMetrics(stored: Partial<Metrics> | undefined, now: number): Metrics {
-  const m = foldRetired(stored) as Partial<Metrics> | undefined
+  const m = foldRetired(stored) as (Partial<Metrics> & { evals?: unknown }) | undefined
   const base = emptyMetrics(m?.firstSeen ?? now)
   if (!m) return base
+  // MOD-520: a record saved by an older version may still hold `evals`; it is read and dropped
+  const { evals: _evals, ...kept } = m
   return {
     ...base,
-    ...m,
+    ...kept,
     verdicts: { ...base.verdicts, ...m.verdicts },
     spawns: { ...base.spawns, ...m.spawns },
     escalations: { ...base.escalations, ...m.escalations },
-    evals: { ...base.evals, ...m.evals },
     consistentBy: { ...base.consistentBy, ...m.consistentBy },
   }
 }
@@ -124,10 +121,6 @@ export function applyMetric(prev: Partial<Metrics> | undefined, ev: MetricEvent,
     }
     case 'debrief':
       return { ...m, debriefs: m.debriefs + 1 }
-    case 'eval':
-      return { ...m, evals: { ...m.evals, run: m.evals.run + 1 } }
-    case 'eval-failed':
-      return { ...m, evals: { ...m.evals, failed: m.evals.failed + 1 } }
     case 'compaction':
       return { ...m, compactions: m.compactions + 1 }
     case 'usd':
@@ -190,7 +183,7 @@ export const SERIES: readonly { key: string; value: (m: Metrics) => number | nul
       return cheapest && total > 0 ? m.spawns[cheapest] / total : null
     },
   },
-  { key: 'owed', value: m => m.debriefs + m.evals.run },
+  { key: 'owed', value: m => m.debriefs },
   { key: 'compaction', value: m => m.compactions },
   { key: 'spend', value: m => m.usd },
 ]

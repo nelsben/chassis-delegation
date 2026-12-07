@@ -14,7 +14,7 @@ Running without the engine, known issues, the store and ledger, and developing t
 | `hooks/lib/gitguard.ts` | the git guard |
 | `hooks/lib/dispatch.ts`, `hooks/lib/crossbrief.ts` | the card, brief and worktree; whether an existing brief is reused. `hooks/templates/brief.md` has conditional sections (`renderSections` and `stageBrief`): the red-test rule and red-evidence block only when `red_test` is not `none` (else the report says `red=none`), the spend line only with a ceiling, the output-folder and scratch lines only with `outdir=` and `scratch=`, the Lessons only when the domain has a file, and one block per mode (worktree, here, none) |
 | `hooks/lib/card.ts` | the card tool's fields and the dry-run warnings (`redTestWarnings`, `forbidCollisions`); `globGapWarnings` (MOD-351) says a scope or forbid entry whose `**/` needs a folder and so misses the files directly in it, with the entry to add; nothing is refused |
-| `hooks/lib/cleanstop.ts`, `hooks/lib/evaltrigger.ts` | decide the debrief; decide the eval |
+| `hooks/lib/cleanstop.ts` | decides the debrief |
 | `hooks/lib/work.ts` | the Work view's model (MOD-353): parsed issues and cards joined to one state per leaf; the view rows for a set of filters; the text form of `/delegation work`; the list view's layout, colours and key helpers (MOD-354); the board's lanes, columns and layout (`workBoard`, `boardColOf`, `boardLayout`, MOD-357). `register.ts` keeps `workCache`, the one `gh issue list` of the repo for five minutes, cleared at session start |
 | `hooks/lib/workpane.tsx` | the Work pane's drawing (MOD-354): the toolbar, state chips and table as elements, (MOD-356) a leaf's detail beside or in place of the table, and (MOD-357) the board: a lane per epic with five columns of cards, stacked under 100 columns; no `$`. `register.ts` keeps `workUi` (toggles and filters), `workView` (list or board, back to the list at session start), `workSel` (the open leaf), `workConfirm` (the Unblock question) and `workAsked` (presses waiting on the session, ten minutes), `workReading` and `workTriedAt` (one background read at most per five minutes, started by the render hook and never awaited), and `workFail` (the last failed read, carried into the notes) |
 | `hooks/lib/retention.ts` | the store prune plan |
@@ -62,7 +62,7 @@ What differs from the engine:
 4. A failing, timed-out or unrunnable run, or the same output, stays unchecked; the advice is `check red by hand`.
 5. A larger file, `red_test` of `none` and a file with a marker are unchanged.
 
-Only the engine has tiering, the queue, `maxWorkers`, the respawn ladder, spend ceilings, the dashboard, the debrief, the eval runner, "Delegation state", `/delegation`, `dispatch`, `readyFallbackMinutes` and `delegateOnly`.
+Only the engine has tiering, the queue, `maxWorkers`, the respawn ladder, spend ceilings, the dashboard, the debrief, "Delegation state", `/delegation`, `dispatch`, `readyFallbackMinutes` and `delegateOnly`.
 
 ## Known issues
 
@@ -77,7 +77,7 @@ Only the engine has tiering, the queue, `maxWorkers`, the respawn ladder, spend 
 - **Several Agent calls in one message** are decided one at a time within the host's 10 s; a decision with under 2.5 s left is refused, so repeat the call.
 - **A killed hooks worker** disconnects the MCP server: `card`, `dispatch` and `verdict` are gone until Claude Code restarts.
 - **The git guard reads command text:** not a commit inside a script, nor a folder named by a variable.
-- **Background runners use the session's permissions.** The built-in debrief writes under `<root>/.delegation/`; `~/.claude/commands/debrief.md` writes where it says. The eval is off until you set `evalCommand`.
+- **Background runners use the session's permissions.** The built-in debrief writes under `<root>/.delegation/`; `~/.claude/commands/debrief.md` writes where it says.
 - **Worker numbers update at run end** (see [Dashboard](guide.md#dashboard)).
 
 ## Store and ledger
@@ -110,7 +110,7 @@ Only the engine has tiering, the queue, `maxWorkers`, the respawn ladder, spend 
 | `delegation.taskRepo.<ID>@<session repo>` | the repo `/dispatch` remembered for the id |
 | `delegation.effort.<ID>@<repo>`, `.classifier.<ID>@<repo>`, `.mergePrep.<ID>@<repo>` | the card's effort, the classifier's call, the merge preparation |
 | `delegation.posted.<ID>@<repo>:<lineage>:<attempt>`, `.postedRow.…` | the attempt's verdict row, posted once |
-| `delegation.debrief.<session>`, `delegation.friction.<session>`, `delegation.evals` | debrief, friction and eval records |
+| `delegation.debrief.<session>`, `delegation.friction.<session>` | debrief and friction records |
 | `$.state` | `chassis-delegation.workers`, `.status`, `.lastVerdict`, `.queue` |
 
 **Pruning.** The host refuses a `$.store.set` past **4 MiB**. The mod prunes at session start and after each verdict via `$.store.delete`, per `hooks/lib/retention.ts`:
@@ -118,7 +118,7 @@ Only the engine has tiering, the queue, `maxWorkers`, the respawn ladder, spend 
 - a per-task record (`delegation.spawn`, `.agent`, `.agentName`, `.cost`, `.writes`, `.foreign`, `.both`, `.tasks`, `.handoff`, `.replay`, `.baseSha`, `.classifier`, `.effort`, `.tierReason`, `.effortReason`, `.cardClass`, `.posted`, `.postedRow`, `.outside`, `.taskRepo`, `.mergePrep`) goes when its newest timestamp is over **7 days** old and its task is not open.
 - an open task is never touched; a `pending` attempt holds its task open for **24 hours** after its newest timestamp (MOD-514), not 7 days;
 - over **3.5 MiB**, the undated pass runs first (MOD-420): records of those families with no timestamp of their own, because the task record or agent pointer they borrowed one from has aged out (an ad hoc `postedRow`, a `both` log with no `agent` pointer, a `postedRow`, `tierReason`, `effortReason`, `cardClass` or `baseSha` of a task with no record), go in key order unless their task is open or the key is the live session's, and `.both` resolves through the agent pointer as `.writes` does; then closed records younger than 7 days go, oldest first, until under **3 MiB**. Over 3.5 MiB a task whose newest dated record is under **24 hours** old loses nothing, dated or undated (MOD-514, #734); when that leaves the store at 3 MiB or more, the same holds for **1 hour** in place of 24; closed records past the floor go oldest first, as before. Below 3.5 MiB an undated record is never deleted, and session-level, ration and global keys are never in the undated pass;
-- session-level keys (`delegation.recent`, `.debrief`, `.friction`, `.merged`, `.notes`, `.brain`, `.adhoc`, `.evals`) are kept and capped where written (`recent` 50 lines, `merged` 50, `friction` 100, `adhoc` 200, `evals` 100); `recent`, `debrief`, `merged`, `notes` and `friction` are also aged out after **14 days** by their newest timestamp (never the live session's), while `brain`, `adhoc`, `evals`, `alias` and `updateCheck` are never pruned;
+- session-level keys (`delegation.recent`, `.debrief`, `.friction`, `.merged`, `.notes`, `.brain`, `.adhoc`) are kept and capped where written (`recent` 50 lines, `merged` 50, `friction` 100, `adhoc` 200); `recent`, `debrief`, `merged`, `notes` and `friction` are also aged out after **14 days** by their newest timestamp (never the live session's), while `brain`, `adhoc`, `alias` and `updateCheck` are never pruned;
 - a spawn whose verdict was posted and is over **24 hours** old keeps a one-line `verdictSummary` in place of `verdictBlock`, `verdictLine` and its `postedRow` value (done in the same scan, idempotent); the inline `outside` listing fallback keeps at most 200 entries per root and is marked `truncated`, which the scope claim reads as unchecked.
 
 A research card's listing file under `.delegation/outside/` goes with its `.outside` record (the host's file API has no delete, so the file is emptied); a failure there is a debug line, never a stop.
