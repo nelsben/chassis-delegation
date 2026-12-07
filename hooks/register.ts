@@ -3641,14 +3641,14 @@ async function alreadyMerged($: Host, spawn: SpawnRecord, force = false, anyVerd
 }
 
 /** MOD-35: the brain ran `gh pr merge` / `git merge` naming a task's branch or PR: its last attempt retires as merged, with an accept row. */
-async function noteMergeCommand($: Host, command: string): Promise<void> {
+async function noteMergeCommand($: Host, command: string, agentId?: string): Promise<void> {
   const targets = mergeTargets(command)
   const tasks = new Set<string>()
   for (const b of targets.branches) {
     const id = taskOfBranch(b)
     if (id) tasks.add(id)
   }
-  if (targets.current) {
+  if (targets.current && !agentId) {
     const id = taskOfBranch((await branchOf($, await bashCwd($, undefined))) ?? '')
     if (id) tasks.add(id)
   }
@@ -3668,7 +3668,7 @@ async function noteMergeCommand($: Host, command: string): Promise<void> {
       if (!last) continue
       if (!last.retired) await saveAttempts($, id, patchRecord(raw, last.subtask, last.attempt, { retired: 'merged', retireTriedAt: t, retireCheckedAt: t }))
       await clearOwed($, taskLabel(last.task, last.subtask))
-      await appendLedger($, { ...acceptRow(last, 'merged', t, { route: 'hand' }), sessionId: await sessionIdOf($) })
+      await appendLedger($, { ...acceptRow(last, 'merged', t, { route: 'hand', ...(agentId ? { by: 'agent' as const, byAgent: agentId } : {}) }), sessionId: await sessionIdOf($) })
     } catch (err) {
       debug($, `${id}: merge not recorded: ${String(err)}`)
     }
@@ -11239,8 +11239,12 @@ export const register: Register = (on, opts) => {
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const command = typeof e.command === 'string' ? e.command : ''
     const out = await next(e)
-    if (e.agentId || out.deny !== undefined || out.isError === true || !/\bmerge\b/.test(command)) return out
-    await noteMergeCommand($, command)
+    if (out.deny !== undefined || out.isError === true || !/\bmerge\b/.test(command)) return out
+    if (e.agentId) {
+      const own = await spawnByAgent($, e.agentId)
+      if (own && !own.adhoc) return out // MOD-537: a card's worker or a reviewer; a helper agent's merge is recorded
+    }
+    await noteMergeCommand($, command, e.agentId)
     return out
   })
 
