@@ -130,6 +130,18 @@ describe('MOD-482: the report ask', () => {
     expect(records(w, 'T-4')[0]).toMatchObject({ attempt: 1, verdict: 'pending' })
   })
 
+  test('a turn end after a background start: no ask', async ($, on) => {
+    const w = world(on, { files: files(), run: nativeRun(), agentId: 'agent-4' })
+    ;(on as unknown as (n: string, h: unknown) => void)('tool.call', async () => ({ result: 'ok' }))
+    await $.session.start(sessionStart)
+    await $.agent.spawn(spawnInput({ prompt: PROMPT }))
+    await $.tool.call({ tool: 'Bash', command: 'npm test', run_in_background: true, agentId: 'agent-4' } as never)
+    await $.turn.complete(turnInput('agent-4', 'Gate started.'))
+    expect(asks(w)).toHaveLength(0)
+    expect(raised(w)).toHaveLength(0)
+    expect(records(w, 'T-4')[0]).toMatchObject({ attempt: 1, verdict: 'pending' })
+  })
+
   test('an ask that is not delivered: the turn end is judged as today, nothing is raised and the attempt is not marked asked', FULL, async ($, on) => {
     const sends: string[] = []
     const w = world(on, { files: files(), run: nativeRun(), agentId: 'agent-4', skip: ['session.send'] })

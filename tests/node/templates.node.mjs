@@ -323,8 +323,15 @@ describe('MOD-457: the brief tells the worker to end its background commands bef
   test('the new line comes before the pause line', () => {
     const lines = read('hooks/templates/brief.md').split('\n')
     const at = lines.findIndex(l => l.startsWith('- Before your report line, every background command you started has ended'))
-    const pause = lines.findIndex(l => l.startsWith('- To stop while your own background job runs'))
+    const pause = lines.findIndex(l => l.startsWith('- To wait on a background command or a monitor you started'))
     expect(at).toBeGreaterThan(-1)
     expect(pause).toBeGreaterThan(at)
+  })
+})
+
+describe('MOD-570: the brief tells the worker a wait on its own background work is not an attempt', () => {
+  test('the brief template holds the new wait-and-pause line word for word', () => {
+    const line = '- To wait on a background command or a monitor you started, end your message there: you are woken when it ends, and the wait is not an attempt. To stop for any other reason, print as the last line of that message a pause line, not a report: `[[pause v=1 task={{id}} reason=<one line>]]`. A pause is not an attempt; a third in one attempt, or a stop with neither line while nothing of yours runs in the background, is charged.'
+    expect(read('hooks/templates/brief.md').split('\n').includes(line)).toBe(true)
   })
 })

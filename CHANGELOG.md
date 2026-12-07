@@ -18,6 +18,7 @@
 
 - **Listings read a card that was accepted or set aside as closed.** A card whose status is `accepted` or `set-aside` is left out of the land overlap list, the open siblings of a scope tree and the open cards under a parent; the tree and the Work view show it as done; and it no longer blocks a card that waits on it. The Work pane's timeline says `Set aside` for a set-aside row. (MOD-559, #831)
 - **A card or brief with no budget line gets 2 attempts, and the `defaultBudget` option is removed.** The built-in was 3. A card that needs more says so on its own line (`budget: 3-attempts`); cards written by the card tool already carry one and are not affected. A `defaultBudget` still set in the user options file is named there as `no such option` and ignored. (MOD-565, #842)
+- **A worker waiting on its own background work is held as a wait, whatever its words.** A briefed worker whose turn ends after it started a background command or a monitor, with no hand-back call and no report line, is waiting: no verdict is written and no attempt is used, and the stalled line still speaks after `waitStallMin`. Before, only a turn whose last paragraph matched the wait words was held, and the rest were judged no-report while the worker waited. (MOD-570, #853)
 
 ### Removed
 

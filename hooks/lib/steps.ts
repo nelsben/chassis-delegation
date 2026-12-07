@@ -20,11 +20,13 @@ export type StepRecord = {
   gateRuns: number
   commits: number
   outside: number
+  /** MOD-570: how many background starts the worker made this attempt; absent at zero. */
+  background?: number
   partial?: true
 }
 
 /** One call the hook saw: the paths it wrote, its command, whether it ran a gate, whether it committed and did not fail, and how many outside targets its scan listed. */
-export type StepCall = { tool: string; paths: readonly string[]; command: string; gate: boolean; commit: boolean; outside: number }
+export type StepCall = { tool: string; paths: readonly string[]; command: string; gate: boolean; commit: boolean; outside: number; background?: boolean }
 
 export type Seen = { calls: number; reads: number; writes: number; shell: number; gateRuns: number; commits: number; outside: number; partial?: true }
 
@@ -69,6 +71,7 @@ export function stepAfter(rec: StepRecord, c: StepCall): StepRecord {
     next.step = 'committed'
   }
   next.outside += c.outside
+  if (c.background) next.background = (rec.background ?? 0) + 1
   return next
 }
 

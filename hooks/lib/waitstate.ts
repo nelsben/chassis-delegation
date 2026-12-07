@@ -58,6 +58,27 @@ export function heldByOwnRun(text: string, agentId: string, agents: readonly Lis
   return ownRunGoing(agentId, agents)
 }
 
+/**
+ * MOD-570: a call by a briefed worker that starts work in the background: a Bash call with run_in_background true, a Monitor call,
+ * or a Bash call whose result says the platform moved the command to the background; none of them when the result is an error.
+ * The words "in the background" in an output are not a start.
+ */
+export function isBackgroundStart(tool: string, input: { run_in_background?: unknown }, out: { result?: unknown; isError?: unknown }): boolean {
+  if (tool === 'Monitor') return out.isError !== true
+  if (tool !== 'Bash') return false
+  if (input.run_in_background === true) return out.isError !== true
+  return JSON.stringify(out.result ?? null).includes('was moved to the background (ID:')
+}
+
+/**
+ * MOD-570: a turn that ended after the worker started background work (`background` is the count of its starts), with no hand-back
+ * call in that turn (`handedBack`), no report line, no pause line and no usage-limit text, is a wait (MOD-99), whatever its words.
+ */
+export function heldByBackground(text: string, background: number, handedBack: boolean): boolean {
+  if (background < 1 || handedBack) return false
+  return extractReport(text) === undefined && extractPause(text) === undefined && detectRateLimit(text) === undefined
+}
+
 const minutes = (ms: number): number => Math.max(0, Math.round(ms / MIN_MS))
 
 /** `T-4 waiting on blender-live held by T-1`, else `T-4 waiting on its own background job (3 min)`. */

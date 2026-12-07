@@ -18,7 +18,7 @@ import { SEAT_WARN_MS, clashingCard, idClashWarning, noteSeat, otherBrains, pars
 import { addDrive, callKind, driveCall, driveLines, driveOutput, driveSpeaks, driveStep, driveTurn, emptyDrive, emptyWatch, ranBefore, commandKey, freshSessionRow, stampKind, DRIVE_THRESHOLD_TOKENS, FRESH_SESSION_TOKENS, type DriveRecord, type StampKind, type Watch } from './lib/drive'
 import { askedField, askSpawn, reportAskText, reportEndFollowed, REPORT_ASKED_NOTE } from './lib/reportask'
 import { earlyOn } from './lib/early'
-import { extractPause, heldByOwnRun, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
+import { extractPause, heldByBackground, heldByOwnRun, isBackgroundStart, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
 import { bandTree, nudgeBandTree } from './lib/band'
 import { lockHeld, writeWithRetry } from './lib/storewrite'
 import { RELOAD_CAPS, restoreReload, snapshotReload, type ReloadSnapshot } from './lib/reloadstate'
@@ -605,6 +605,7 @@ const resumeCalls = new Map<string, string>() // MOD-97 (#155): an ad hoc Agent 
 /** MOD-248: bounded at MAP_CAPS.handbacks (200), oldest-inserted dropped. */
 const seatWarnedAt = new Map<string, number>() // MOD-444: when this session last warned about each other session's brain seat; cleared at session start
 const handbacks = new Map<string, string>() // agentId → a SubagentHandback message a tool.call hook saw (the transcript is the live source: GH-2)
+const handedBackNow = new Set<string>() // MOD-570: agentIds whose turn made a SubagentHandback call; taken out at that turn's end
 const steps = new Map<string, StepRecord>() // MOD-543: agentId → a briefed worker's step record, in memory only, bounded at MAP_CAPS.handbacks; dropped at its verdict row
 const stepField = (id: string | undefined): { step?: string } => {
   const step = id ? stepOf(steps.get(id), waitStates.has(id)) : undefined
@@ -1864,7 +1865,7 @@ async function noteWrites($: Host, e: { tool: unknown; agentId?: string }, extra
 }
 
 /** MOD-543: a briefed worker's call (not its hand-back) moves its in-memory step record: the marks and counts of lib/steps. Never throws. */
-async function noteStep($: Host, e: { tool: unknown; agentId?: string }, out: { isError?: unknown }, wrote: readonly string[]): Promise<void> {
+async function noteStep($: Host, e: { tool: unknown; agentId?: string }, out: { isError?: unknown; result?: unknown }, wrote: readonly string[]): Promise<void> {
   const tool = String(e.tool)
   if (!e.agentId || tool === 'SubagentHandback') return
   try {
@@ -1875,7 +1876,7 @@ async function noteStep($: Host, e: { tool: unknown; agentId?: string }, out: { 
     const scan = tool === 'Bash' ? bashWrites(command, dir, (await $.env.get('HOME')) || undefined, await tmpDirOf($)) : undefined
     const rec = steps.get(e.agentId) ?? newStepRecord(spawn.briefPath ? await readText($, spawn.briefPath) : undefined, dir, (spawn.at ?? stepsLoadedAt) < stepsLoadedAt)
     const gate = tool === 'Bash' && isGateRun(command, taskRepos.get(spawn.task)?.gateTemplates ?? cfg.gateTemplates)
-    setBounded(steps, e.agentId, stepAfter(rec, { tool, paths: wrote, command, gate, commit: scan?.commit === true && out.isError !== true, outside: scan ? outsideTargets(scan.outside, dir, await tmpDirOf($)).length : 0 }), MAP_CAPS.handbacks)
+    setBounded(steps, e.agentId, stepAfter(rec, { tool, paths: wrote, command, gate, commit: scan?.commit === true && out.isError !== true, background: isBackgroundStart(tool, e as { run_in_background?: unknown }, out), outside: scan ? outsideTargets(scan.outside, dir, await tmpDirOf($)).length : 0 }), MAP_CAPS.handbacks)
   } catch (err) {
     debug($, `step not kept: ${String(err)}`)
   }
@@ -2828,11 +2829,11 @@ async function noteWait($: Host, spawn: SpawnRecord, agentId: string): Promise<v
 }
 
 /** MOD-554: a late hand-back of a judged worker: one row, one ledger row, the late mark. */
-async function noteLate($: Host, spawn: SpawnRecord | undefined, agentId: string, turnId: string | undefined, said: () => Promise<string>, skip: boolean): Promise<void> {
+async function noteLate($: Host, spawn: SpawnRecord | undefined, agentId: string, turnId: string | undefined, said: () => Promise<string>, skip: boolean, handedBack: boolean): Promise<void> {
   if (!spawn || skip || spawn.adhoc || spawn.review || spawn.verdictAttempt !== spawn.attempt || spawn.malformed !== undefined || spawn.pausedAs !== undefined || spawn.pauseCharged) return
   const text = await said()
   const report = extractReport(text) !== undefined
-  if (saysWaiting(text) || (!report && heldByOwnRun(text, agentId, await agentTree($)))) return
+  if (saysWaiting(text) || heldByBackground(text, steps.get(agentId)?.background ?? 0, handedBack) || (!report && heldByOwnRun(text, agentId, await agentTree($)))) return
   const lane = laneOf(spawn)
   const all = await loadAttemptsRaw($, spawn)
   const rec = attemptsFor(all, spawn.subtask, lane).at(-1)
@@ -11521,6 +11522,7 @@ export const register: Register = (on, opts) => {
   // ---- every tool call: the worker's SubagentHandback text; denials as friction (5E) ---
   on('tool.call', async ($, e, next) => {
     endWait($, e.agentId) // MOD-569: a worker's call, any tool, ends its wait before any guard
+    if (e.agentId && String(e.tool) === 'SubagentHandback') handedBackNow.add(e.agentId) // MOD-570
     await driveGuard($, e)
     const refused = await brainGuard($, e)
     if (refused) {
@@ -11805,6 +11807,7 @@ export const register: Register = (on, opts) => {
     const out = await next(e)
     if (e.agentId) {
       const agentId = e.agentId
+      const handedBack = handedBackNow.delete(agentId) // MOD-570: the mark never outlives the turn
       // GH-106: this worker's own cost, and its ceiling
       const costed = await spawnByAgent($, agentId)
       // MOD-529: a turn that ends with a report line settles the spend warning this worker is under
@@ -11838,11 +11841,11 @@ export const register: Register = (on, opts) => {
       let claimed = false
       // a foreground worker's Agent result carries its verdict and any ready line (the tool.call hook)
       const foreground = spawn !== undefined && [...waiting].some(id => id === spawn?.key || resumeCalls.get(id) === spawn?.key)
-      await noteLate($, spawn, agentId, e.turnId, saidOnce, foreground || warned)
+      await noteLate($, spawn, agentId, e.turnId, saidOnce, foreground || warned, handedBack)
       // MOD-99 (#161): a briefed background worker that ends a turn saying it waits, with no report, is waiting, not handing back
       let waitedOnly = false
       // MOD-435: or its turn ended with no report while an agent it spawned itself still runs ($.agent.list's parentId): the same wait
-      if (!warned && spawn && !spawn.adhoc && !spawn.review && !foreground && spawn.verdictAttempt !== spawn.attempt && (saysWaiting(await saidOnce()) || (extractReport(await saidOnce()) === undefined && heldByOwnRun(await saidOnce(), agentId, await agentTree($))))) {
+      if (!warned && spawn && !spawn.adhoc && !spawn.review && !foreground && spawn.verdictAttempt !== spawn.attempt && (saysWaiting(await saidOnce()) || heldByBackground(await saidOnce(), steps.get(agentId)?.background ?? 0, handedBack) || (extractReport(await saidOnce()) === undefined && heldByOwnRun(await saidOnce(), agentId, await agentTree($))))) {
         waitedOnly = true
         await noteWait($, spawn, agentId)
       }
