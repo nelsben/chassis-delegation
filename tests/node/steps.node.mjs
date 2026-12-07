@@ -92,6 +92,17 @@ describe('MOD-543: the counts', () => {
     expect(s.seenOf(s.newStepRecord(undefined, DIR, true)).partial).toBe(true)
   })
 
+  test('two background starts give seen.background 2 and the other counts as given; no background start leaves no key; partial rides with a count', async () => {
+    const s = await lib()
+    let rec = s.newStepRecord(brief('tests/node/steps.node.mjs'), DIR)
+    for (const c of [call({ tool: 'Read' }), call({ tool: 'Grep' }), call({ tool: 'Glob' }), call({ tool: 'Edit', paths: [`${DIR}/a.ts`] }), call({ outside: 2, command: 'echo > /x' }), call({ gate: true }), call({ commit: true }), call({ command: 'sleep 30', background: true }), call({ command: 'npm run watch', background: true })]) rec = s.stepAfter(rec, c)
+    expect(s.seenOf(rec)).toEqual({ calls: 9, reads: 3, writes: 1, shell: 5, gateRuns: 1, commits: 1, outside: 2, background: 2 })
+    const none = s.stepAfter(s.newStepRecord(undefined, DIR), call({ tool: 'Read' }))
+    expect('background' in s.seenOf(none)).toBe(false)
+    const late = s.stepAfter(s.newStepRecord(undefined, DIR, true), call({ command: 'sleep 1', background: true }))
+    expect(s.seenOf(late)).toMatchObject({ partial: true, background: 1 })
+  })
+
   test('outsideTargets leaves out the worker folder and the temporary folder', async () => {
     const s = await lib()
     expect(s.outsideTargets(['/etc/x', `${DIR}/q`, '/tmp/y', '/tmp/td/z', '/etc/x'], DIR, '/tmp/td')).toEqual(['/etc/x'])

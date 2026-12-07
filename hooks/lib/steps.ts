@@ -28,7 +28,7 @@ export type StepRecord = {
 /** One call the hook saw: the paths it wrote, its command, whether it ran a gate, whether it committed and did not fail, and how many outside targets its scan listed. */
 export type StepCall = { tool: string; paths: readonly string[]; command: string; gate: boolean; commit: boolean; outside: number; background?: boolean }
 
-export type Seen = { calls: number; reads: number; writes: number; shell: number; gateRuns: number; commits: number; outside: number; partial?: true }
+export type Seen = { calls: number; reads: number; writes: number; shell: number; gateRuns: number; commits: number; outside: number; background?: number; partial?: true }
 
 /** The red test file a brief names: the first path of its `red_test` joined to `dir`; none for `none`, no path or no brief. */
 function redTestOf(text: string | undefined, dir: string): string | undefined {
@@ -79,7 +79,7 @@ export function stepAfter(rec: StepRecord, c: StepCall): StepRecord {
 export const stepOf = (rec: StepRecord | undefined, waiting: boolean): string | undefined => (rec === undefined ? undefined : waiting ? 'waiting' : rec.step)
 
 /** The `seen` object of the verdict row. */
-export const seenOf = (r: StepRecord): Seen => ({ calls: r.calls, reads: r.reads, writes: r.writes, shell: r.shell, gateRuns: r.gateRuns, commits: r.commits, outside: r.outside, ...(r.partial ? { partial: true as const } : {}) })
+export const seenOf = (r: StepRecord): Seen => ({ calls: r.calls, reads: r.reads, writes: r.writes, shell: r.shell, gateRuns: r.gateRuns, commits: r.commits, outside: r.outside, ...(r.background ? { background: r.background } : {}), ...(r.partial ? { partial: true as const } : {}) })
 
 /** The distinct scan targets that are not under `dir` and not in the temporary folder. */
 export const outsideTargets = (list: readonly string[], dir: string, tmp?: string): string[] => {
