@@ -11529,7 +11529,7 @@ export const register: Register = (on, opts) => {
 
   // ---- every tool call: the worker's SubagentHandback text; denials as friction (5E) ---
   on('tool.call', async ($, e, next) => {
-    endWait($, e.agentId) // MOD-569: a worker's call, any tool, ends its wait before any guard
+    if (String(e.tool) !== 'SubagentHandback') endWait($, e.agentId) // MOD-569: a worker's call, any tool, ends its wait before any guard; MOD-576: a hand-back call alone does not
     if (e.agentId && String(e.tool) === 'SubagentHandback') handedBackNow.add(e.agentId) // MOD-570
     await driveGuard($, e)
     const refused = await brainGuard($, e)

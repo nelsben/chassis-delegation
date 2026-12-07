@@ -156,13 +156,16 @@ describe("MOD-569: a worker's call ends its wait", () => {
     expect(texts(w).filter(t => t.includes('T-4 stalled 20 min; resume or stop it'))).toHaveLength(1)
   })
 
-  test('a SubagentHandback call counts as a call', { options: { ...OPTS } }, async ($, on) => {
+  test('a SubagentHandback call alone does not end the wait', { options: { ...OPTS, waitStallMin: 20 } }, async ($, on) => {
     const w = await setup($ as never, on as never)
     await $.turn.complete(turnInput('agent-4', WAITING, undefined, 'turn-w0'))
+    await w.clock.advance(10 * MIN)
     await $.tool.call({ tool: 'SubagentHandback', message: WAITING, agentId: 'agent-4' } as never)
     await $.turn.complete(turnInput('agent-4', WAITING, undefined, 'turn-w1'))
     expect(texts(w).filter(t => t.includes('T-4 waiting on its own background job'))).toHaveLength(1)
     expect(w.submitted).toHaveLength(1)
+    await w.clock.advance(10 * MIN)
+    expect(texts(w).filter(t => t.includes('T-4 stalled 20 min; resume or stop it'))).toHaveLength(1)
   })
 })
 
