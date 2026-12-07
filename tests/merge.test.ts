@@ -905,7 +905,66 @@ describe('MOD-118 (#186): merge targets the configured base', () => {
         ['git', '-C', WT, 'add', '--', REL],
         ['git', '-C', WT, 'commit', '-q', '-m', `cards: ${ID} merged`, '-m', 'Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>'],
         ['git', '-C', WT, 'rev-parse', 'HEAD'],
+        ['git', '-C', ROOT, 'show', `${HEAD}:${REL}`],
+        ['git', '-C', ROOT, 'clean', '-q', '-f', '--', REL],
       ])
+    })
+
+    test('prepare: the untracked card in the main checkout is removed last and the card clause says so', async ($, on) => {
+      world(on, { files: repoWith('work'), dirs, store, run: happy(localWork('no')) })
+      await $.session.start(sessionStart)
+      const out = String((await $.command.run(mergeCmd(ID))).text)
+      expect(out).toContain('; its untracked copy in the main checkout is removed so the fast-forward can land it; gates green')
+      expect(out).not.toContain('note: ')
+      expect(blockOf(out)).toEqual([`git -C ${ROOT} merge --ff-only ${BRANCH}`, `/delegation merge ${ID} --finish`])
+    })
+
+    for (const bad of ['show', 'clean']) {
+      test(`prepare: a failed ${bad} of the card prints the block with a note line`, async ($, on) => {
+        world(on, { files: repoWith('work'), dirs, store, run: happy(localWork('no', argv => (argv[2] === ROOT && argv[3] === bad ? { exitCode: 1, stdout: '', stderr: 'boom' } : undefined))) })
+        await $.session.start(sessionStart)
+        const out = String((await $.command.run(mergeCmd(ID))).text)
+        expect(out).toContain(`note: ${REL} is still untracked in the main checkout (`)
+        expect(out).toContain('); remove it before the merge line')
+        expect(out).not.toContain('is removed so the fast-forward')
+        expect(blockOf(out)).toEqual([`git -C ${ROOT} merge --ff-only ${BRANCH}`, `/delegation merge ${ID} --finish`])
+      })
+    }
+
+    test('prepare: a git-ignored card runs neither the read nor the clean', async ($, on) => {
+      const w = world(on, { files: repoWith('work'), dirs, store, run: happy(localWork('no', argv => (is(argv, 'git', '-C', ROOT, 'check-ignore', '-q', '--', REL) ? { exitCode: 0, stdout: '' } : undefined))) })
+      await $.session.start(sessionStart)
+      const out = String((await $.command.run(mergeCmd(ID))).text)
+      expect(out).toContain('merge --ff-only')
+      expect(ranOf(w).some(a => a.includes(`-C ${ROOT} clean`) || a.includes(`-C ${ROOT} show`))).toBe(false)
+    })
+
+    test('prepare: a failing gate removes nothing', async ($, on) => {
+      const w = world(on, { files: repoWith('work'), dirs, store, run: happy(localWork('no', argv => (argv[0] === 'node' ? { exitCode: 1, stdout: 'bad', stderr: '' } : undefined))) })
+      await $.session.start(sessionStart)
+      const out = String((await $.command.run(mergeCmd(ID))).text)
+      expect(out).toContain('gate node failed')
+      expect(ranOf(w).some(a => a.includes(`-C ${ROOT} clean`))).toBe(false)
+    })
+
+    test('finish for a local target: the first line has no root card removed clause', async ($, on) => {
+      world(on, { files: repoWith('work'), dirs, store, run: happy(localWork('ff')) })
+      await $.session.start(sessionStart)
+      await $.command.run(mergeCmd(ID))
+      const out = String((await $.command.run(mergeCmd(`${ID} --finish`))).text)
+      expect(out.split('\n')[0]).not.toContain('root card removed')
+      expect(out.split('\n')[0]).toContain('worktree and branch removed')
+    })
+
+    test('finish for a local target with untracked files in the worktree: the line names the local branch, no origin/ and no pull', async ($, on) => {
+      world(on, { files: repoWith('work'), dirs, store, run: happy(localWork('ff', argv => (is(argv, 'git', '-C', WT, 'status', '--porcelain', '--ignored', '--untracked-files=all') ? { exitCode: 0, stdout: '?? notes.txt\n' } : is(argv, 'git', '-C', ROOT, 'worktree', 'remove', WT) ? { exitCode: 1, stdout: '', stderr: 'contains untracked files' } : undefined))) })
+      await $.session.start(sessionStart)
+      await $.command.run(mergeCmd(ID))
+      const out = String((await $.command.run(mergeCmd(`${ID} --finish --discard`))).text)
+      expect(out).toContain(`${ID}: on work at ${HEAD.slice(0, 10)}; landed, but the worktree and branch are kept`)
+      expect(out).toContain('it still holds 1 untracked files')
+      expect(out).not.toContain('origin/')
+      expect(out).not.toMatch(/pull/)
     })
 
     test('prepare: a failed read of origin\'s address and a mergeStyle do not change the local block', async ($, on) => {

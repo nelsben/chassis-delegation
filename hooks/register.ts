@@ -4215,13 +4215,23 @@ async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; repo:
   const verdictLine = `${id} attempt ${row.attempt ?? '?'}: consistent${row.sha ? ` at ${row.sha}` : ''} · next=accept`
   await $.fs.write(prFile, prBody({ body: card.body, verdictLine, gates: results, folders: [wt.path, repo, root, $.plugin.root, home], amends: amends.map(amendSummary), ...(testing && testing.length > 0 ? { testing } : {}), ...(rebaseLine ? { rebase: rebaseLine } : {}), ...(issueRef(card.fields.issue, prRepo) !== undefined ? { issue: issueRef(card.fields.issue, prRepo) as number } : {}) }))
   const title = card.title || `${id} merged`
+  // MOD-546: a fast-forward refuses when the branch brings a file that lies untracked in the checkout; the merged card is such a file, and prepare has just committed its text
+  let cardNote: string | undefined
+  let cardClause = ''
+  if (local && !ignored && keptPath === undefined && cardRel) {
+    const shown = await run($, ['git', '-C', repo, 'show', `${head}:${cardRel}`], { cwd: repo, timeoutMs: 15000 })
+    const cleaned = shown.ok && shown.exitCode === 0 ? await run($, ['git', '-C', repo, 'clean', '-q', '-f', '--', cardRel], { cwd: repo, timeoutMs: 15000 }) : undefined
+    if (cleaned && cleaned.ok && cleaned.exitCode === 0) cardClause = '; its untracked copy in the main checkout is removed so the fast-forward can land it'
+    else cardNote = `note: ${cardRel} is still untracked in the main checkout (${whyOf(cleaned ?? shown)}); remove it before the merge line`
+  }
   const lines = local ? localLines({ repo, branch: wt.branch, id }) : pushLines({ worktree: wt.path, branch: wt.branch, ownerRepo: ownerRepo as string, defaultBranch: def, title, prFile, id, mergeStyle: conf.mergeStyle })
   return [
     ...amends.map(amendMergeLine),
     ...(rebaseLine ? [rebaseLine] : []),
-    `${id}: rebased onto ${baseRef}; ${keptPath !== undefined ? cardKeptSessionClause(keptPath) : ignored ? cardKeptLocalClause(`${repo}/${cardRel}`) : committed ? `card committed as merged (${cardRel})` : 'the worktree already carries the merged card; nothing committed again'}; gates green at ${short}${results.length > 0 ? ` (${results.map(r => r.id).join(', ')})` : ' (the card names no gate)'}${passed.map(c => `; merge check passed (${c})`).join('')}`,
+    `${id}: rebased onto ${baseRef}; ${keptPath !== undefined ? cardKeptSessionClause(keptPath) : ignored ? cardKeptLocalClause(`${repo}/${cardRel}`) : committed ? `card committed as merged (${cardRel})` : 'the worktree already carries the merged card; nothing committed again'}${cardClause}; gates green at ${short}${results.length > 0 ? ` (${results.map(r => r.id).join(', ')})` : ' (the card names no gate)'}${passed.map(c => `; merge check passed (${c})`).join('')}`,
     ...reusedLines,
     `pr body: ${prFile} · gate output: ${outDir}/merge-gates.txt${version ? ` · releases v${version}` : ''}`,
+    ...(cardNote ? [cardNote] : []),
     remoteBlock(local ? localLead(def, id) : 'remote: run these lines verbatim, in order (the mod never pushes nor calls gh):', lines),
   ].join('\n')
 }
@@ -4302,7 +4312,7 @@ async function mergeFinish($: Host, o: { root: string; repo: string; keptDir?: s
   if (!removedOk) {
     // MOD-142: git removes ignored files but not untracked ones; stop here so a second finish completes the job (branch kept, no merged row)
     const untracked = wtState.ok && wtState.exitCode === 0 ? finishLeftovers(wtState.stdout, '??', conf.finishSkip).length : 0
-    if (untracked > 0) return [...notes, `${id}: on origin/${def} at ${short}; root card and pull done, but the worktree and branch are kept`, `note: the worktree ${wt.path} was not removed: it still holds ${untracked} untracked files (git removes ignored files but not untracked ones); delete them, then run /delegation merge ${id} --finish again`].join('\n')
+    if (untracked > 0) return [...notes, `${id}: on ${ref} at ${short}; ${local ? 'landed' : 'root card and pull done'}, but the worktree and branch are kept`, `note: the worktree ${wt.path} was not removed: it still holds ${untracked} untracked files (git removes ignored files but not untracked ones); delete them, then run /delegation merge ${id} --finish again`].join('\n')
     notes.push(`note: the worktree ${wt.path} was not removed: ${whyOf(removed)}`)
   } else if (leftovers.length > 0) notes.push(`note: discarded ${leftovers.length} untracked or ignored files from ${wt.path}`)
   const dropped = await run($, ['git', '-C', repo, 'branch', '-D', wt.branch], { cwd: repo, timeoutMs: 15000 })
@@ -4310,7 +4320,7 @@ async function mergeFinish($: Host, o: { root: string; repo: string; keptDir?: s
   return finishRecord($, {
     cards: keptDir ?? cardDirPath(repo, cardDir),
     root: repo, session: root, id, def, sha, branch: wt.branch, version, notes, cardIssue, cardParent, partial: cardPartial, local,
-    header: `${id}: on ${ref} at ${short}${sha === head ? '' : squashed ? ' (squash of the worktree head)' : ' (the rebased twin of the worktree head)'}; ${ignored ? 'root card kept (git-ignored), ' : cardRel ? 'root card removed, ' : ''}${local ? '' : 'main pulled, '}worktree and branch removed`,
+    header: `${id}: on ${ref} at ${short}${sha === head ? '' : squashed ? ' (squash of the worktree head)' : ' (the rebased twin of the worktree head)'}; ${ignored ? 'root card kept (git-ignored), ' : cardRel && !local ? 'root card removed, ' : ''}${local ? '' : 'main pulled, '}worktree and branch removed`,
   })
 }
 
