@@ -218,9 +218,9 @@ import { EMPTY_GATE_KEY, engineLockDecision, gateForDelta, gateTemplatesOf, isEn
 import { findingsCheck, FINDINGS_GATE, spikeQuestions } from './lib/spike'
 import { ghWrites } from './lib/ghguard'
 import { gitWrites, guardDeny, joinDir, mergeTargets, parseGuardBranches, taskOfBranch } from './lib/gitguard'
-import { handbackAdvisor, handbackChoices, handbackMessages, handbackTested, handbackTried, workerSaid } from './lib/handback'
+import { handbackAdvisor, handbackChoices, handbackMessages, handbackTested, handbackTried, hostStopOf, silentEnd, workerSaid } from './lib/handback'
 import { advisorAllowed, advisorCueLine, advisorCueRow, advisorFieldRefusal, advisorOverLine, advisorRuleInBrief, advisorRuleLine, advisorRuleOf, brainAdvisorLine, type AdvisorCue } from './lib/advisor'
-import { AUTO_NOTICE, LATCH_LINE, allRefused, blockedByEnvironment, effectiveMode, hostRefusalText, isAutoMode, isHostRefusalError, resultWords, saysInputChanged, usableSha, withIdentity } from './lib/identity'
+import { AUTO_NOTICE, LATCH_LINE, allRefused, blockedByEnvironment, blockedByHostStop, effectiveMode, hostRefusalText, isAutoMode, isHostRefusalError, resultWords, saysInputChanged, usableSha, withIdentity } from './lib/identity'
 import { INIT_FILES, PLUGIN_MANIFEST, PLUGIN_CARD_DIR, cardsLocalLine, initPlan, initText } from './lib/init'
 import { openSiblings, type SiblingCard } from './lib/scopetree'
 import { releasePlan, rewriteBlocked } from './lib/blocked'
@@ -6149,6 +6149,17 @@ async function transcriptHandbacks($: Host, agentId: string): Promise<string[]> 
   return []
 }
 
+/** MOD-553: the host's permission-check stop that ended a briefed worker's turn (the last tool result of its run), for a turn end with no report, pause or usage-limit words. */
+async function hostStopFor($: Host, spawn: SpawnRecord, text: string): Promise<string | undefined> {
+  if (spawn.adhoc || spawn.review || !spawn.agentId || !silentEnd(text, spawn.task)) return undefined
+  try {
+    const rows = await $.session.messages({ agentId: spawn.agentId })
+    return Array.isArray(rows) ? hostStopOf(rows) : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * What a subagent said at the end of its run (GH-2): its turn's answer, then its
  * hand-back, from a tool.call hook if one saw it and from its transcript. The
@@ -7564,11 +7575,19 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   const testedRead = spawn.adhoc || cardless ? undefined : handbackTested(text)
   // MOD-279: a worker whose Bash the host refused and whose report has no usable sha was blocked by its environment: that is no
   // failure of the work (not charged, not escalated, not shown as a fabrication). The count is per attempt: read once, then cleared.
+  // MOD-553: a turn the host's permission check ended (the stop is the last tool result of the run, no report) is blocked too, and wins over the Bash rule
   let blocked: string | undefined
+  let hostEnded = false
   if (!spawn.adhoc && !spawn.review && spawn.agentId) {
     const refused = hostRefusals.get(spawn.agentId)
     hostRefusals.delete(spawn.agentId)
-    if (refused && refused.first !== undefined && allRefused(refused.n, refused.attempted) && !rateLimit && !usableSha(report?.sha)) {
+    const stop = !block && !pause && !rateLimit ? await hostStopFor($, spawn, text) : undefined
+    if (stop !== undefined) {
+      blocked = blockedByHostStop(stop)
+      hostEnded = true
+      verdict = 'unverified'
+      lines = [`note: ${blocked}; the host ended the worker's turn before it could report, so nothing was judged`]
+    } else if (refused && refused.first !== undefined && allRefused(refused.n, refused.attempted) && !rateLimit && !usableSha(report?.sha)) {
       blocked = blockedByEnvironment(refused.first)
       verdict = 'unverified'
       lines = [`note: ${blocked}; ${refused.n} Bash call${refused.n === 1 ? '' : 's'} refused, so the worker could not run its commands and its claims were not judged`]
@@ -7709,7 +7728,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   }
   // MOD-211 (#271): a report line with no sha= is a line to resend, not a failed attempt: nothing is charged and nothing is resumed or escalated
   const malformed = !spawn.adhoc && block !== undefined && verdict === 'refuted' && isMalformedReport(lines)
-  if (blocked) advice = { kind: 'none', next: 'stop' }
+  if (blocked) advice = { kind: 'none', next: hostEnded ? `resume agent=${spawn.agentId} when the host's permission check answers again (attempt ${spawn.attempt} is not counted)` : 'stop' }
   if (malformed) advice = { kind: 'check', next: `resend the report line with the fields named below (not a failed attempt: attempt ${spawn.attempt} stays open)` }
   // MOD-150: a refuted or unverified hand-back whose commits are all on the base already is not resumed or escalated
   if (!spawn.adhoc && spawn.briefPath && report?.sha && (advice.kind === 'resume' || advice.kind === 'respawn') && (verdict === 'refuted' || verdict === 'unverified')) {
@@ -7751,7 +7770,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   }
   // a prove resume (GH-1 item 5) counts against the budget as a failing verdict's resume does
   const prove = advice.kind === 'resume' && isProveResume(verdict, report?.gate)
-  spawn = { ...spawn, verdictAttempt: spawn.attempt, lastFailed: !blocked && (isFailing(verdict, report?.gate) || prove), ...(malformed && block !== undefined ? { malformed: block } : {}) }
+  spawn = { ...spawn, verdictAttempt: spawn.attempt, lastFailed: hostEnded || (!blocked && (isFailing(verdict, report?.gate) || prove)), ...(malformed && block !== undefined ? { malformed: block } : {}) }
   await storeSet($, K.spawn(spawn.key), spawn)
 
   let next = advice.next
@@ -11674,7 +11693,7 @@ export const register: Register = (on, opts) => {
         await noteWait($, spawn, agentId)
       }
       // MOD-482: asked once for a missing report line (early: reportAsk); that turn end is not judged
-      const asked = !waitedOnly && !warned && spawn && !spawn.adhoc && !spawn.review && !foreground && earlyOn(cfg, 'reportAsk') && (await askReport($, spawn, agentId, await saidOnce()))
+      const asked = !waitedOnly && !warned && spawn && !spawn.adhoc && !spawn.review && !foreground && earlyOn(cfg, 'reportAsk') && (await hostStopFor($, spawn, await saidOnce())) === undefined && (await askReport($, spawn, agentId, await saidOnce()))
       if (!waitedOnly && !warned && !asked && spawn && spawn.verdictAttempt !== spawn.attempt && (!spawn.adhoc || isCardless(spawn))) {
         const text = await saidOnce()
         // A foreground worker's verdict lands in its Agent result's context; one
