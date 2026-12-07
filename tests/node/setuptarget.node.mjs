@@ -24,3 +24,27 @@ describe('MOD-582: targetLine', () => {
     expect(await line('abc1234', 'main')).toBe(undefined)
   })
 })
+
+describe('MOD-586: the rules line of setupChecks', () => {
+  const green = { root: '/w/app', home: '/h', inRepo: true, toplevel: '/w/app', branch: 'main', hasCommit: true, hasOriginMain: true, dirty: false, markers: ['package.json'], packageJson: '{"scripts":{"test":"node --test"}}', pyTests: false, onPath: ['git', 'node', 'npm', 'gh'], shadows: [], childRepos: [], autoDebrief: false }
+  test('unset, loose and strict each add one last advice line', async () => {
+    const { setupChecks } = await lib()
+    const last = rules => { const l = setupChecks({ ...green, rules }); return l[l.length - 1] }
+    expect(last('unset')).toEqual({ level: 'advice', ok: true, text: 'rules: loose (not set); /delegation setup --strict makes this repo strict' })
+    expect(last('loose').text).toBe('rules: loose')
+    expect(last('strict').text).toBe('rules: strict')
+  })
+  test('without the field there is no rules line, and the line stays last after the debrief line', async () => {
+    const { setupChecks } = await lib()
+    expect(setupChecks(green).some(l => l.text.startsWith('rules:'))).toBe(false)
+    const l = setupChecks({ ...green, autoDebrief: true, rules: 'strict' })
+    expect(l.map(x => x.text).slice(-2)).toEqual(['background debrief is on: it spends an agent at a quiet stop', 'rules: strict'])
+  })
+  test('rulesResult words the three outcomes', async () => {
+    const { rulesResult } = await lib()
+    expect(rulesResult('strict', 'ok')).toBe('rules: strict (written to .chassis-delegation.json)')
+    expect(rulesResult('loose', 'ok')).toBe('rules: loose (written to .chassis-delegation.json)')
+    expect(rulesResult('strict', 'missing')).toBe('rules: not written; .chassis-delegation.json does not exist yet (fix the required checks, then run this again)')
+    expect(rulesResult('strict', 'bad')).toBe('rules: not written; .chassis-delegation.json is not a JSON object; fix it first')
+  })
+})

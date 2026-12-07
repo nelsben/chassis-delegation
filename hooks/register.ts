@@ -18,6 +18,7 @@ import { SEAT_WARN_MS, clashingCard, idClashWarning, noteSeat, otherBrains, pars
 import { addDrive, callKind, driveCall, driveLines, driveOutput, driveSpeaks, driveStep, driveTurn, emptyDrive, emptyWatch, ranBefore, commandKey, freshSessionRow, stampKind, DRIVE_THRESHOLD_TOKENS, FRESH_SESSION_TOKENS, type DriveRecord, type StampKind, type Watch } from './lib/drive'
 import { askedField, askSpawn, reportAskText, reportEndFollowed, REPORT_ASKED_NOTE } from './lib/reportask'
 import { earlyOn } from './lib/early'
+import { parseSetupArgs, rulesOfText, type Rules } from './lib/rules'
 import { extractPause, heldByBackground, heldByOwnRun, isBackgroundStart, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
 import { bandTree, nudgeBandTree } from './lib/band'
 import { lockHeld, writeWithRetry } from './lib/storewrite'
@@ -240,7 +241,7 @@ import { classOfCardText } from './lib/classof'
 import { cardClassName, cardKind, cardSize, liveClass, clampExplore, explorePlan, exploreLabel, type ExplorePlan } from './lib/explore'
 import { CARD_TOOL, cardsFromFields, fixesOf, spikeLinkOf, slugOf, cardSummary, doneStatementCount, doneWhenOf, forbidCollisions, forbidFix, globGapWarnings, redTestWarnings, sayGo, type NewCard } from './lib/card'
 import { readRepoView, type RepoViewCache } from './lib/repoview'
-import { PATH_TOOLS, ROOT_MARKERS, SHADOWS, labelNames, treeLines as setupTreeLines, treeText as setupTreeText, untypedIssues, type TreeProbe, allRequiredHold, configLines, detectGate, foundOf, gateMapFirst, proposedSpend, handoverText, BRAIN_HANDOVER, scaffoldConfig, setupChecks, setupText, wouldSet, type SetupProbe } from './lib/setup'
+import { PATH_TOOLS, ROOT_MARKERS, SHADOWS, labelNames, treeLines as setupTreeLines, treeText as setupTreeText, untypedIssues, type TreeProbe, allRequiredHold, configLines, detectGate, foundOf, gateMapFirst, proposedSpend, handoverText, BRAIN_HANDOVER, scaffoldConfig, setupChecks, setupText, wouldSet, rulesResult, RULES_LOOSE_REFUSED, type SetupProbe } from './lib/setup'
 import { artefactsCheck, bashReadOnly, chargeDelta, commandNamesRoot, deltaPaths, defaultScratch, normalizePath, expandTilde, globList, globRoot, isAbsolute, isNotWorkTree, noRepoVerdict, outdirOf, outsideCheck, outsideRoots, reportArtefacts, reportFiles, reportMetrics, scopeCheck, workTreeArgv, type ArtefactStat, type DeltaWindow, type WriteEvent } from './lib/norepo'
 import { ceilingMs, gateIdOf, gateOutput, gateProgressText, pastCeilingWith, spawnExitCode, passedGateLines, shapeOldGates, GATES_SWEEP_BYTES, GATES_SWEEP_EXAMINE, GATES_SWEEP_REWRITE, gateDeadlineEnv, outputTail, GATE_TAIL_LINES as GATE_KEEP_LINES, type GateNote, type GateProgress } from './lib/gaterun'
 import { landedSha, predatesSpawn, mergedVerdict, noVerifierRunning, reopensAfterNoReport, reopensAfterPauseCap, noSuchAttempt, parseVerdictTool, rowRaceOpen, SLEEP_UNAVAILABLE, stillVerifying, VERDICT_TOOL, verdictFailLine, verdictRule, pollStep } from './lib/verdicttool'
@@ -9990,6 +9991,7 @@ async function gatherSetup($: Host, root: string, own = true): Promise<SetupProb
     ...(gitignore !== undefined ? { gitignore } : {}),
     gateMap: await setupGateMap($, root),
     autoDebrief: cfg.autoDebrief,
+    rules: rulesOfText(await readText($, `${root}/${REPO_CONFIG_FILE}`)),
   }
 }
 
@@ -10042,16 +10044,27 @@ async function gatherTree($: Host, root: string, onPath: readonly string[]): Pro
   return { ownerRepo, labels, projectSet: repoProject !== undefined || cfg.project.trim() !== '', hasParentCards, scopeAmends: cfg.scopeAmends, untyped }
 }
 
-async function runSetup($: Host, viaTool = false, pathIn?: string, scaffold = false): Promise<string> {
+async function runSetup($: Host, viaTool = false, pathIn?: string, scaffold = false, rules?: Rules): Promise<string> {
   const target = await targetRoot($, 'setup', pathIn)
   if ('refused' in target) return target.refused
   const root = target.root
   await loadRepoConfig($)
   const facts = await gatherSetup($, root, !target.other)
   const lines = setupChecks(facts)
-  const head = `${setupText(root, lines)}\n${setupTreeText(setupTreeLines(await gatherTree($, root, facts.onPath)))}`
+  const tree = setupTreeText(setupTreeLines(await gatherTree($, root, facts.onPath)))
+  let head = `${setupText(root, lines)}\n${tree}`
+  // MOD-586: a flag writes the one key after the run, and the report's rules line says what happened
+  const setRules = async (): Promise<void> => {
+    const at = `${root}/${REPO_CONFIG_FILE}`
+    const text = rules && (await exists($, at)) ? await readText($, at) : undefined
+    const next = text === undefined ? undefined : repoFileWith(text, 'rules', rules)
+    if (next !== undefined) await $.fs.write(at, next)
+    const l = lines.find(x => x.text.startsWith('rules: '))
+    if (rules && l) l.text = rulesResult(rules, next !== undefined ? 'ok' : (await exists($, at)) ? 'bad' : 'missing')
+    head = `${setupText(root, lines)}\n${tree}`
+  }
   const holds = allRequiredHold(lines)
-  if (!holds && !scaffold) return head
+  if (!holds && !scaffold) return await setRules(), head
   // phase 2: the scaffold plan (never overwriting), the config from what was found, the first card
   const configPath = `${root}/${REPO_CONFIG_FILE}`
   const hadConfig = await exists($, configPath)
@@ -10084,6 +10097,7 @@ async function runSetup($: Host, viaTool = false, pathIn?: string, scaffold = fa
     repoSig = undefined
     await loadRepoConfig($)
   }
+  await setRules()
   if (!holds) return [head, '', initText(root, plan, failed, !target.other), ...(await cardsLocalNote($, root, existing))].join('\n')
   const wroteConfig = plan.some(s => s.path === configPath && s.action === 'write' && !failed[s.path])
   return [
@@ -11447,7 +11461,11 @@ const SETUP_TOOL = {
     'Checks the repo for chassis-delegation and returns what to fix; run the fixes, then call it again. When every required check holds it scaffolds the config and returns the first card to write. With scaffold true it writes the scaffold, the sample card among it, even where a required check fails; it never overwrites a file.',
   inputSchema: {
     type: 'object',
-    properties: { path: PATH_PROP, scaffold: { type: 'boolean', description: 'true: also write the scaffold (the sample card among it) where a required check fails' } },
+    properties: {
+      path: PATH_PROP,
+      scaffold: { type: 'boolean', description: 'true: also write the scaffold (the sample card among it) where a required check fails' },
+      rules: { type: 'string', enum: ['strict', 'loose'], description: 'strict: also write "rules": "strict" to the repo file. A repo is made loose by the person only' },
+    },
     additionalProperties: false,
   },
 } as const
@@ -12069,7 +12087,7 @@ export const register: Register = (on, opts) => {
       debug($, `/dispatch not registered: ${String(err)}`)
     }
     try {
-      await $.command.register({ name: 'delegation', description: 'Delegation state; "setup" checks this repo and scaffolds it; "setup --scaffold" writes the scaffold even where a check fails', argumentHint: '[setup [--scaffold] [path]|update|dashboard|work [refresh|text]|land <type> <title> [--dry-run]|tree <n>|config [<field> [<value>]]|accept <id> [note]|setaside <id> <reason>|waiting [--pass [--confirm]]|merge <id> [--finish [--discard]]]' })
+      await $.command.register({ name: 'delegation', description: 'Delegation state; "setup" checks this repo and scaffolds it; "setup --scaffold" writes the scaffold even where a check fails', argumentHint: '[setup [--scaffold] [--strict|--loose] [path]|update|dashboard|work [refresh|text]|land <type> <title> [--dry-run]|tree <n>|config [<field> [<value>]]|accept <id> [note]|setaside <id> <reason>|waiting [--pass [--confirm]]|merge <id> [--finish [--discard]]]' })
     } catch (err) {
       debug($, `/delegation not registered: ${String(err)}`)
     }
@@ -12175,9 +12193,8 @@ export const register: Register = (on, opts) => {
     const arg = e.args.trim()
     if (arg === 'init' || arg.startsWith('init ')) return { text: 'init has folded into setup: /delegation setup --scaffold [path] writes the same files' }
     if (arg === 'setup' || arg.startsWith('setup ')) {
-      const rest = arg.slice(5).trim()
-      const scaffold = rest === '--scaffold' || rest.startsWith('--scaffold ')
-      return { text: await runSetup($, false, scaffold ? rest.slice(10) : arg.slice(5), scaffold) }
+      const a = parseSetupArgs(arg.slice(5))
+      if (!a.both) return { text: await runSetup($, false, a.path, a.scaffold, a.rules) }
     }
     if (arg === 'update') return { text: await runUpdate($) }
     if (arg === 'debrief') return { text: await runDebrief($) }
@@ -12241,11 +12258,14 @@ export const register: Register = (on, opts) => {
       return { text: [`This screen does not show a mod's panes (${why}), so here is the dashboard as text. In Claude Code in a terminal, /delegation dashboard opens it as a live pane.`, '', dashboardText(view), ...driveLines(await readDrive($))].join('\n') }
     }
     if (arg === '' || arg === 'status') return { text: await statusReport($) }
-    return { text: 'usage: /delegation [setup [--scaffold]|update|debrief|debrief ingest <note.md>|dashboard|work [refresh|text]|land <type> <title>|tree <n>|tree import <file>|lesson <domain> [text]|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish]]' }
+    return { text: 'usage: /delegation [setup [--scaffold] [--strict|--loose]|update|debrief|debrief ingest <note.md>|dashboard|work [refresh|text]|land <type> <title>|tree <n>|tree import <file>|lesson <domain> [text]|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish]]' }
   })
   on('tool.call', { tool: 'mcp__chassis-delegation__card' as never }, async ($, e) => (await landSeen($, 'card'), { result: await runCard($, e as unknown as Record<string, unknown>) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__verdict' as never }, async ($, e) => (await landSeen($, 'verdict'), { result: await runVerdictSafe($, e as unknown as Record<string, unknown>) }))
-  on('tool.call', { tool: 'mcp__chassis-delegation__setup' as never }, async ($, e) => ({ result: await runSetup($, true, pathOfCall(e), (e as { scaffold?: unknown }).scaffold === true) }))
+  on('tool.call', { tool: 'mcp__chassis-delegation__setup' as never }, async ($, e) => {
+    const r = (e as { rules?: unknown }).rules
+    return { result: r === 'loose' ? RULES_LOOSE_REFUSED : await runSetup($, true, pathOfCall(e), (e as { scaffold?: unknown }).scaffold === true, r === 'strict' ? 'strict' : undefined) }
+  })
   // MOD-75: the merge tool, the command's second door
   on('tool.call', { tool: 'mcp__chassis-delegation__land' as never }, async ($, e) => (await landSeen($, 'land'), { result: await landWith($, parseLandTool(e as unknown as Record<string, unknown>)) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__land_plan' as never }, async ($, e) => (await landSeen($, 'land_plan'), { result: await planWith($, parsePlan(e)) }))

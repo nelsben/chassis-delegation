@@ -8,6 +8,7 @@ import { REPO_CONFIG_FILE } from './repoconfig'
 import { PLUGIN_CARD_DIR } from './init'
 import { DEFAULT_SPEND_BY_TIER } from './cost'
 import { isSha } from './allow'
+import type { Rules } from './rules'
 
 /** The tool names register.ts looks for on PATH. */
 export const PATH_TOOLS = ['git', 'node', 'npm', 'pnpm', 'yarn', 'python3', 'pytest', 'cargo', 'go', 'gh'] as const
@@ -46,6 +47,8 @@ export type SetupProbe = {
   /** The root's .gitignore text, if any. */
   gitignore?: string
   autoDebrief: boolean
+  /** MOD-586: the target root's own repo file setting (strict, loose, or unset); gatherSetup always sets it. */
+  rules?: Rules | 'unset'
 }
 
 export type SetupLine = { level: 'required' | 'advice'; ok: boolean; text: string; fix?: string }
@@ -175,8 +178,20 @@ export function setupChecks(p: SetupProbe): SetupLine[] {
   if (p.dirty && p.hasOriginMain) adv('uncommitted changes: in worktree mode they are not in a worker\'s worktree', 'commit them first')
 
   if (p.autoDebrief) adv('background debrief is on: it spends an agent at a quiet stop', 'turn it off: /delegation config autoDebrief false')
+  if (p.rules !== undefined) adv(p.rules === 'unset' ? 'rules: loose (not set); /delegation setup --strict makes this repo strict' : `rules: ${p.rules}`)
   return out
 }
+
+/** MOD-586: setup's `rules:` line after a flag: written, or why not (`file`: whether the repo file exists and is a JSON object). */
+export const rulesResult = (rules: Rules, file: 'ok' | 'missing' | 'bad'): string =>
+  file === 'ok'
+    ? `rules: ${rules} (written to ${REPO_CONFIG_FILE})`
+    : file === 'missing'
+      ? `rules: not written; ${REPO_CONFIG_FILE} does not exist yet (fix the required checks, then run this again)`
+      : `rules: not written; ${REPO_CONFIG_FILE} is not a JSON object; fix it first`
+
+/** MOD-586: the answer when the setup tool is asked for `rules: "loose"`. */
+export const RULES_LOOSE_REFUSED = 'refused: a repo is made loose by the person: /delegation setup --loose'
 
 /** MOD-285: the six type labels the issue tree files with. */
 export const TREE_LABELS = ['type:feature', 'type:epic', 'type:story', 'type:task', 'type:bug', 'type:spike'] as const

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **A repo is strict or loose.** The repo file takes `"rules": "strict"` or `"rules": "loose"`; unset is loose. `/delegation setup --strict` writes it, and setup's report says which the repo is. Only the person makes a repo loose (`/delegation setup --loose`); the setup tool can make a repo strict only. No rule reads it yet; each rule that is tighter in a strict repo is named here when it arrives. (MOD-586, #885)
+
 ## 0.9.83 — 2026-12-07
 
 ### Fixed
