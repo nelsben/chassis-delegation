@@ -7,6 +7,7 @@
 - **A waiting list.** The state section counts passed cards that have no closing record, and `/delegation waiting` lists them with their age, whichever session ran them. (MOD-556, #825)
 - **`/delegation setaside <id> <reason>`.** Closes a passed card whose work will not be merged, with the reason on record; the waiting list no longer shows it. `accept` and `setaside` also reach a passed task whose attempt record is gone from the store but whose verdict is in the ledger. (MOD-557, #826)
 - **`accept` and `setaside` write how a card ended into the card file.** The card's status line becomes `accepted` or `set-aside`, and the command prints one `git` line that commits the changed card files; the mod does not commit. Dispatch refuses a card with either status until a person sets it back to `queued`. `statusMap` can no longer map either word. (MOD-558, #829)
+- **`/delegation waiting --pass`.** One pass over every passed card with no closing record: it records the ones the landing check finds, lists the ones matched only by a commit subject with `accept` lines ready to run, and lists the rest. It deletes nothing. Without `--confirm` it only counts. (MOD-560, #827)
 
 ### Fixed
 

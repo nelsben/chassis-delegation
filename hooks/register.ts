@@ -250,6 +250,7 @@ import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type
 import { appendRow, sha256Hex, homeDir, homeOf, debug, logDebug, storeGet, hhmm, readText, exists, now, okOut, isEnoent } from './lib/hosthelp'
 import { HOUR_MS, K, MIN_MS, OWED_KINDS, PATH_PROP, PLUGIN, WORK_PANE } from './lib/regconst'
 import { afterBatch, checkOf, freshSweep, nextBatch, passedUnclosed, type SweepState } from './lib/landsweep'
+import { PASS_USAGE, passLines, passReport, passWords, reportName, subjectHits, subjectLog, type PassResult } from './lib/waitpass'
 import { ACCEPT_ID, cardEnded, closeFromLedger, commitLine, splitIdsReason, waitingLine, waitingList, waitingSet, waitingText } from './lib/waiting'
 import { fallbackLog, fallbackTail, fieldsOfRow, gateClaimsOfRow, isSpawnRow, latestSpawnRow, ledgerAttemptFloor, ledgerJudgedLine, parseLedger, reviewRowOf, spawnRow, verdictAfter, verdictAtOf, withTail, type LedgerRow, type RowQuery, type SpawnRow } from './lib/storeloss'
 import { closesTask, handedBackRow, plainTaskOf, postsRows, runningSection, startedRow, type RunningWorker, type StartKind } from './lib/rows'
@@ -3309,6 +3310,21 @@ async function retireSweep($: Host): Promise<void> {
 }
 /** MOD-535: the cursor of the sweep's second part, and when it last looked at each task of its set: in memory, a reload starts it again. */
 let landState: SweepState = freshSweep()
+/** MOD-560: one task's landing check, the sweep's own; `write`: the accept row and attempt record of a landing (`found` runs just before them). */
+async function landOne($: Host, task: string, row: LedgerRow, t: number, write: boolean, found?: () => void): Promise<{ landed: boolean; probe: Awaited<ReturnType<typeof retireProbe>> }> {
+  const c = checkOf(row)
+  const probe = await retireProbe($, task, c.sha, c.root, false, c.baseSha, c.at, c.patchId, c.verdictAt)
+  const patch = retirePatch(probe, t)
+  if (patch.retired !== 'merged') return { landed: false, probe }
+  found?.()
+  if (!write) return { landed: true, probe }
+  await appendLedger($, acceptRow({ task, subtask: c.subtask, attempt: c.attempt, sha: c.sha }, 'merged', t, landVia(probe)))
+  const ref: TaskRef = c.root ? { task, repo: c.root } : task
+  const raw = await loadAttemptsRaw($, ref)
+  const rec = attemptsFor(raw, c.subtask).find(r => r.attempt === c.attempt)
+  if (rec && !rec.retired) await saveAttempts($, ref, patchRecord(raw, c.subtask, c.attempt, patch))
+  return { landed: true, probe }
+}
 /**
  * MOD-535 (#766): the sweep's second part: up to twenty of the repo's ledger tasks that passed and have no closing record (not the owed rows, which the first part checked),
  * each checked from its last judged row's values; a landing writes the accept row, and marks the attempt retired when its record is still in the store.
@@ -3322,16 +3338,7 @@ async function landingSweep($: Host, t: number, owed: ReadonlySet<string>): Prom
     let landed = 0
     for (const task of next.batch) {
       try {
-        const c = checkOf(set.find(p => p.task === task)?.row ?? {})
-        const probe = await retireProbe($, task, c.sha, c.root, false, c.baseSha, c.at, c.patchId, c.verdictAt)
-        const patch = retirePatch(probe, t)
-        if (patch.retired !== 'merged') continue
-        landed += 1
-        await appendLedger($, acceptRow({ task, subtask: c.subtask, attempt: c.attempt, sha: c.sha }, 'merged', t, landVia(probe)))
-        const ref: TaskRef = c.root ? { task, repo: c.root } : task
-        const raw = await loadAttemptsRaw($, ref)
-        const rec = attemptsFor(raw, c.subtask).find(r => r.attempt === c.attempt)
-        if (rec && !rec.retired) await saveAttempts($, ref, patchRecord(raw, c.subtask, c.attempt, patch))
+        await landOne($, task, set.find(p => p.task === task)?.row ?? {}, t, true, () => void (landed += 1))
       } catch (err) {
         debug($, `${task}: landing check failed: ${String(err)}`)
       }
@@ -3344,6 +3351,12 @@ async function landingSweep($: Host, t: number, owed: ReadonlySet<string>): Prom
 /** MOD-556 (#825): `/delegation waiting`: every passed card of this repo's ledger with no closing record, the tasks this session owes marked `owed here`; reads the owed rows' last retire results, spawns no git. */
 async function waitingAnswer($: Host): Promise<string> {
   const root = (await $.session.root()).replace(/\/+$/, '')
+  const owed = await owedHere($)
+  const list = waitingList(passedUnclosed((await ledgerAt($, root)).rows))
+  return waitingText(list, { now: await now($), here: root, looked: landState.looked, owed })
+}
+/** MOD-560: the task ids this session owes. */
+async function owedHere($: Host): Promise<Set<string>> {
   const owed = new Set<string>()
   const sid = await sessionIdOf($)
   if (sid) {
@@ -3353,8 +3366,49 @@ async function waitingAnswer($: Host): Promise<string> {
     const busy = new Set([...live.workers.map(w => w.label), ...live.pending.map(p => p.task), ...queue.map(q => queuedLabel(q))])
     for (const r of owedRowsFrom(recent, busy)) if (!(retireSeen.get(r.task)?.retired ?? false)) owed.add(splitLabel(r.task).task)
   }
-  const list = waitingList(passedUnclosed((await ledgerAt($, root)).rows))
-  return waitingText(list, { now: await now($), here: root, looked: landState.looked, owed })
+  return owed
+}
+/** MOD-560 (#827): `/delegation waiting --pass [--confirm]`: the landing check over every waiting task this session does not owe, then a subject search; `--confirm` records and writes the report. */
+async function waitingPass($: Host, words: string): Promise<string> {
+  const w = passWords(words)
+  if (!w) return PASS_USAGE
+  const confirm = w.confirm
+  const root = (await $.session.root()).replace(/\/+$/, '')
+  const owed = await owedHere($)
+  const set = waitingSet((await ledgerAt($, root)).rows, owed)
+  const list = waitingList(set)
+  const res: PassResult = { found: [], matched: [], nothing: [], gone: [] }
+  const t = await now($)
+  const seen = new Map<string, boolean>()
+  await withLandingMemo(async () => {
+    for (const r of list) {
+      const e = { ...r, id: r.subtask === 'main' ? r.task : `${r.task}/${r.subtask}` }
+      const dir = r.root?.replace(/\/+$/, '')
+      if (dir && dir !== root && !(seen.get(dir) ?? (seen.set(dir, await exists($, dir)), seen.get(dir)))) {
+        res.gone.push(e)
+        continue
+      }
+      try {
+        const row = set.find(p => p.task === r.task)?.row ?? {}
+        const hit = await landOne($, r.task, row, t, confirm)
+        if (hit.landed) {
+          res.found.push({ ...e, route: landVia(hit.probe).route as string, ...(hit.probe.on ? { on: hit.probe.on } : {}) })
+          continue
+        }
+        const dir2 = hit.probe.root
+        const log = await run($, subjectLog(dir2, r.task, checkOf(row).at, (await landingTarget($, dir2, dir2 !== root)).ref), { cwd: dir2, timeoutMs: 10000 })
+        const m = log.ok && log.exitCode === 0 ? subjectHits(log.stdout, r.task)[0] : undefined
+        if (m) res.matched.push({ ...e, ...m })
+        else res.nothing.push(e)
+      } catch (err) {
+        debug($, `${r.task}: waiting pass check failed: ${String(err)}`)
+        res.nothing.push({ ...e, failed: true })
+      }
+    }
+  })
+  const file = `${root}/.delegation/${reportName(t)}`
+  if (confirm && list.length > 0) await $.fs.write(file, passReport(res, { now: t, here: root, n: list.length }))
+  return passLines(res, { confirm, n: list.length, owed: owed.size, file })
 }
 /** MOD-238: the snapshot for prompt.compose: cached 3 s, no inline retire check. */
 async function composeSnapshot($: Host): Promise<StateSnapshot> {
@@ -12069,7 +12123,7 @@ export const register: Register = (on, opts) => {
       debug($, `/dispatch not registered: ${String(err)}`)
     }
     try {
-      await $.command.register({ name: 'delegation', description: 'Delegation state; "setup" checks this repo and scaffolds it; "init" is the bare scaffold', argumentHint: '[setup [path]|init [path]|update|dashboard|work [refresh|text]|land <type> <title> [--dry-run]|tree <n>|config [<field> [<value>]]|accept <id> [note]|setaside <id> <reason>|waiting|merge <id> [--finish [--discard]]]' })
+      await $.command.register({ name: 'delegation', description: 'Delegation state; "setup" checks this repo and scaffolds it; "init" is the bare scaffold', argumentHint: '[setup [path]|init [path]|update|dashboard|work [refresh|text]|land <type> <title> [--dry-run]|tree <n>|config [<field> [<value>]]|accept <id> [note]|setaside <id> <reason>|waiting [--pass [--confirm]]|merge <id> [--finish [--discard]]]' })
     } catch (err) {
       debug($, `/delegation not registered: ${String(err)}`)
     }
@@ -12194,6 +12248,7 @@ export const register: Register = (on, opts) => {
     if (arg === 'accept' || arg.startsWith('accept ')) return { text: await acceptTask($, arg.slice(6)) }
     if (arg === 'setaside' || arg.startsWith('setaside ')) return { text: await setAsideTask($, arg.slice(8)) }
     if (arg === 'waiting') return { text: await waitingAnswer($) }
+    if (arg.startsWith('waiting ')) return { text: await waitingPass($, arg.slice(7)) }
     if (arg === 'merge' || arg.startsWith('merge ')) return { text: await runMerge($, parseMergeArgs(arg.slice('merge'.length))) }
     if (arg === 'work text') {
       const w = await workData($, false)
