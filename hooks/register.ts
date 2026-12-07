@@ -227,7 +227,7 @@ import { AUTO_NOTICE, LATCH_LINE, allRefused, blockedByEnvironment, blockedByHos
 import { INIT_FILES, PLUGIN_MANIFEST, PLUGIN_CARD_DIR, cardsLocalLine, initPlan, initText } from './lib/init'
 import { openSiblings, type SiblingCard } from './lib/scopetree'
 import { releasePlan, rewriteBlocked } from './lib/blocked'
-import { TREE_TOOL, treeOf, treeText, type TreeCard } from './lib/tree'
+import { TREE_TOOL, isEpicView, treeOf, treeText, type TreeCard } from './lib/tree'
 import { actionLine, askedOn, findItem, parseWorkIssues, updatedText, workAction, workActivity, workBoard, workModel, workRows, workText, WORK_LIST_LIMIT, WORK_TTL_MS, type WorkAsked, type WorkCard, type BoardCol, type WorkIssue, type WorkModel, type WorkState } from './lib/work'
 import { workTree, type WorkHandlers, type WorkView } from './lib/workpane'
 import { cardsComment, childrenComment, doneComment, epicsOf, isReopened, landedFor, partialOf, mergedCards, parseReconcileArgs, reconcileAllText, reconcileOf, reconcileText, type ReconSub, type Reconciled } from './lib/reconcile'
@@ -4502,6 +4502,7 @@ async function finishRecord($: Host, o: { root: string; session: string; cards: 
   }
   // MOD-195: the parent's sub-issues, read with the MOD-194 shape (MOD-197: the merge allowlist passes that one view once landRepo is the origin's)
   let siblings: { number: number; state: string }[] | undefined
+  let parentEpic = false
   // MOD-286: the ancestors above the direct parent as read, and the read that failed
   const above: Ancestor[] = []
   let readFailed: { number: number; why: string } | undefined
@@ -4510,10 +4511,21 @@ async function finishRecord($: Host, o: { root: string; session: string; cards: 
   if (cardIssue !== undefined && cardParent !== undefined && closeRepo && !partial) {
     const viewOf = (n: number) => run($, ['gh', 'issue', 'view', String(n), '--repo', closeRepo, '--json', 'number,title,state,labels,body,subIssues,parent'], { cwd: root, timeoutMs: 60000 })
     const v = await viewOf(cardParent)
-    if (v.ok && v.exitCode === 0) siblings = siblingsOf(v.stdout)
+    // MOD-540: an epic is never closed by finish
+    const epicOf = (out: string) => {
+      try {
+        return isEpicView(JSON.parse(out))
+      } catch {
+        return false
+      }
+    }
+    if (v.ok && v.exitCode === 0) {
+      siblings = siblingsOf(v.stdout)
+      parentEpic = epicOf(v.stdout)
+    }
     // MOD-286: while every level read so far closes, read the next one up (at most four levels above the task)
     let next = v.ok && v.exitCode === 0 ? parentNumberOf(v.stdout) : undefined
-    while (siblings && next !== undefined && above.length < ANCESTOR_LEVELS - 1 && closesOf({ issue: cardIssue, ownerRepo: closeRepo, parent: cardParent, siblings, chain: [{ number: cardParent, siblings }, ...above] }).ancestors.length === above.length + 1) {
+    while (siblings && next !== undefined && above.length < ANCESTOR_LEVELS - 1 && closesOf({ issue: cardIssue, ownerRepo: closeRepo, parent: cardParent, siblings, chain: [{ number: cardParent, siblings, epic: parentEpic }, ...above] }).ancestors.length === above.length + 1) {
       const r = await viewOf(next)
       if (!(r.ok && r.exitCode === 0)) {
         readFailed = { number: next, why: ((r.ok ? r.stderr || r.stdout : r.why).trim().split('\n')[0] ?? '').slice(0, 200) || 'no output' }
@@ -4524,7 +4536,7 @@ async function finishRecord($: Host, o: { root: string; session: string; cards: 
         readFailed = { number: next, why: 'no sub-issues in the view' }
         break
       }
-      above.push({ number: next, siblings: subs })
+      above.push({ number: next, siblings: subs, epic: epicOf(r.stdout) })
       next = parentNumberOf(r.stdout)
     }
   }
@@ -4539,7 +4551,7 @@ async function finishRecord($: Host, o: { root: string; session: string; cards: 
   // MOD-200: the mod runs the task close itself, then each ancestor close while every sub-issue of it is closed
   const closed: { task?: CloseResult; ancestors: CloseResult[] } = { ancestors: [] }
   const closedLines: string[] = []
-  const chain: Ancestor[] = siblings && cardParent !== undefined ? [{ number: cardParent, siblings }, ...above] : []
+  const chain: Ancestor[] = siblings && cardParent !== undefined ? [{ number: cardParent, siblings, epic: parentEpic }, ...above] : []
   const plan = closesOf({ ...(cardIssue !== undefined ? { issue: cardIssue } : {}), ...(closeRepo ? { ownerRepo: closeRepo } : {}), sha, ...(pr ? { pr: Number(pr) } : {}), ...(chain.length > 0 ? { chain } : {}), partial })
   const closeOne = async (c: { issue: number; comment: string }): Promise<CloseResult> => {
     const r = await run($, ['gh', 'issue', 'close', String(c.issue), '--repo', closeRepo as string, '--comment', c.comment], { cwd: root, timeoutMs: 60000 })

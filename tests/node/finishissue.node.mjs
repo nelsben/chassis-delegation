@@ -112,3 +112,50 @@ describe('MOD-460: a partial card leaves its issue open', () => {
     ])
   })
 })
+
+describe('MOD-540: the walk stops at an epic and prints its close', () => {
+  const sub = (n, state) => ({ number: n, state })
+  test('task, story, epic: the story is closed, the epic is returned and printed as a comment', async () => {
+    const { walkAncestors, closesOf, finishLines } = await lib()
+    const chain = [
+      { number: 7, siblings: [sub(11, 'CLOSED'), sub(12, 'OPEN')] },
+      { number: 5, siblings: [sub(7, 'OPEN'), sub(8, 'CLOSED'), sub(9, 'CLOSED')], epic: true },
+    ]
+    expect(walkAncestors(12, chain)).toEqual({ closes: [{ issue: 7, comment: 'all 2 tasks done' }], epic: { number: 5, total: 3, comment: 'all 3 sub-issues done' } })
+    expect(closesOf({ issue: 12, ownerRepo: 'acme/widgets', pr: 34, chain }).ancestors).toEqual([{ issue: 7, comment: 'all 2 tasks done' }])
+    const out = finishLines({ branch: 'b', issue: 12, parent: 7, ownerRepo: 'acme/widgets', pr: 34, chain })
+    expect(out.slice(-2)).toEqual(["# epic #5: all 3 children closed; it closes on the owner's yes", "# gh issue close 5 --repo acme/widgets --comment 'all 3 sub-issues done'"])
+    expect(out.some(l => l.startsWith('gh issue close 5 '))).toBe(false)
+    expect(out).toContain("gh issue close 7 --repo acme/widgets --comment 'all 2 tasks done'")
+  })
+  test('an epic that is the direct parent: only the task is closed, the comment carries tasks done', async () => {
+    const { walkAncestors, closesOf, finishLines } = await lib()
+    const chain = [{ number: 7, siblings: [sub(11, 'CLOSED'), sub(12, 'OPEN')], epic: true }]
+    expect(walkAncestors(12, chain)).toEqual({ closes: [], epic: { number: 7, total: 2, comment: 'all 2 tasks done' } })
+    expect(closesOf({ issue: 12, ownerRepo: 'acme/widgets', pr: 34, chain }).ancestors).toEqual([])
+    const out = finishLines({ branch: 'b', issue: 12, parent: 7, ownerRepo: 'acme/widgets', pr: 34, chain })
+    expect(out.filter(l => l.startsWith('gh issue close '))).toEqual(["gh issue close 12 --repo acme/widgets --comment 'merged in #34'"])
+    expect(out.at(-1)).toBe("# gh issue close 7 --repo acme/widgets --comment 'all 2 tasks done'")
+  })
+  test('an epic with one sub-issue still open: today\'s stop and today\'s line, no epic line', async () => {
+    const { walkAncestors, finishLines } = await lib()
+    const chain = [{ number: 7, siblings: [sub(12, 'OPEN')] }, { number: 5, siblings: [sub(7, 'OPEN'), sub(8, 'OPEN'), sub(9, 'CLOSED')], epic: true }]
+    expect(walkAncestors(12, chain)).toEqual({ closes: [{ issue: 7, comment: 'all 1 tasks done' }], stop: { number: 5, open: [8], total: 3 } })
+    const out = finishLines({ branch: 'b', issue: 12, parent: 7, ownerRepo: 'acme/widgets', pr: 34, chain })
+    expect(out.at(-1)).toBe('# parent #5: 1 of 3 still open (#8)')
+    expect(out.some(l => l.includes('epic'))).toBe(false)
+  })
+  test('four ancestors with no epic flag and every sub-issue closed: four closes, no epic in the result', async () => {
+    const { walkAncestors } = await lib()
+    const chain = [
+      { number: 7, siblings: [sub(12, 'OPEN')] },
+      { number: 6, siblings: [sub(7, 'OPEN')] },
+      { number: 5, siblings: [sub(6, 'OPEN')] },
+      { number: 4, siblings: [sub(5, 'OPEN')] },
+    ]
+    const r = walkAncestors(12, chain)
+    expect(r.closes.map(c => c.issue)).toEqual([7, 6, 5, 4])
+    expect('epic' in r).toBe(false)
+    expect('stop' in r).toBe(false)
+  })
+})

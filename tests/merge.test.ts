@@ -644,11 +644,14 @@ describe('MOD-75: /delegation merge <id>', () => {
   describe('MOD-195: the parent close line', () => {
     const ISSUE_CARD = CARD.replace('status: queued', 'status: queued\nissue: 52\nparent: 50')
     const VIEW = ['gh', 'issue', 'view', '50', '--repo', 'acme/acme-app', '--json', 'number,title,state,labels,body,subIssues,parent']
+    const VIEW40 = ['gh', 'issue', 'view', '40', '--repo', 'acme/acme-app', '--json', 'number,title,state,labels,body,subIssues,parent']
     const parentView = (first: string, view: Answers = () => undefined) =>
       landed(markMerged(ISSUE_CARD), argv => {
         const o = view(argv)
         if (o) return o
-        if (is(argv, ...VIEW)) return { exitCode: 0, stdout: JSON.stringify({ number: 50, title: 'F', state: 'OPEN', labels: [], body: '', subIssues: { nodes: [{ number: 51, title: 'a', state: first }, { number: 52, title: 'b', state: 'OPEN' }], totalCount: 2 } }) }
+        // MOD-540: the feature has a parent (an epic with one more sub-issue still open), so its close is a real parent close
+        if (is(argv, ...VIEW)) return { exitCode: 0, stdout: JSON.stringify({ number: 50, title: 'F', state: 'OPEN', labels: [], body: '', parent: { number: 40 }, subIssues: { nodes: [{ number: 51, title: 'a', state: first }, { number: 52, title: 'b', state: 'OPEN' }], totalCount: 2 } }) }
+        if (is(argv, ...VIEW40)) return { exitCode: 0, stdout: JSON.stringify({ number: 40, title: 'E', state: 'OPEN', labels: [], body: '', subIssues: { nodes: [{ number: 50, title: 'F', state: 'OPEN' }, { number: 41, title: 'G', state: 'OPEN' }], totalCount: 2 } }) }
         return undefined
       })
     const finish = async ($: never, on: never, run: Answers) => {

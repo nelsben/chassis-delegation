@@ -17,7 +17,7 @@ Owner's words, and the step each one means. One row per phrase; the tool and the
 | `plan this` | the `land_plan` tool for a settled plan, or `tree_import` / `/delegation tree import <file> --dry-run` for a backlog file | shows the tree first and files nothing until you say yes, then `confirm: true` or `--confirm`. |
 | `card this` | the `card` tool, or `/dispatch <ID> --dry-run` | writes the card and runs the dry run. Pass the `issue:` and `parent:` it suggests. |
 | `do it` | the `dispatch` tool, or `/dispatch <ID>` | cuts the worktree and returns the spawn block; the worker starts on the Agent call it names. |
-| `is it done` | the `verdict` tool, then the `merge` tool or `/delegation merge <ID>`; after the PR lands, `/delegation merge <ID> --finish` | a consistent verdict goes to merge; the finish closes the task and its ancestors. |
+| `is it done` | the `verdict` tool, then the `merge` tool or `/delegation merge <ID>`; after the PR lands, `/delegation merge <ID> --finish` | a consistent verdict goes to merge; the finish closes the task and its ancestors below the epic. |
 | `release` | a card of the release shape: `kind: release`, a scope of only `CHANGELOG.md` and the version files, and a title that starts `Release` | the release extras (tag, push) are in [Merging a card](review-and-merge.md#merging-a-card). |
 
 ## Sixty seconds
@@ -392,6 +392,7 @@ The steps, in order, for a repo that has its work in a backlog or in people's he
 | The merge finish of a task (`/delegation merge <ID> --finish`) | the task, with `merged in #<pr>` or `merged at <sha7>` | `closed #<n>` |
 | The task was the last open task of its parent | the parent, with `all <k> tasks done` | `closed #<n>` |
 | Each ancestor above the task, up to four levels, whose sub-issues are all closed | that ancestor, with `all <k> sub-issues done` | `# parent #<n>: k of m still open` for the first one left open |
+| An epic (an issue with the `type:epic` label, or with sub-issues and no parent) whose children are all closed | nothing: finish prints its close as a comment for a person to run | `# epic #<n>: all <m> children closed; it closes on the owner's yes` |
 | `tree reconcile <n> --confirm` (`--only <n,n,…>` adds the sub-issues that merged cards name only as `parent:`, MOD-364) | an open sub-issue a merged card names in its `issue:`, and an open parent whose sub-issues are all closed | `closed #<n>` |
 | A parent closed by hand with open children | nothing: reconcile lists it and leaves it for the person | `closed, <k> children open (#a, #b)` |
 | Two commands close an issue as a side effect of filing | `land --supersedes <old>` closes the old issue; `land --closed <evidence>` or a `close:` item files a done item and closes it | `closed #<old> as superseded by #<new>` / `done before filing: <evidence>` |

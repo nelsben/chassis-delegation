@@ -38,7 +38,7 @@ const mergeCmd = (args: string) => ({ command: 'delegation', args: `merge ${args
 const RECORD = { task: ID, subtask: 'main', attempt: 1, kind: 'spawn', lineage: 1, tier: 'standard', alias: 'sonnet', verdict: 'consistent', at: NOW - 60_000, sha: 'abc1234', root: ROOT, sessionId: 'sess-1' }
 
 describe('MOD-286: finish closes every ancestor whose sub-issues are all closed', () => {
-  test('two views answered: the task, the parent and the grandparent are closed in order', async ($, on) => {
+  test('two views answered: the task and the parent are closed, the grandparent has no parent so it is an epic and its close is printed', async ($, on) => {
     const run = answers(argv => {
       if (is(argv, ...view(50))) return { exitCode: 0, stdout: json(50, 40, [[51, 'CLOSED'], [52, 'OPEN']]) }
       if (is(argv, ...view(40))) return { exitCode: 0, stdout: json(40, undefined, [[50, 'OPEN']]) }
@@ -49,10 +49,11 @@ describe('MOD-286: finish closes every ancestor whose sub-issues are all closed'
     await $.command.run(mergeCmd(ID))
     const out = String((await $.command.run(mergeCmd(`${ID} --finish`))).text)
     const closes = w.runs.map(r => r.argv).filter(a => a[0] === 'gh' && a[2] === 'close')
-    expect(closes.map(a => a[3])).toEqual(['52', '50', '40'])
+    expect(closes.map(a => a[3])).toEqual(['52', '50'])
     expect(closes[1]?.[7]).toBe('all 2 tasks done')
-    expect(closes[2]?.[7]).toBe('all 1 sub-issues done')
-    expect(out).toContain('closed #40')
+    expect(out).toContain("# epic #40: all 1 children closed; it closes on the owner's yes")
+    expect(out).toContain("# gh issue close 40 --repo acme/acme-app --comment 'all 1 sub-issues done'")
+    expect(out).not.toContain('closed #40')
     expect(w.runs.map(r => r.argv)).toContainEqual(view(40))
   })
 })

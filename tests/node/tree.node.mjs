@@ -67,3 +67,30 @@ describe('MOD-276: the tree prints the tier mix of its in flight cards', () => {
     expect(one.some(l => l.startsWith('plan tiers'))).toBe(false)
   })
 })
+
+describe('MOD-540: hasEpicLabel and isEpicView', () => {
+  const subs = [{ number: 1, title: 'a', state: 'OPEN' }]
+  test('the type:epic label is true with or without a parent', async () => {
+    const { hasEpicLabel, isEpicView } = await lib()
+    const labels = [{ name: 'area:x' }, { name: 'type:epic' }]
+    expect(hasEpicLabel({ labels })).toBe(true)
+    expect(isEpicView({ labels })).toBe(true)
+    expect(isEpicView({ labels, parent: { number: 3 } })).toBe(true)
+    expect(hasEpicLabel({ labels: [{ name: 'type:feature' }] })).toBe(false)
+  })
+  test('sub-issues with parent null or no parent key are an epic; with a parent they are not', async () => {
+    const { isEpicView } = await lib()
+    expect(isEpicView({ subIssues: { nodes: subs }, parent: null })).toBe(true)
+    expect(isEpicView({ subIssues: { nodes: subs } })).toBe(true)
+    expect(isEpicView({ subIssues: { nodes: subs }, parent: { number: 3 } })).toBe(false)
+  })
+  test('no sub-issues, no parent and no label is not an epic; nor is a value that is not an object', async () => {
+    const { isEpicView, hasEpicLabel } = await lib()
+    expect(isEpicView({ parent: null, subIssues: { nodes: [] } })).toBe(false)
+    expect(isEpicView({})).toBe(false)
+    for (const v of [null, undefined, 'x', 7, true]) {
+      expect(isEpicView(v)).toBe(false)
+      expect(hasEpicLabel(v)).toBe(false)
+    }
+  })
+})

@@ -228,7 +228,7 @@ No other key is read for the sync. (`land --supersedes <n>` reads no card key: i
 | Dispatch status comment ("started" per new or respawned attempt; not on a resume) | `issue` |
 | Verdict comment (one per attempt, on the verdict row) | `issue` |
 | Merge finish, close of the task | `issue` |
-| Merge finish, close of the parent | `issue` and `parent`. The parent's sub-issues are read once (`gh issue view <parent> --json subIssues`); the parent is closed (`all <n> tasks done`) only when every other sub-issue is CLOSED. If the sub-issues cannot be read, the parent is not closed and the block prints the `gh issue close` line to run by hand. A `parent` with no `issue` closes nothing |
+| Merge finish, close of the parent | `issue` and `parent`. The parent's sub-issues are read once (`gh issue view <parent> --json subIssues`); the parent is closed (`all <n> tasks done`) only when every other sub-issue is CLOSED. If the sub-issues cannot be read, the parent is not closed and the block prints the `gh issue close` line to run by hand. A `parent` with no `issue` closes nothing An epic (an issue with the `type:epic` label, or with sub-issues and no parent) is never closed by finish: the block prints `# epic #<n>: all <m> children closed; it closes on the owner's yes` and its `gh issue close` line as a comment. |
 | `scopeAmends within-parent` | the brief header's `parent_scope=`, from `parentScope` |
 | `land --supersedes <n>` | no card; the number is the argument. After the new issue is filed, issue `<n>` is closed `superseded by #<new>: <note or title>`. The landed body gains a `supersedes: #<n>` line |
 
@@ -276,7 +276,7 @@ Brief header, `.delegation/briefs/MOD-1.brief.md`:
 ```
 
 With a GitHub origin this gets: a comment on #12 at each started attempt and each verdict; `scopeAmends within-parent`
-applied against `docs/**`; at merge finish, #12 closed, and #8 closed too when every other sub-issue of #8 is closed.
+applied against `docs/**`; at merge finish, #12 closed, and #8 closed too when every other sub-issue of #8 is closed and #8 is not an epic.
 
 ## How a report is verified
 
