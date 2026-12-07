@@ -73,36 +73,16 @@ describe('MOD-365: workerTranscriptPath and advisorPart', () => {
   })
 })
 
-// MOD-366: the advisor rule a brief carries.
-const draw = async (id) => {
-  const { fnv1a32 } = await import('../../hooks/lib/explore.ts')
-  return fnv1a32('advisor:' + id) % 2 === 0 ? 'once' : 'none'
-}
-
+// MOD-366: the advisor rule a brief carries. MOD-468: no draw; a card with no advisor word is none on every tier.
 describe('MOD-366: advisorRuleOf', () => {
   test('economy, standard, premium and an unknown tier with no field are none from the tier', async () => {
     const { advisorRuleOf } = await A()
     for (const tier of ['economy', 'standard', 'premium', 'wide']) expect(advisorRuleOf(tier, undefined, 'T-1')).toEqual({ rule: 'none', source: 'tier' })
   })
-  test('a frontier card is split by its id, the same answer every time', async () => {
+  test('a frontier card with no advisor field gets none from the tier, the same for every id', async () => {
     const { advisorRuleOf } = await A()
-    let once
-    let none
-    for (let i = 1; i <= 200 && (!once || !none); i++) {
-      const id = `T-${i}`
-      if ((await draw(id)) === 'once') once ??= id
-      else none ??= id
-    }
-    expect(advisorRuleOf('frontier', undefined, once)).toEqual({ rule: 'once', source: 'split' })
-    expect(advisorRuleOf('frontier', undefined, once)).toEqual({ rule: 'once', source: 'split' })
-    expect(advisorRuleOf('frontier', undefined, none)).toEqual({ rule: 'none', source: 'split' })
-    expect(advisorRuleOf('frontier', '', none)).toEqual({ rule: 'none', source: 'split' })
-  })
-  test('of T-1 to T-200 on a frontier card, 80 to 120 draw once', async () => {
-    const { advisorRuleOf } = await A()
-    let n = 0
-    for (let i = 1; i <= 200; i++) if (advisorRuleOf('frontier', undefined, `T-${i}`).rule === 'once') n += 1
-    expect(n >= 80 && n <= 120).toBe(true)
+    for (let i = 1; i <= 10; i++) expect(advisorRuleOf('frontier', undefined, `T-${i}`)).toEqual({ rule: 'none', source: 'tier' })
+    expect(advisorRuleOf('frontier', '', 'T-1')).toEqual({ rule: 'none', source: 'tier' })
   })
   test('the card field wins when it is one of the two words', async () => {
     const { advisorRuleOf } = await A()

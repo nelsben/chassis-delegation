@@ -24,6 +24,7 @@
 
 ### Changed
 
+- **No worker calls the advisor unless its card says `advisor: once`.** The trial that split frontier cards in half by id is over. The spend docs now say which model and effort to run the brain on. (MOD-468, #667)
 - **A target branch with no copy on the remote no longer stops a merge.** The merge tool lands the card on the local branch, records it, and prints the line that publishes the branch. Setup and the state line name the fault until it is fixed. (MOD-546, MOD-547, #785, #786)
 - **The landing check covers every passed card, not only the live session's.** A card that passed in an earlier session and has no closing record is checked against its target, twenty cards at a sweep. An `accept` row now says how the landing was found (`route`), the sha it landed as and the repo; a `merged` row says `route: tool`. Nothing needs changing. (MOD-535, #766)
 - **Reminders are counted, and at most one shows per turn.** Each reminder the mod raises writes a `reminder` row to the ledger. When two would be appended to the brain's conversation in one turn, the first is shown and the other waits for its next chance. The scorecard (`node bin/evidence.mjs --scorecard`) lists each reminder with how often it was raised and followed. Nothing needs changing. (MOD-527, #755, MOD-528, #756, MOD-529, MOD-530, MOD-531)

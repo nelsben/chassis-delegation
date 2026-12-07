@@ -3,7 +3,6 @@ import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
 import { world, spawnInput, turnInput, usage, sessionStart, commandInput, brainSpawn, ROOT, SCRATCH, HOME, type RunAnswer } from './harness'
 import { advisorRuleLine, workerTranscriptPath } from '../hooks/lib/advisor'
-import { fnv1a32 } from '../hooks/lib/explore'
 
 const MB = 'b'.repeat(40)
 const fullSha = (sha: string) => sha.padEnd(40, '0')
@@ -89,7 +88,6 @@ describe('MOD-366: dispatch writes the rule into the brief and the row', () => {
   const spawnRows = (w: { files: Map<string, string> }) => (w.files.get(`${ROOT}/.delegation/ledger.jsonl`) ?? '').trim().split('\n').filter(Boolean).map(l => JSON.parse(l) as Record<string, unknown>).filter(r => r.event === 'spawn')
   const briefOf = (w: { files: Map<string, string> }, id: string) => [...w.files].find(([k]) => k.endsWith(`/${id}.brief.md`))?.[1] ?? ''
   const count = (text: string, line: string) => text.split('\n').filter(l => l === line).length
-  const drawOf = (n: number) => (fnv1a32(`advisor:OPS-${n}`) % 2 === 0 ? 'once' : 'none')
 
   test('a standard card: the none line once, advisorRule none, no source', { options: OPTIONS }, async ($, on) => {
     const w = setup(on, { [`${tasksDir}/OPS-1-x.md`]: card('OPS-1', 'standard') })
@@ -102,24 +100,15 @@ describe('MOD-366: dispatch writes the rule into the brief and the row', () => {
     expect(row).not.toHaveProperty('advisorRuleSource')
   })
 
-  test('two frontier cards whose ids draw differently: one once, one none, both split', { options: OPTIONS }, async ($, on) => {
-    let a = 1
-    while (drawOf(a) !== 'once') a += 1
-    let b = 1
-    while (drawOf(b) !== 'none') b += 1
-    const files = {
-      [`${tasksDir}/OPS-${a}-x.md`]: card(`OPS-${a}`, 'frontier', ['tier_reason: ambiguous']),
-      [`${tasksDir}/OPS-${b}-x.md`]: card(`OPS-${b}`, 'frontier', ['tier_reason: ambiguous']),
-    }
-    const w = setup(on, files)
+  test('a frontier card with no advisor field: the none line once, advisorRule none, no source', { options: OPTIONS }, async ($, on) => {
+    const w = setup(on, { [`${tasksDir}/OPS-3-x.md`]: card('OPS-3', 'frontier', ['tier_reason: ambiguous']) })
     await $.session.start(sessionStart)
-    await brainSpawn($, String((await $.command.run(commandInput(`OPS-${a}`))).text))
-    await brainSpawn($, String((await $.command.run(commandInput(`OPS-${b}`))).text), { tool_use_id: 'toolu_SECOND' })
-    expect(count(briefOf(w, `OPS-${a}`), advisorRuleLine('once'))).toBe(1)
-    expect(count(briefOf(w, `OPS-${b}`), advisorRuleLine('none'))).toBe(1)
-    const rows = spawnRows(w)
-    expect(rows.find(r => r.task === `OPS-${a}`)).toMatchObject({ advisorRule: 'once', advisorRuleSource: 'split' })
-    expect(rows.find(r => r.task === `OPS-${b}`)).toMatchObject({ advisorRule: 'none', advisorRuleSource: 'split' })
+    await brainSpawn($, String((await $.command.run(commandInput('OPS-3'))).text))
+    expect(count(briefOf(w, 'OPS-3'), advisorRuleLine('none'))).toBe(1)
+    expect(count(briefOf(w, 'OPS-3'), advisorRuleLine('once'))).toBe(0)
+    const row = spawnRows(w)[0] as Record<string, unknown>
+    expect(row.advisorRule).toBe('none')
+    expect(row).not.toHaveProperty('advisorRuleSource')
   })
 
   test('a standard card with advisor: once: the once line, source card, and the dispatch note', { options: OPTIONS }, async ($, on) => {
