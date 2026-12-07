@@ -173,6 +173,19 @@ No other existing test changes. If another test fails, stop and send an amend th
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 600 bytes.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/fallbackhooks.node.mjs: fallbackKindOn('worktree', false) gives 'unhooked', fallbackKindOn('worktree', true) gives 'worktree', and here, none and unknown come back unchanged either way
+- Red test: failed before the change (.delegation/MOD-470/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2747 pass, 0 fail, 1547 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2671 pass, 0 fail, Ran 2671 tests across 146 files. [106.45s] · 1.8 min · verify pass reused at merge
+- Test files changed: 7 (tests/hooks3-workers.test.ts, tests/node/configtable.node.mjs, tests/node/fallbackhooks.node.mjs, tests/node/reviewspawn.node.mjs, tests/options.test.ts, tests/scheduler.test.ts, tests/workerspawn.test.ts); tests added: 13
+- Worker ran:
+  - hand-compared the `plugin.json` descriptions to the card's text, and parsed the JSON after the edit -> valid, `workerSpawn` default still `brain`.
+  - grepped `docs/` outside `cards/` and `spikes/` for "outside the mod's hooks" -> no match. `docs/contracts.md` line 86 still says "a subagent a plugin starts its
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line of hooks/, docs/, CHANGELOG.md and the manifest at 062bb96. Rows A1 and B1 as the owner chose on 7 December 2026, and nothing else. A1: the built-in workerSpawn default is mod in hooks/lib/repoconfig.ts, the config table row, the manifest description (its default stays brain, and brain there means not set), docs/configuration.md and docs/guide.md, and the two doc comments. B1: FallbackKind gains unhooked and fallbackKindOn turns a worktree row into it where the engine is below 2.1.332 or unreadable; queuedKind applies it once, so the fallback check, the ready rows and the ready line all see it; fallbackRow has one form; selfSpawnReady reads no version; the alignment bullet is removed whole. The nine named tests changed as the card says, three files gained the new tests, and no other test changed. One Sonnet attempt; review 22 confirmed, none refuted, 1 unverifiable (how the engine suite was run), 1 misreported: docs/contracts.md still holds an unqualified sentence that a subagent a plugin starts itself runs outside that plugin's hooks; the card did not name it and the Done-when is met; it goes into a later docs card. Gates: validate 0, node 2747, typecheck 0, engine 2671. hooks/register.ts 702,128 to 702,347 bytes.
