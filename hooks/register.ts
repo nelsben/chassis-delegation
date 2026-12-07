@@ -21,7 +21,7 @@ import { bandTree, nudgeBandTree } from './lib/band'
 import { lockHeld, writeWithRetry } from './lib/storewrite'
 import { restoreReload, snapshotReload, type ReloadSnapshot } from './lib/reloadstate'
 import { describesWork, nudgeLine, parentNudge } from './lib/landnudge'
-import { bashCommits, bashWrites, emptyBrain, brainCompacted, brainEdit, brainFamily, brainLine, brainSummary, brainTurn, brainWindow, delegateDecision, DELEGATE_DENY, isRestricted, PREMIUM_POSTURE, toolPath, warnRow, WRITE_TOOLS, brainStamp, type BrainRecord, type BrainFamily, type BrainStamp } from './lib/brain'
+import { bashCommits, bashWrites, inTempFolder, emptyBrain, brainCompacted, brainEdit, brainFamily, brainLine, brainSummary, brainTurn, brainWindow, delegateDecision, DELEGATE_DENY, isRestricted, PREMIUM_POSTURE, toolPath, warnRow, WRITE_TOOLS, brainStamp, type BrainRecord, type BrainFamily, type BrainStamp } from './lib/brain'
 import { paneTree, type PaneTable } from './lib/pane'
 import { attempts as attemptsOf, dashboardText, isActive, liveView, pickScheme, SAMPLE_LIVE_MS, sampleEvery, sampleMoved, sessionRecords, spendSeries, workersUsd as workersUsdOf, type LiveView, type SpendPoint } from './lib/live'
 import { metricsFromRecords } from './lib/metrics'
@@ -259,6 +259,7 @@ import {
   gateRecord,
   reviewDue,
   reviewerDeny,
+  reviewerOutsideDeny,
   reviewerPick,
   reviewPlan,
   reviewResumeText,
@@ -1951,16 +1952,21 @@ async function reviewerGuard($: Host, e: { tool: unknown; agentId?: string }): P
   if (!e.agentId || !(WRITE_TOOLS.includes(tool) || tool === 'Bash')) return undefined
   const spawn = await spawnByAgent($, e.agentId)
   if (!spawn?.review) return undefined
-  const deny = reviewerDeny(tool, taskLabel(spawn.task, spawn.subtask))
+  const label = taskLabel(spawn.task, spawn.subtask)
+  const deny = reviewerDeny(tool, label)
   if (WRITE_TOOLS.includes(tool)) return { deny }
   try {
     const command = typeof (e as unknown as Record<string, unknown>).command === 'string' ? ((e as unknown as Record<string, unknown>).command as string) : ''
     const root = await $.session.root()
     const home = (await $.env.get('HOME')) || undefined
+    const tmp = await tmpDirOf($)
     for (const dir of new Set([spawn.cwd ?? root, root])) {
-      const writes = bashWrites(command, dir, home)
+      const writes = bashWrites(command, dir, home, tmp)
       if (writes.paths.length > 0 || writes.commit) return { deny }
     }
+    // MOD-539: a write outside the root is refused unless it is in the temporary folder
+    const outside = bashWrites(command, spawn.cwd ?? root, home, tmp).outside.find(p => !inTempFolder(p, tmp))
+    if (outside !== undefined) return { deny: reviewerOutsideDeny(label, outside) }
   } catch (err) {
     debug($, `reviewer's Bash not checked: ${String(err)}`)
   }

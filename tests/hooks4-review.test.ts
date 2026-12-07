@@ -298,6 +298,20 @@ describe('MOD-21: an optional reviewer stage after a consistent verdict', () => 
       expect(await tool($, w, 'agent-2', { tool: 'Bash', command: `git -C ${wt} diff HEAD~1` })).toBeUndefined()
     })
 
+    test('MOD-539: a reviewer\'s Bash write outside the temporary folder is refused with one outside line; a temporary-folder write, a read and a commit-free git read run; a worker is not refused by it', ON, async ($, on) => {
+      const w = await handBack($, on)
+      await review($, w)
+      const deny = await tool($, w, 'agent-2', { tool: 'Bash', command: 'echo x > /elsewhere/notes.txt' })
+      expect(deny).toContain('outside the temporary folder')
+      expect(deny).toContain('/elsewhere/notes.txt')
+      expect(deny).toContain('T-4')
+      expect(deny?.includes('\n')).toBe(false)
+      for (const command of ['git log --oneline -3 2>/dev/null', 'git show 1234abcd:a/x.ts > /tmp/x.txt', 'echo x > $TMPDIR/x.txt', 'f=$(mktemp); git diff > "$f"']) {
+        expect(await tool($, w, 'agent-2', { tool: 'Bash', command })).toBeUndefined()
+      }
+      expect(await tool($, w, 'agent-4', { tool: 'Bash', command: 'echo x > /elsewhere/notes.txt' })).toBeUndefined()
+    })
+
     test('the worker and the brain keep their tools: only the reviewer is held', ON, async ($, on) => {
       const w = await handBack($, on)
       await review($, w)
