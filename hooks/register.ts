@@ -46,6 +46,9 @@ import {
   landVia,
   onBranch,
   ledgerHas,
+  lateHandback,
+  lateRow,
+  lateText,
   retireDue,
   retirePatch,
   parsePatchIdLine,
@@ -2798,6 +2801,25 @@ async function noteWait($: Host, spawn: SpawnRecord, agentId: string): Promise<v
       debug($, `${label}: stall timer not armed: ${String(err)}`)
     }
   }
+}
+
+/** MOD-554: a late hand-back of a judged worker: one row, one ledger row, the late mark. */
+async function noteLate($: Host, spawn: SpawnRecord | undefined, agentId: string, turnId: string | undefined, said: () => Promise<string>, skip: boolean): Promise<void> {
+  if (!spawn || skip || spawn.adhoc || spawn.review || spawn.verdictAttempt !== spawn.attempt || spawn.malformed !== undefined || spawn.pausedAs !== undefined || spawn.pauseCharged) return
+  const text = await said()
+  const report = extractReport(text) !== undefined
+  if (saysWaiting(text) || (!report && heldByOwnRun(text, agentId, await agentTree($)))) return
+  const lane = laneOf(spawn)
+  const all = await loadAttemptsRaw($, spawn)
+  const rec = attemptsFor(all, spawn.subtask, lane).at(-1)
+  const got = lateHandback({ last: rec, attempt: spawn.attempt, agentId, verdictTurn: spawn.verdictTurn, turnId, hasReport: report, messagedAt: messaged.get(agentId)?.at })
+  if (!got || !rec?.sha) return
+  const at = await now($)
+  await saveAttempts($, spawn, patchRecord(all, spawn.subtask, spawn.attempt, { late: got.late, lateAt: at }, lane))
+  await appendLedger($, { ...lateRow(rec, got.late, at), ...(await ownerFields($, spawn.repo)) })
+  const row = lateText(PLUGIN, taskLabel(spawn.task, spawn.subtask), rec, report)
+  await appendRow($, row)
+  if (got.wake) await wakeBrain($, row)
 }
 
 /** MOD-99: the timer's look at a waiting worker: still waiting and past the ceiling, it is called stalled once. */
@@ -7836,7 +7858,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   const quiet = quietLine({ task: shownLabel, attempt: shownAttempt, budget: spawn.budget, verdict: rateLimit || blocked ? shownVerdict : verdict, ...(noRepo ? { noRepo } : {}), ...(report?.gate ? { reportGate: report.gate } : {}), alias: spawn.alias, glyph: glyphOf(spawn.alias), ...(usd !== undefined ? { usd, usdApprox } : {}), ...(adv ? { advisor: advisorPart(adv) } : {}), fromGit, next, lines, allow }) + (pauseCharge ? ` · ${pauseCharge}` : '') + downClause
   const line = withTailIf([quiet, ...askedNotes, ...(liveNoteLine ? [liveNoteLine] : []), ...(workLine ? [workLine] : []), ...(shownSpawn ? [shownSpawn] : [])].join('\n'), tail)
   const latest = (await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn
-  const { malformed: _old, pausedAs: _pausedAs, pauseCharged: _pc, verdictSpawn: _vsp, ...latestClean } = latest
+  const { malformed: _old, pausedAs: _pausedAs, pauseCharged: _pc, verdictSpawn: _vsp, verdictTurn: _vt, ...latestClean } = latest
   await storeSet($, K.spawn(spawn.key), { ...latestClean, ...(pauseCharge ? { pauseCharged: true } : {}), verdictAttempt: spawn.attempt, lastFailed: spawn.lastFailed, ...(byMod && reviewBlock !== undefined ? { verdictBlock: full, verdictLine: line, verdictSpawn: reviewBlock } : packVerdict(full, line, spawnText)), ...(malformed && block !== undefined ? { malformed: block } : {}) })
   await setWorkers($, list => list.map(w => (w.task === spawn.task && w.subtask === spawn.subtask && w.attempt === spawn.attempt ? { ...w, verdict } : w)))
   await setLastVerdict($, { task: shownLabel, attempt: shownAttempt, verdict, next, at: t, text: full })
@@ -11685,6 +11707,7 @@ export const register: Register = (on, opts) => {
       let claimed = false
       // a foreground worker's Agent result carries its verdict and any ready line (the tool.call hook)
       const foreground = spawn !== undefined && [...waiting].some(id => id === spawn?.key || resumeCalls.get(id) === spawn?.key)
+      await noteLate($, spawn, agentId, e.turnId, saidOnce, foreground || warned)
       // MOD-99 (#161): a briefed background worker that ends a turn saying it waits, with no report, is waiting, not handing back
       let waitedOnly = false
       // MOD-435: or its turn ended with no report while an agent it spawned itself still runs ($.agent.list's parentId): the same wait
@@ -11707,6 +11730,8 @@ export const register: Register = (on, opts) => {
           await settleReminders($, { on: 'handback', agentId }) // MOD-530
           const rendered = await finalize($, spawn, text, { tokens })
           handbacks.delete(e.agentId)
+          const cur = e.turnId && !foreground && !spawn.adhoc ? await storeGet<SpawnRecord>($, K.spawn(spawn.key)) : undefined
+          if (cur && cur.verdictAttempt === cur.attempt) await storeSet($, K.spawn(spawn.key), { ...cur, verdictTurn: e.turnId })
           if (!foreground && (await claimPost($, spawn))) {
             claimed = true
             row = sideEffects($, rendered, false)

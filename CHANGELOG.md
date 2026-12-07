@@ -15,6 +15,7 @@
 
 ### Fixed
 
+- **A worker that hands back again at the commit already judged is no longer silent.** The hand-back leaves one row that names the commit and the command that judges it again. It changes no verdict and uses no attempt. (MOD-554, #807)
 - **A worker stopped by the host's permission check is no longer charged.** When a worker's turn ends with no report line and the last tool result in its transcript is the host's "Auto mode is unavailable" stop, the attempt is recorded as blocked by the environment and is not counted; the row says to resume the same worker. (MOD-553, #793)
 - **The merge tool finds a task's worktree in another clone.** A task dispatched into another local repo is prepared and finished there, and its record is written to the session that dispatched it. Nothing needs changing. (MOD-545, #784)
 - **A merge run by a helper agent is recorded.** The closing record was written only when the brain ran the merge command itself. A helper agent's `gh pr merge <branch>` or `git merge agent/<domain>/<id>` now writes it too, marked `by: agent`. A worker's or reviewer's merge command is still not recorded. Nothing needs changing. (MOD-537, #769)
