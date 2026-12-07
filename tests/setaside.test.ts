@@ -49,8 +49,13 @@ describe('MOD-557: /delegation setaside and the ledger path', () => {
     if (sub[0] === 'status') return { exitCode: 0, stdout: '' }
     return undefined
   }
-  const owedAttempt = async ($: any, on: any) => {
-    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody', [`${ROOT}/agents/tasks/${CARD_NAME}`]: CARD }, dirs: { [WT]: [], [`${ROOT}/agents/tasks`]: [CARD_NAME] }, run: worker, agentId: 'agent-4' })
+  // MOD-558 (#829): the card is not git-ignored (the shared harness answers check-ignore with exit 0, ignored)
+  const checkIgnore = (argv: string[]): boolean => argv[0] === 'git' && argv[3] === 'check-ignore'
+  const notIgnored = (argv: string[]): RunAnswer | undefined => (checkIgnore(argv) ? { exitCode: 1, stdout: '' } : worker(argv))
+  const CARD_PATH = `${ROOT}/agents/tasks/${CARD_NAME}`
+  const CARD_REL = `agents/tasks/${CARD_NAME}`
+  const owedAttempt = async ($: any, on: any, card = CARD, run = worker) => {
+    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody', [`${ROOT}/agents/tasks/${CARD_NAME}`]: card }, dirs: { [WT]: [], [`${ROOT}/agents/tasks`]: [CARD_NAME] }, run, agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: PROMPT, cwd: WT }))
     await $.turn.complete(turnInput('agent-4', 'All done, the gate is green.'))
     await $.session.start(sessionStart)
@@ -69,7 +74,8 @@ describe('MOD-557: /delegation setaside and the ledger path', () => {
   test('(2) setaside with a reason: the record reads set-aside with the note, one ledger row, a second run says already retired', { options: { ...GM } }, async ($, on) => {
     const w = await owedAttempt($, on)
     const attempt = records(w, 'T-4').at(-1)?.attempt
-    expect(await run($, 'setaside T-4 superseded by another card')).toBe(`set aside T-4 (attempt ${attempt}): superseded by another card; its owed row is retired`)
+    expect(await run($, 'setaside T-4 superseded by another card')).toBe(`set aside T-4 (attempt ${attempt}): superseded by another card; its owed row is retired; card ${CARD_REL} now reads set-aside`)
+    expect(w.files.get(CARD_PATH)).toBe(CARD.replace('status: queued', 'status: set-aside'))
     expect(records(w, 'T-4').at(-1)).toMatchObject({ retired: 'set-aside', accepted: { note: 'superseded by another card' } })
     const rows = acceptRows(w)
     expect(rows).toHaveLength(1)
@@ -123,5 +129,42 @@ describe('MOD-557: /delegation setaside and the ledger path', () => {
     w.files.set(LEDGER, ledgerText([judged('T-4')]))
     expect(await run($, 'accept --owed')).toBe('/delegation accept --owed: retired 0 owed rows')
     expect(acceptRows(w)).toHaveLength(0)
+  })
+  test('(8) accept with the card not ignored: the card reads accepted, the answer is the id line and the commit line, and the mod runs no git add or commit', { options: { ...GM } }, async ($, on) => {
+    const w = await owedAttempt($, on, CARD, notIgnored)
+    const attempt = records(w, 'T-4').at(-1)?.attempt
+    const from = w.runs.length
+    expect(await run($, 'accept T-4 ok')).toBe(`accepted T-4 by hand (attempt ${attempt}): ok; its owed row is retired; card ${CARD_REL} now reads accepted\ncommit: git -C ${ROOT} add -- ${CARD_REL} && git -C ${ROOT} commit -m 'cards: T-4 accepted' -- ${CARD_REL}`)
+    expect(w.files.get(CARD_PATH)).toBe(CARD.replace('status: queued', 'status: accepted'))
+    const ran = w.runs.slice(from).map(r => r.argv)
+    expect(ran.filter(a => a[0] === 'git' && (a.includes('add') || a.includes('commit')))).toEqual([])
+    expect(ran.filter(checkIgnore)).toEqual([['git', '-C', ROOT, 'check-ignore', '-q', '--', CARD_REL]])
+  })
+
+  test('(9) a card that reads merged is left alone: the row is written and the answer is the one line of today', async ($, on) => {
+    const merged = CARD.replace('T-4', 'T-1').replace('status: queued', 'status: merged')
+    const path = `${ROOT}/agents/tasks/T-1-the-thing.md`
+    const w = world(on, { files: { [LEDGER]: ledgerText([judged('T-1')]), [path]: merged }, dirs: { [`${ROOT}/agents/tasks`]: ['T-1-the-thing.md'] }, run: argv => (checkIgnore(argv) ? { exitCode: 1, stdout: '' } : notLanded(argv)) })
+    await $.session.start(sessionStart)
+    expect(await run($, 'accept T-1 ok')).toBe('accepted T-1 by hand (attempt 1, from the ledger): ok')
+    expect(acceptRows(w)).toHaveLength(1)
+    expect(w.files.get(path)).toBe(merged)
+  })
+
+  test('(10) accept --owed leaves the card file alone', { options: { ...GM } }, async ($, on) => {
+    const w = await owedAttempt($, on, CARD, notIgnored)
+    expect(await run($, 'accept --owed')).toBe('/delegation accept --owed: retired 1 owed row (T-4)')
+    expect(w.files.get(CARD_PATH)).toBe(CARD)
+  })
+
+  test('(11) the ledger path: setaside writes status set-aside into the claimed card and prints the commit line', async ($, on) => {
+    const card = CARD.replace('T-4', 'T-1').replace('status: queued', 'status: claimed')
+    const path = `${ROOT}/agents/tasks/T-1-the-thing.md`
+    const w = world(on, { files: { [LEDGER]: ledgerText([judged('T-1')]), [path]: card }, dirs: { [`${ROOT}/agents/tasks`]: ['T-1-the-thing.md'] }, run: argv => (checkIgnore(argv) ? { exitCode: 1, stdout: '' } : notLanded(argv)) })
+    await $.session.start(sessionStart)
+    const rel = 'agents/tasks/T-1-the-thing.md'
+    expect(await run($, 'setaside T-1 not wanted')).toBe(`set aside T-1 (attempt 1, from the ledger): not wanted; card ${rel} now reads set-aside\ncommit: git -C ${ROOT} add -- ${rel} && git -C ${ROOT} commit -m 'cards: T-1 set-aside' -- ${rel}`)
+    expect(w.files.get(path)).toBe(card.replace('status: claimed', 'status: set-aside'))
+    expect(acceptRows(w)).toHaveLength(1)
   })
 })

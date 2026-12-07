@@ -250,7 +250,7 @@ import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type
 import { appendRow, sha256Hex, homeDir, homeOf, debug, logDebug, storeGet, hhmm, readText, exists, now, okOut, isEnoent } from './lib/hosthelp'
 import { HOUR_MS, K, MIN_MS, OWED_KINDS, PATH_PROP, PLUGIN, WORK_PANE } from './lib/regconst'
 import { afterBatch, checkOf, freshSweep, nextBatch, passedUnclosed, type SweepState } from './lib/landsweep'
-import { ACCEPT_ID, closeFromLedger, splitIdsReason, waitingLine, waitingList, waitingSet, waitingText } from './lib/waiting'
+import { ACCEPT_ID, cardEnded, closeFromLedger, commitLine, splitIdsReason, waitingLine, waitingList, waitingSet, waitingText } from './lib/waiting'
 import { fallbackLog, fallbackTail, fieldsOfRow, gateClaimsOfRow, isSpawnRow, latestSpawnRow, ledgerAttemptFloor, ledgerJudgedLine, parseLedger, reviewRowOf, spawnRow, verdictAfter, verdictAtOf, withTail, type LedgerRow, type RowQuery, type SpawnRow } from './lib/storeloss'
 import { closesTask, handedBackRow, plainTaskOf, postsRows, runningSection, startedRow, type RunningWorker, type StartKind } from './lib/rows'
 import { cardsHandedBack, nudgeDown, nudgeText, nudgeUp } from './lib/nudge'
@@ -3714,8 +3714,8 @@ async function retireCheck($: Host, label: string, t: number, force = false, car
   }
 }
 
-/** One id of `/delegation accept` (MOD-557: and of `setaside`, `how` set-aside, the note its reason): records it on the task's last attempt and retires its owed row; with no record in the store, closes a passed task from the ledger. One line; changed says whether a row was retired. */
-async function acceptOne($: Host, id: string, note: string, how: 'accepted' | 'set-aside' = 'accepted', fromLedger = true): Promise<{ line: string; changed: boolean }> {
+/** One id of `/delegation accept` (MOD-557: and of `setaside`, `how` set-aside, the note its reason): records it on the task's last attempt and retires its owed row; with no record in the store, closes a passed task from the ledger. One line; changed says whether a row was retired. MOD-558 (#829): unless `accept --owed`, the id's one card gets status `how`; `rel` is its path. */
+async function acceptOne($: Host, id: string, note: string, how: 'accepted' | 'set-aside' = 'accepted', fromLedger = true): Promise<{ line: string; changed: boolean; rel?: string }> {
   const { task, subtask } = splitLabel(id)
   const cmd = how === 'accepted' ? 'accept' : 'setaside'
   const records = await loadAttempts($, task)
@@ -3729,7 +3729,36 @@ async function acceptOne($: Host, id: string, note: string, how: 'accepted' | 's
   await appendLedger($, { ...acceptRow(rec, how, at), ...(how === 'set-aside' ? { note } : {}), sessionId: await sessionIdOf($) })
   if (last) await dropPathLogs($, records)
   const [from, tail] = last ? ['', '; its owed row is retired'] : [', from the ledger', '']
-  return { line: how === 'accepted' ? `accepted ${id} by hand (attempt ${rec.attempt}${from})${note ? `: ${note}` : ''}${tail}` : `set aside ${id} (attempt ${rec.attempt}${from}): ${note}${tail}`, changed: true }
+  let rel: string | undefined
+  if (fromLedger) {
+    try {
+      await loadRepoConfig($)
+      const root = (await $.session.root()).replace(/\/+$/, '')
+      const dir = cardDirPath(root, cfg.cardDir)
+      const f = await cardsInTree($, dir, task)
+      const path = typeof f === 'string' || f.length !== 1 ? '' : `${dir}/${f[0]?.name}`
+      const text = path && cardEnded(await $.fs.read(path), how)
+      if (text) {
+        await $.fs.write(path, text)
+        rel = path.slice(root.length + 1)
+      }
+    } catch {} // the card is left as it is
+  }
+  const line = how === 'accepted' ? `accepted ${id} by hand (attempt ${rec.attempt}${from})${note ? `: ${note}` : ''}${tail}` : `set aside ${id} (attempt ${rec.attempt}${from}): ${note}${tail}`
+  return { line: rel ? `${line}; card ${rel} now reads ${how}` : line, changed: true, rel }
+}
+
+/** MOD-558 (#829): `acceptOne` per distinct id, then the one line that commits the card files written (not git-ignored). */
+async function endIds($: Host, ids: string[], note: string, how: 'accepted' | 'set-aside'): Promise<string> {
+  const lines: string[] = []
+  const cards: { id: string; rel: string }[] = []
+  const root = (await $.session.root()).replace(/\/+$/, '')
+  for (const id of [...new Set(ids)]) {
+    const r = await acceptOne($, id, note, how)
+    lines.push(r.line)
+    if (r.rel !== undefined && !(await isIgnored($, root, r.rel))) cards.push({ id: splitLabel(id).task, rel: r.rel })
+  }
+  return (cards.length ? [...lines, commitLine(root, cards, how)] : lines).join('\n')
 }
 
 /** MOD-557 (#826): `/delegation setaside <id> [<id>…] <reason>`: closes each passed task whose work will not be merged, the reason on record. One line per distinct id. */
@@ -3737,9 +3766,7 @@ async function setAsideTask($: Host, rest: string): Promise<string> {
   const { ids, reason } = splitIdsReason(rest)
   if (ids.length === 0) return 'usage: /delegation setaside <id> [<id>…] <reason>'
   if (!reason) return '/delegation setaside: a reason is required; nothing changed'
-  const lines: string[] = []
-  for (const id of [...new Set(ids)]) lines.push((await acceptOne($, id, reason, 'set-aside')).line)
-  return lines.join('\n')
+  return endIds($, ids, reason, 'set-aside')
 }
 
 /**
@@ -3764,9 +3791,7 @@ async function acceptTask($: Host, rest: string): Promise<string> {
   while (n < words.length && ACCEPT_ID.test(words[n] as string)) n++
   const ids = n === 0 ? [words[0] as string] : words.slice(0, n)
   const note = words.slice(ids.length).join(' ')
-  const lines: string[] = []
-  for (const id of [...new Set(ids)]) lines.push((await acceptOne($, id, note)).line)
-  return lines.join('\n')
+  return endIds($, ids, note, 'accepted')
 }
 
 /**

@@ -98,3 +98,21 @@ describe('MOD-361: unknownStatusNote', () => {
     expect(unknownStatusNote(['(none)'])).toBe('1 card carries a status word the mod does not know ((other) 1): it reads as queued; map it onto queued, merged or parked with statusMap in .chassis-delegation.json')
   })
 })
+
+describe('MOD-558: accepted and set-aside are words of the mod', () => {
+  test('statusMapOf refuses the keys accepted and set-aside with the existing error line', async () => {
+    const { statusMapOf } = await S()
+    const errors = []
+    expect(statusMapOf({ accepted: 'merged', 'set-aside': 'parked' }, errors, '')).toEqual({})
+    expect(errors).toEqual(["statusMap.accepted: needs a word of the repo's own mapped onto queued, merged or parked (ignored)", "statusMap.set-aside: needs a word of the repo's own mapped onto queued, merged or parked (ignored)"])
+  })
+  test('statusRead reads Accepted (by hand) as accepted and set-aside as set-aside', async () => {
+    const { statusRead } = await S()
+    expect(statusRead('Accepted (by hand)', {})).toBe('accepted')
+    expect(statusRead('set-aside', {})).toBe('set-aside')
+  })
+  test('unknownStatusNote does not count either word', async () => {
+    const { unknownStatusNote } = await S()
+    expect(unknownStatusNote(['accepted', 'set-aside'])).toBe(undefined)
+  })
+})
