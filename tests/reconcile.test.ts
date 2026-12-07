@@ -253,6 +253,24 @@ describe('MOD-364: a sub-issue that cards name only as parent', () => {
     expect(closes(w)).toEqual([])
   })
 
+  test('MOD-559: with the queued card reading set-aside instead, the dry run has no still open line for that sub-issue', async ($, on) => {
+    world(on, {
+      files: {
+        [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], cardDir: 'docs/cards' }),
+        [`${CARDS}/MOD-91-a.md`]: card('MOD-91', 'merged', 'hooks/x.ts', undefined, 71),
+        [`${CARDS}/MOD-92-a.md`]: card('MOD-92', 'merged', 'hooks/y.ts', undefined, 72),
+        [`${CARDS}/MOD-93-a.md`]: card('MOD-93', 'set-aside', 'hooks/z.ts', undefined, 72),
+        ...gitCfg('https://github.com/o/r.git'),
+      },
+      dirs: { [CARDS]: ['MOD-91-a.md', 'MOD-92-a.md', 'MOD-93-a.md'] },
+      run: run364,
+    })
+    await $.session.start(sessionStart)
+    const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 80, reconcile: true } as never))
+    expect(out).not.toContain('still open')
+    expect(out).not.toContain('MOD-93')
+  })
+
   test('a bare confirm runs no close and prints the left-for-you line with --only 71', async ($, on) => {
     const w = setup364(on)
     await $.session.start(sessionStart)

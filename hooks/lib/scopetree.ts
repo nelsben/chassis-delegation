@@ -1,5 +1,6 @@
 // MOD-188: a card's scope against its parent issue's scope block. Pure, no I/O.
 import { globMatches } from './verify-native'
+import { closedByHand } from './statusmap'
 
 /**
  * Whether the child glob sits inside the parent's scope: a parent glob equals it; or a parent glob ends in
@@ -28,5 +29,5 @@ export type SiblingCard = { id: string; status?: string; parent: unknown; scope:
  * ledger row (`done`, the task ids with one; the card status lags, so the ledger decides).
  */
 export function openSiblings(cards: readonly SiblingCard[], parent: number, done: ReadonlySet<string>): { id: string; scope: readonly string[] }[] {
-  return cards.filter(c => Number(c.parent) === parent && c.status !== 'merged' && !done.has(c.id)).map(c => ({ id: c.id, scope: c.scope }))
+  return cards.filter(c => Number(c.parent) === parent && c.status !== 'merged' && !closedByHand(c.status) && !done.has(c.id)).map(c => ({ id: c.id, scope: c.scope }))
 }

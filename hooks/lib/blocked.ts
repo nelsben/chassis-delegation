@@ -1,6 +1,7 @@
 // MOD-328 (#462): a card that waits on others is written blocked (status: blocked, blocked_by), with no brief or
 // worktree until its blockers merge. Pure: no `$`; card.ts and dispatch.ts import this, never the other way.
 import { scopeOverlap } from './brief'
+import { closedByHand } from './statusmap'
 
 /** A card on the board as the blockedBy rule reads it. */
 export type BoardCard = { id: string; status?: string; issue?: number }
@@ -55,8 +56,10 @@ export function resolveBlockedBy(
       id = hit.id
     }
     const card = board.find(c => c.id === id)
-    if (done.has(id) || card?.status === 'merged') {
-      if (!notes.includes(`note: blockedBy ${id} already merged; not a blocker`)) notes.push(`note: blockedBy ${id} already merged; not a blocker`)
+    if (done.has(id) || card?.status === 'merged' || closedByHand(card?.status)) {
+      const how = card?.status === 'accepted' ? 'accepted' : card?.status === 'set-aside' ? 'set aside' : 'merged'
+      const note = `note: blockedBy ${id} already ${how}; not a blocker`
+      if (!notes.includes(note)) notes.push(note)
       continue
     }
     if (!ids.includes(id)) ids.push(id)
@@ -76,7 +79,7 @@ const idNumber = (id: string): number => Number(/(\d+)\s*$/.exec(id)?.[1] ?? Num
  * cards released earlier in this pass), which then blocks it.
  */
 export function releasePlan(mergedId: string, cards: readonly ReleaseCard[], done: ReadonlySet<string>): ReleaseStep[] {
-  const mergedIds = new Set(cards.filter(c => c.status === 'merged').map(c => c.id))
+  const mergedIds = new Set(cards.filter(c => c.status === 'merged' || closedByHand(c.status)).map(c => c.id))
   const gone = (id: string): boolean => id === mergedId || done.has(id) || mergedIds.has(id)
   const waiting = cards
     .filter(c => c.status === 'blocked' && c.blockedBy.includes(mergedId))

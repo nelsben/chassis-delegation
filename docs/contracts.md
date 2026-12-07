@@ -212,6 +212,8 @@ value has its quotes removed; a line that is not `key: value` is skipped.
 | `blocked` | refuses it: `<ID> is blocked by <ids>; merge --finish of its last blocker releases it (or set status: queued to dispatch it now)` | listed as open (same rule) |
 | `parked` | refuses it: `<ID> is parked; set status: queued to dispatch it` | left out, as merged |
 | `merged` | refuses it | left out |
+| `accepted` | refuses it | left out of the land overlap list; the tree shows its issue as done |
+| `set-aside` | refuses it | the same as `accepted` |
 | `landed` | refuses it (any other word is refused the same way) | listed as open (same rule); no step reads it specially |
 
 The owed-row retire check (`cardReadsMerged`) reads the raw status word, not the read one.

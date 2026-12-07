@@ -43,4 +43,8 @@ describe('MOD-188: openSiblings', () => {
     expect(openSiblings(cards, 7, new Set(['OPS-3'])).map(c => c.id)).toEqual(['OPS-1'])
     expect(openSiblings(cards, 7, new Set()).map(c => c.id)).toEqual(['OPS-1', 'OPS-3'])
   })
+  test('MOD-559: a sibling whose status is accepted or set-aside is left out', () => {
+    const more = [...cards, { id: 'OPS-6', status: 'accepted', parent: '7', scope: ['f/**'] }, { id: 'OPS-7', status: 'set-aside', parent: '7', scope: ['g/**'] }]
+    expect(openSiblings(more, 7, new Set()).map(c => c.id)).toEqual(['OPS-1', 'OPS-3'])
+  })
 })

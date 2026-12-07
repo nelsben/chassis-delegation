@@ -34,6 +34,12 @@ describe('MOD-194: treeOf and treeText', () => {
     expect(t.scope).toEqual(['hooks/**', 'docs/a.md'])
     expect(t.forbid).toEqual(['docs/cards/**'])
   })
+  test('MOD-559: an open sub-issue whose card reads accepted or set-aside, with an empty done, is a done row', async () => {
+    const { treeOf } = await lib()
+    const t = treeOf(view, [{ id: 'MOD-7', issue: 52, status: 'accepted' }, { id: 'MOD-8', issue: 54, status: 'set-aside' }, { id: 'MOD-9', issue: 53, status: 'queued' }], new Set())
+    expect(t.rows.map(r => [r.number, r.kind, r.card])).toEqual([[51, 'done', undefined], [52, 'done', 'MOD-7'], [53, 'in flight', 'MOD-9'], [54, 'done', 'MOD-8']])
+    expect(t.counts).toEqual({ done: 3, inFlight: 1, planned: 0, blocked: 0 })
+  })
   test('subIssues as { nodes } and no type label', async () => {
     const { treeOf, treeText } = await lib()
     const t = treeOf({ ...view, labels: [], body: '', subIssues: { nodes: [{ number: 9, title: 'N', state: 'OPEN', url: 'u' }] } }, [], new Set())

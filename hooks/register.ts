@@ -443,7 +443,7 @@ import { cardsOf, syncCardIndex, type CardIndex } from './lib/cardcache'
 import { capLine as capVerdictLine, listed, packSpawn, packVerdict, unpackSpawn } from './lib/verdicttext'
 import { callOfBlock, engineAtLeast, REVIEW_SPAWN_MIN, modReviewAnswer, olderEngineNote, reviewByModLine, reviewByModOn, reviewerStopped, reviewStillRunning, reviewWaitStep, spawnFailedAnswer, unstartedAnswer, unstartedFailedAnswer, unstartedGoneAnswer, workerByModOn } from './lib/reviewspawn'
 import { foldPaths, foldRows, pathsChanged, rowsChanged } from './lib/pathlog'
-import { statusRead, unknownStatusNote } from './lib/statusmap'
+import { closedByHand, statusRead, unknownStatusNote } from './lib/statusmap'
 import { abortedDeny, budgetDelay, decisionId, isStopped, outOfTimeDeny, stopper, turns, type Stopper } from './lib/serial'
 import { behindLine, changelogSlice, classifyRoot, codeSkewLine, compareVersions, folderVersion, inDevMods, isVersion, migrateConfig, updateLine, upgradeNote, upgradeSteps, upToDateLine } from './lib/update'
 import type { Host, DebriefRecord, FrictionRecord, HereFields, IssueOneFields, ClassifierFields, HereRecord, SpawnRecord, Config, LoadedTemplates, RunOut, Target, HostLimit, Live, RecentRow, CostRecord, CardClassRecord, LedgerState, MergePrep, NotesRecord, LatestProposals, TaskRef, LookFor, Measured, VerdictNow, SpawnEvent, SpawnPlan } from './lib/regtypes'
@@ -5630,7 +5630,7 @@ async function reconcileWith($: Host, a: ReturnType<typeof parseReconcileArgs>):
   const inFlight = new Set<number>()
   const openParents = new Map<number, string[]>() // MOD-362: parent -> the ids of the cards that are neither merged nor parked and name it (MOD-364: a map, not a set)
   for (const [id, c] of cardsById) {
-    if (c.status === 'merged' || c.status === 'parked') continue
+    if (c.status === 'merged' || c.status === 'parked' || closedByHand(c.status)) continue
     if (c.issue !== undefined) inFlight.add(c.issue)
     if (c.parent !== undefined) openParents.set(c.parent, [...(openParents.get(c.parent) ?? []), id])
   }

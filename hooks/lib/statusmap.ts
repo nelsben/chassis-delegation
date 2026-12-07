@@ -73,3 +73,6 @@ export function unknownStatusNote(statuses: readonly (string | undefined)[]): st
   if (cards === 1) return `1 card carries a status word the mod does not know (${list}): it reads as queued; map it onto queued, merged or parked with ${file}`
   return `${cards} cards carry a status word the mod does not know (${list}): they read as queued; map each onto queued, merged or parked with ${file}`
 }
+
+/** MOD-559: true when a card was closed by hand (status accepted or set-aside); the one test every listing shares. */
+export const closedByHand = (status?: string): boolean => status === 'accepted' || status === 'set-aside'

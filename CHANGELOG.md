@@ -12,6 +12,10 @@
 
 - **The brain's running total moves inside a turn.** A ledger row's `brain.usd` now includes the model requests of the brain's turn in progress, so cards dispatched and merged inside one long turn no longer show a brain cost of 0. (MOD-555, #810)
 
+### Changed
+
+- **Listings read a card that was accepted or set aside as closed.** A card whose status is `accepted` or `set-aside` is left out of the land overlap list, the open siblings of a scope tree and the open cards under a parent; the tree and the Work view show it as done; and it no longer blocks a card that waits on it. The Work pane's timeline says `Set aside` for a set-aside row. (MOD-559, #831)
+
 ## 0.9.81 — 2026-12-07
 
 ### Added

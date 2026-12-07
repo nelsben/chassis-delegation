@@ -112,6 +112,12 @@ describe('MOD-356: the Work pane detail, pure', () => {
     expect(workActivity([{ task: 'T', kind: 'resume', at: 1 }], 'T', 100)[0].text).toBe('Resumed')
   })
 
+  test('MOD-559: an accept row whose how is set-aside is labelled Set aside; one whose how is accepted is Accepted', async () => {
+    const { workActivity } = await lib()
+    expect(workActivity([{ task: 'T', kind: 'accept', how: 'set-aside', at: 1 }], 'T', 100).map(e => e.text)).toEqual(['Set aside'])
+    expect(workActivity([{ task: 'T', kind: 'accept', how: 'accepted', at: 1 }], 'T', 100).map(e => e.text)).toEqual(['Accepted'])
+  })
+
   test('workActivity drops a repeated event, sorts newest first with the later row first on a tie, and caps at 8', async () => {
     const { workActivity, ACTIVITY_CAP } = await lib()
     const v = { task: 'T', kind: 'review', verdict: 'merge', verdictAt: 500 }

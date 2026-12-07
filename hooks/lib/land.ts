@@ -2,6 +2,7 @@
 import { issueRef, slugOf } from './card'
 import { contained } from './scopetree'
 import { orderError } from './landtree'
+import { closedByHand } from './statusmap'
 
 export const LAND_TYPES = ['feature', 'epic', 'story', 'task', 'bug', 'spike'] as const
 export type LandType = (typeof LAND_TYPES)[number]
@@ -201,7 +202,7 @@ export function doneTasks(rows: readonly Record<string, unknown>[]): Set<string>
 export type LandCard = { id: string; title: string; status?: string; parent: unknown; scope: readonly string[] }
 
 /** MOD-216: cards whose status is not merged or parked and whose task id has no accepted or merged ledger row. */
-export const openCards = (cards: readonly LandCard[], done: ReadonlySet<string>): LandCard[] => cards.filter(c => c.status !== 'merged' && c.status !== 'parked' && !done.has(c.id))
+export const openCards = (cards: readonly LandCard[], done: ReadonlySet<string>): LandCard[] => cards.filter(c => c.status !== 'merged' && c.status !== 'parked' && !closedByHand(c.status) && !done.has(c.id))
 
 /** The parent of the first open card with a `parent:` whose scope holds one of the paths. */
 export function parentHint(paths: readonly string[], open: readonly LandCard[], repo?: string): { parent: number; card: string } | undefined {

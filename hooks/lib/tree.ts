@@ -2,6 +2,7 @@
 // done, in flight and planned, matched to the open cards. No I/O.
 
 import { tierMixLine, type Tier } from './tier'
+import { closedByHand } from './statusmap'
 
 export type TreeCard = { id: string; issue?: number; status?: string; tier?: Tier; /** MOD-329: the ids a blocked card waits on. */ blockedBy?: string[] }
 export type TreeRow = { number: number; title: string; kind: 'done' | 'in flight' | 'planned' | 'blocked'; card?: string; /** MOD-329: the blockers of a blocked row. */ by?: string[] }
@@ -60,7 +61,7 @@ export function treeOf(json: unknown, cards: readonly TreeCard[], done: Readonly
   const body = typeof j.body === 'string' ? j.body : ''
   const rows: TreeRow[] = subsOf(j.subIssues).map(s => {
     const card = cards.find(c => c.issue === s.number)
-    const isDone = s.state.toUpperCase() === 'CLOSED' || (card !== undefined && done.has(card.id))
+    const isDone = s.state.toUpperCase() === 'CLOSED' || (card !== undefined && (done.has(card.id) || closedByHand(card.status)))
     const isBlocked = !isDone && card?.status === 'blocked'
     return { number: s.number, title: s.title, kind: isDone ? 'done' : isBlocked ? 'blocked' : card ? 'in flight' : 'planned', ...(card ? { card: card.id } : {}), ...(isBlocked ? { by: card?.blockedBy ?? [] } : {}) }
   })
