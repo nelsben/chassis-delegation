@@ -201,6 +201,8 @@ export type Config = {
   pauseCap: number
   /** MOD-319: extra paths `merge --finish` never stops on. */
   finishSkip: string[]
+  /** MOD-544: names of behaviours on in this repo only. */
+  early: string[]
   /** MOD-15: a verdict row is followed by a `$.prompt.submit`, a turn of the brain's own. MOD-64: off unless the option is true. */
   wakeOnVerdict: boolean
   /** MOD-201: the two one-line leads in the band, for the brain; off records and draws neither. */
