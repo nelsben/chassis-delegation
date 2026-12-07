@@ -104,6 +104,16 @@ Write one `choice:` line in the hand-back for each of these you decided.
 - The hand-back states the size of `hooks/register.ts` in bytes before and after, and carries one `choice:` line for each Left-to-you item decided.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs (the configtable test fails once the three manifest entries are deleted and the table rows are still there)
+- Red test: failed before the change (.delegation/MOD-568/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2800 pass, 0 fail, 1547 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2665 pass, 0 fail, Ran 2665 tests across 150 files. [114.17s] · 1.9 min · verify pass reused at merge
+- Test files changed: 4 (tests/configcmd.test.ts, tests/drive.test.ts, tests/hooks3-card.test.ts, tests/options.test.ts); tests added: 4
+
 ## Review
 
 Brain review (Fable 5.2): the diff is the card's removal. The three options leave the manifest, the table, regtypes and the two inEffect cases; driveStep takes no enabled flag; freshSessionRow has no off value and prints (threshold 400K); register.ts passes the two constants and the reminder names are untouched. Worker choice (left to it): the 'tokens' render kind is removed with its handling in configcmd.ts (the K/M input form, the display helper, the error clause), since no option uses it. The gitGuard fixture route held, so the fallback was not needed. Gates: validate pass, node 2800, typecheck 0, engine 2665. register.ts 705,850 to 705,547 bytes. Review: 15 confirmed, 0 refuted, 1 unverifiable (the order of the red-run edits).
