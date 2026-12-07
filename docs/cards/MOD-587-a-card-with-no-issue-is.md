@@ -110,6 +110,19 @@ A strict repo adds rules one at a time, each listed here as it arrives:
 - The docs and changelog edits are made word for word
 - The tests named in the card pass, and every other test passes unchanged
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-587/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2864 pass, 0 fail, 1573 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2695 pass, 0 fail, Ran 2695 tests across 150 files. [109.38s] · 1.8 min · verify pass reused at merge
+- Test files changed: 7 (tests/configcmd.test.ts, tests/issuematch.test.ts, tests/node/issuelink.node.mjs, tests/node/issuematch.node.mjs, tests/node/nogatecap.node.mjs, tests/options.test.ts, tests/repoconfig.test.ts); tests added: 19
+- Worker ran:
+  - `claude plugin validate`, node suite (2864 pass), `node bin/typecheck.mjs .`, and `claude plugin test` (2695 pass, 0 fail) -> all green
+  - `parseRepoConfig` and `settingsLayer` cases for `issueLink` and `issueMatch` -> the one line only for `require` without strict, none for `off`, `hint`, `issueMa
+
 ## Review
 
 Brain review (Opus 5.5): read the diff of register.ts, repoconfig.ts, issuematch.ts and the repo file. Both doors call issueLinkCheck with require in a strict repo and hint in a loose one, through repoRules on Config.rules; the refusal joins the candidates' suggestion lines; plannedFor always matches; the issueMatch require branches and readers are gone; the issueLink case sets nothing and speaks only for require in the repo layer without rules strict. The repo file swaps the issueLink pair for the rules pair and nothing else. The guide's table cell pipe from MOD-586 is escaped. The worker's choices (the raw-object strict test, the lanes candidates, the removed off tests) are sound. The misreported count of points is a slip in the hand-back only.
