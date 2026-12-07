@@ -226,7 +226,7 @@ import { advisorAllowed, advisorCueLine, advisorCueRow, advisorFieldRefusal, adv
 import { AUTO_NOTICE, LATCH_LINE, allRefused, blockedByEnvironment, blockedByHostStop, effectiveMode, hostRefusalText, isAutoMode, isHostRefusalError, resultWords, saysInputChanged, usableSha, withIdentity } from './lib/identity'
 import { INIT_FILES, PLUGIN_MANIFEST, PLUGIN_CARD_DIR, cardsLocalLine, initPlan, initText } from './lib/init'
 import { openSiblings, type SiblingCard } from './lib/scopetree'
-import { releasePlan, rewriteBlocked } from './lib/blocked'
+import { releasePlan, rewriteBlocked, stillBlockedLine } from './lib/blocked'
 import { TREE_TOOL, hasEpicLabel, isEpicView, treeOf, treeText, type TreeCard } from './lib/tree'
 import { actionLine, askedOn, findItem, parseWorkIssues, updatedText, workAction, workActivity, workBoard, workModel, workRows, workText, WORK_LIST_LIMIT, WORK_TTL_MS, type WorkAsked, type WorkCard, type BoardCol, type WorkIssue, type WorkModel, type WorkState } from './lib/work'
 import { workTree, type WorkHandlers, type WorkView } from './lib/workpane'
@@ -3788,6 +3788,18 @@ async function endIds($: Host, ids: string[], note: string, how: 'accepted' | 's
   for (const id of [...new Set(ids)]) {
     const r = await acceptOne($, id, note, how)
     lines.push(r.line)
+    if (r.changed) {
+      // MOD-575: an accepted card releases what waits on it, as a merge does; a set-aside one leaves them blocked and names them
+      const dir = cardDirPath(root, cfg.cardDir)
+      const task = splitLabel(id).task
+      // a card folder that cannot be read holds no card to release or name: no line
+      const board = await indexedCards($, dir).catch(() => undefined)
+      if (board && how === 'accepted') lines.push(...(await releaseBlocked($, dir, root, task, 'accepted')))
+      else if (board) {
+        const still = stillBlockedLine(board.map(x => x.card), task)
+        if (still) lines.push(still)
+      }
+    }
     if (r.rel !== undefined && !(await isIgnored($, root, r.rel))) cards.push({ id: splitLabel(id).task, rel: r.rel })
   }
   return (cards.length ? [...lines, commitLine(root, cards, how)] : lines).join('\n')
@@ -4721,14 +4733,14 @@ async function finishRecord($: Host, o: { root: string; session: string; cards: 
 }
 
 /** MOD-329: the blocked cards waiting on `mergedId` are released (queued) or kept blocked by what is left; one line each. Never throws. */
-async function releaseBlocked($: Host, dir: string, session: string, mergedId: string): Promise<string[]> {
+async function releaseBlocked($: Host, dir: string, session: string, mergedId: string, word = 'merged'): Promise<string[]> {
   try {
     const board = await indexedCards($, dir)
     const cards = board.map(({ card: c }) => {
       const parent = issueRef(c.fields.parent)
       return { id: c.id, status: c.status, ...(parent !== undefined ? { parent } : {}), scope: c.scope, blockedBy: c.blockedBy }
     })
-    const done = doneTasks((await ledgerAt($, session)).rows)
+    const done = doneTasks((await ledgerAt($, session)).rows, false)
     const lines: string[] = []
     for (const step of releasePlan(mergedId, cards, done)) {
       const name = board.find(b => b.card.id === step.id)?.name
@@ -4745,7 +4757,7 @@ async function releaseBlocked($: Host, dir: string, session: string, mergedId: s
         lines.push(`note: ${step.id}: blocked card not updated: ${String(err instanceof Error ? err.message : err).split('\n')[0]?.slice(0, 200)}`)
         continue
       }
-      lines.push(step.action === 'release' ? `released: ${step.id} (its last blocker ${mergedId} merged): dispatch task=${step.id}` : `still blocked: ${step.id} by ${step.blockers.join(', ')}`)
+      lines.push(step.action === 'release' ? `released: ${step.id} (its last blocker ${mergedId} ${word}): dispatch task=${step.id}` : `still blocked: ${step.id} by ${step.blockers.join(', ')}`)
     }
     return lines
   } catch (err) {
@@ -10234,8 +10246,11 @@ async function runCardBody($: Host, input: Record<string, unknown>, seat: { line
   // MOD-328: the board (id, status, issue) and the done set, read when the card has a parent or names blockedBy
   const board: { id: string; status?: string; issue?: number }[] = []
   let done: Set<string> = new Set()
+  let wide = done
   if (hasParent || input.blockedBy !== undefined) {
-    done = doneTasks((await ledgerAt($, root)).rows)
+    const rows = (await ledgerAt($, root)).rows
+    done = doneTasks(rows, false) // MOD-575: a set-aside blocker stays a blocker
+    wide = doneTasks(rows)
     const found: SiblingCard[] = []
     // MOD-244: through the index; the session's own board is read too when the target's folder differs, as cardNames above does
     const folders = target ? [...new Set([dir, cardDirPath(root, cfg.cardDir)])] : [dir]
@@ -10252,7 +10267,7 @@ async function runCardBody($: Host, input: Record<string, unknown>, seat: { line
         board.push({ id: sib.id, ...(sib.status !== undefined ? { status: sib.status } : {}), ...(ref !== undefined ? { issue: ref } : {}) })
       }
     }
-    if (hasParent) siblings = openSiblings(found, parentIn, done)
+    if (hasParent) siblings = openSiblings(found, parentIn, wide)
   }
   const made = cardsFromFields(input, {
     siblings,

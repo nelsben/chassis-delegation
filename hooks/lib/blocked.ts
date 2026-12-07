@@ -26,7 +26,7 @@ export const blockedLine = (id: string, blockers: readonly string[]): string =>
 
 /**
  * The `blockedBy` input as card ids. An entry is a task id (`MOD-12`) or an issue number (`12`, `#12`, 12); an issue
- * resolves to the one board card whose `issue:` it is. An id already merged (the ledger's `done` set, or status merged)
+ * resolves to the one board card whose `issue:` it is. An id already merged or accepted (the ledger's `done` set, or that status; a set-aside card stays a blocker)
  * is dropped with a note. Returns the first refusal otherwise.
  */
 export function resolveBlockedBy(
@@ -56,8 +56,8 @@ export function resolveBlockedBy(
       id = hit.id
     }
     const card = board.find(c => c.id === id)
-    if (done.has(id) || card?.status === 'merged' || closedByHand(card?.status)) {
-      const how = card?.status === 'accepted' ? 'accepted' : card?.status === 'set-aside' ? 'set aside' : 'merged'
+    if (done.has(id) || card?.status === 'merged' || card?.status === 'accepted') {
+      const how = card?.status === 'accepted' ? 'accepted' : 'merged'
       const note = `note: blockedBy ${id} already ${how}; not a blocker`
       if (!notes.includes(note)) notes.push(note)
       continue
@@ -79,7 +79,7 @@ const idNumber = (id: string): number => Number(/(\d+)\s*$/.exec(id)?.[1] ?? Num
  * cards released earlier in this pass), which then blocks it.
  */
 export function releasePlan(mergedId: string, cards: readonly ReleaseCard[], done: ReadonlySet<string>): ReleaseStep[] {
-  const mergedIds = new Set(cards.filter(c => c.status === 'merged' || closedByHand(c.status)).map(c => c.id))
+  const mergedIds = new Set(cards.filter(c => c.status === 'merged' || c.status === 'accepted').map(c => c.id))
   const gone = (id: string): boolean => id === mergedId || done.has(id) || mergedIds.has(id)
   const waiting = cards
     .filter(c => c.status === 'blocked' && c.blockedBy.includes(mergedId))
@@ -94,7 +94,7 @@ export function releasePlan(mergedId: string, cards: readonly ReleaseCard[], don
     }
     const hits: string[] = []
     if (c.parent !== undefined) {
-      const open = cards.filter(s => s.parent === c.parent && s.id !== c.id && !gone(s.id) && s.status !== 'blocked' && s.status !== 'merged')
+      const open = cards.filter(s => s.parent === c.parent && s.id !== c.id && !gone(s.id) && s.status !== 'blocked' && s.status !== 'merged' && !closedByHand(s.status))
       for (const s of [...open, ...released.filter(r => r.parent === c.parent)]) {
         if (!hits.includes(s.id) && scopeOverlap(c.scope, s.scope)) hits.push(s.id)
       }
@@ -107,6 +107,12 @@ export function releasePlan(mergedId: string, cards: readonly ReleaseCard[], don
     }
   }
   return out
+}
+
+/** MOD-575: what `setaside` says of the blocked cards that wait on the set-aside id (they stay blocked); undefined when none does. */
+export function stillBlockedLine(cards: readonly { id: string; status?: string; blockedBy: readonly string[] }[], id: string): string | undefined {
+  const ids = cards.filter(c => c.status === 'blocked' && c.blockedBy.includes(id)).map(c => c.id).sort((a, b) => idNumber(a) - idNumber(b) || (a < b ? -1 : a > b ? 1 : 0))
+  return ids.length > 0 ? `still blocked by ${id} (set aside): ${ids.join(', ')}` : undefined
 }
 
 /**

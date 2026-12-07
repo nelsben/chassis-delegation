@@ -192,10 +192,10 @@ export function landedBody(o: { note?: string; supersedes?: number; paths: reado
   return `${parts.join('\n\n')}\n`
 }
 
-/** The task ids with an accepted or merged ledger row (the same rule the card tool reads siblings by). */
-export function doneTasks(rows: readonly Record<string, unknown>[]): Set<string> {
+/** The task ids with an accepted or merged ledger row (the same rule the card tool reads siblings by). MOD-575: with `setAside` false a set-aside row does not count (its work is not on the default branch; the blocked checks read that set). */
+export function doneTasks(rows: readonly Record<string, unknown>[], setAside = true): Set<string> {
   const done = new Set<string>()
-  for (const row of rows) if (typeof row.task === 'string' && [row.kind, row.how].some(m => m === 'accepted' || m === 'merged' || m === 'set-aside')) done.add(row.task)
+  for (const row of rows) if (typeof row.task === 'string' && [row.kind, row.how].some(m => m === 'accepted' || m === 'merged' || (setAside && m === 'set-aside'))) done.add(row.task)
   return done
 }
 

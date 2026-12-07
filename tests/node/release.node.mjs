@@ -37,9 +37,21 @@ describe('MOD-329: releasePlan', () => {
     expect(releasePlan('OPS-1', cards, new Set())).toEqual([{ id: 'OPS-2', action: 'still', blockers: ['OPS-4'] }])
   })
 
-  test('MOD-559: a card waiting on the merged id and on a set-aside card is released', async () => {
+  test('MOD-575: a card waiting on the merged id and on a set-aside card stays blocked by it', async () => {
     const { releasePlan } = await import('../../hooks/lib/blocked.ts')
     const cards = [blocked('OPS-2', ['OPS-1', 'OPS-3']), card('OPS-3', { status: 'set-aside' })]
+    expect(releasePlan('OPS-1', cards, new Set())).toEqual([{ id: 'OPS-2', action: 'still', blockers: ['OPS-3'] }])
+  })
+
+  test('MOD-575: the same world with the other card accepted is released', async () => {
+    const { releasePlan } = await import('../../hooks/lib/blocked.ts')
+    const cards = [blocked('OPS-2', ['OPS-1', 'OPS-3']), card('OPS-3', { status: 'accepted' })]
+    expect(releasePlan('OPS-1', cards, new Set())).toEqual([{ id: 'OPS-2', action: 'release' }])
+  })
+
+  test('MOD-575: an overlapping set-aside sibling under the same parent does not hold a released card back', async () => {
+    const { releasePlan } = await import('../../hooks/lib/blocked.ts')
+    const cards = [blocked('OPS-2', ['OPS-1'], { scope: ['/repo/x/**'] }), card('OPS-4', { status: 'set-aside', scope: ['/repo/x/b.ts'] })]
     expect(releasePlan('OPS-1', cards, new Set())).toEqual([{ id: 'OPS-2', action: 'release' }])
   })
 

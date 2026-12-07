@@ -117,7 +117,7 @@ describe('MOD-328: cardFromFields writes a blocked card', () => {
     expect(b.notes).toEqual(['note: blockedBy OPS-13 already merged; not a blocker', 'note: blockedBy OPS-12 already merged; not a blocker'])
   })
 
-  test('MOD-559: a blocker whose card is accepted or set-aside (not in done) is dropped with a note that says how it ended', async () => {
+  test('MOD-559: a blocker whose card is accepted is dropped with a note; a set-aside one stays a blocker', async () => {
     const { cardFromFields } = await import('../../hooks/lib/card.ts')
     const board = [{ id: 'OPS-12', status: 'accepted' }, { id: 'OPS-13', status: 'set-aside' }]
     const a = cardFromFields(input({ blockedBy: ['OPS-12'] }), ctx({ board }))
@@ -127,7 +127,21 @@ describe('MOD-328: cardFromFields writes a blocked card', () => {
     expect(a.notes).toEqual(['note: blockedBy OPS-12 already accepted; not a blocker'])
     const b = cardFromFields(input({ blockedBy: ['OPS-13'] }), ctx({ board }))
     expect('error' in b).toBe(false)
-    expect(b.notes).toEqual(['note: blockedBy OPS-13 already set aside; not a blocker'])
+    expect(b.text).toContain('\nstatus: blocked\n')
+    expect(b.text).toMatch(/blocked_by:.*OPS-13/)
+    expect(b.notes ?? []).toEqual([]) // cardFromFields leaves `notes` out when there are none
+  })
+
+  test('MOD-575: stillBlockedLine names the blocked cards waiting on a set-aside id, in id order', async () => {
+    const { stillBlockedLine } = await import('../../hooks/lib/blocked.ts')
+    const cards = [
+      { id: 'T-10', status: 'blocked', blockedBy: ['T-4'] },
+      { id: 'T-9', status: 'blocked', blockedBy: ['T-4', 'T-8'] },
+      { id: 'T-7', status: 'queued', blockedBy: ['T-4'] },
+      { id: 'T-6', status: 'blocked', blockedBy: ['T-5'] },
+    ]
+    expect(stillBlockedLine(cards, 'T-4')).toBe('still blocked by T-4 (set aside): T-9, T-10')
+    expect(stillBlockedLine(cards, 'T-3')).toBe(undefined)
   })
 
   test('the card tool schema describes blockedBy', async () => {
