@@ -102,6 +102,20 @@ Run each changed test file alone and `node bin/typecheck.mjs .` in the foregroun
 - `docs/guide.md` and `docs/spend.md` no longer describe the bar, and the CHANGELOG line is in. The past upgrade steps in `docs/upgrading.md` are history and stay as they are; the release card writes the new upgrade note.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/options.test.ts: /delegation config ration off answers that there is no option "ration"
+- Red test: failed before the change (.delegation/MOD-496/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2512 pass, 0 fail, 1310 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2440 pass, 0 fail, Ran 2440 tests across 132 files. [92.74s] · 1.5 min · verify pass reused at merge
+- Test files changed: 4 (tests/configcmd.test.ts, tests/node/ration.node.mjs, tests/options.test.ts, tests/ration.test.ts); tests added: 2
+- Worker ran:
+  - claude plugin test on the red test before any source change -> 1 fail (the expected one), 2456 pass, saved as red-1.txt.
+  - claude plugin test after the change -> first run 2 fails, both pinned option counts (77) in tests/configcmd.test.ts; updated to 75 -> second run 2440 pass, 0 fa
+  - node bin/typecheck.mjs and the node suite re-run after the configcmd edit -> exit 0, 2512 pass.
+
 ## Review
 
 Brain review (Fable 5.2): read the full diff stat (14 files, +29/−924) and the band renderer, pane and option hunks. The band draws the live view, the nudge alone, or nothing, as the card decided. The Removed line sits under Unreleased. The first review refuted "the docs no longer describe the bar" because two past upgrade steps in docs/upgrading.md name it; that file is in forbid and past steps are history, so the Done-when line was narrowed to docs/guide.md and docs/spend.md and the attempt re-judged at the same sha: 15 confirmed, 0 refuted, 3 unverifiable, 2 misreported (a count of strings and a label, neither a defect). Worker choices accepted: rateSig and rateFirstDone kept, debug line reworded.
