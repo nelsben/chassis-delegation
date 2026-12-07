@@ -77,6 +77,13 @@ describe('card parse (the sample card)', () => {
     if ('error' in claimed) throw new Error(claimed.error)
     expect(checkStatus(claimed)).toBeUndefined()
   })
+  test('MOD-558: refuses a card that is accepted or set-aside, saying which', () => {
+    for (const word of ['accepted', 'set-aside']) {
+      const card = parseCard(FIXTURE_CARD.replace('status: queued', `status: ${word}`))
+      if ('error' in card) throw new Error(card.error)
+      expect(checkStatus(card)).toBe(`BE-101 is status ${word}; /dispatch takes a queued or claimed card`)
+    }
+  })
   test('the six board domains pass; a joined or placeholder domain is refused', () => {
     for (const domain of ['frontend', 'backend', 'ops', 'dispatcher', 'cross', 'shared']) {
       const card = parseCard(FIXTURE_CARD.replace('domain: backend', `domain: ${domain}`))

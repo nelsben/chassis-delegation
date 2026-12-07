@@ -168,3 +168,42 @@ describe('MOD-556: waitingText', () => {
     expect(lines[51]).toBe('… 1 more')
   })
 })
+
+describe('MOD-558: cardEnded and commitLine', () => {
+  const card = (status, extra = '') => `---\nid: T-4\ntitle: The thing\nstatus: ${status}\nscope: [a/**]\n---\n## Why\nstatus: queued in the body\n${extra}`
+  test('a queued card reads status accepted, and differs from the input in that one line only', async () => {
+    const { cardEnded } = await lib()
+    const text = card('queued')
+    const out = cardEnded(text, 'accepted')
+    expect(out).toBe(text.replace('status: queued\nscope', 'status: accepted\nscope'))
+    expect(out.split('\n').filter((l, i) => l !== text.split('\n')[i])).toEqual(['status: accepted'])
+  })
+  test('claimed and blocked read status set-aside', async () => {
+    const { cardEnded } = await lib()
+    for (const s of ['claimed', 'blocked']) expect(cardEnded(card(s), 'set-aside')).toBe(card('set-aside'))
+  })
+  test('a status with a trailing note is rewritten whole: Queued (waiting)', async () => {
+    const { cardEnded } = await lib()
+    expect(cardEnded(card('Queued (waiting)'), 'accepted')).toBe(card('accepted'))
+  })
+  test('undefined for merged, parked, accepted, set-aside, template, landed, a word of the repo, no status line and no front matter', async () => {
+    const { cardEnded } = await lib()
+    for (const s of ['merged', 'parked', 'accepted', 'set-aside', 'template', 'landed', 'done']) expect(cardEnded(card(s), 'accepted')).toBe(undefined)
+    expect(cardEnded('---\nid: T-4\n---\nbody\n', 'accepted')).toBe(undefined)
+    expect(cardEnded('id: T-4\nstatus: queued\n', 'accepted')).toBe(undefined)
+    expect(cardEnded('---\nid: T-4\nstatus: queued\nbody never closed\n', 'accepted')).toBe(undefined)
+    expect(cardEnded('# T\n\n---\nstatus: queued\n---\n', 'accepted')).toBe(undefined)
+  })
+  test('a status line in the body is left alone when the front matter has none', async () => {
+    const { cardEnded } = await lib()
+    expect(cardEnded('---\nid: T-4\n---\nstatus: queued\n', 'accepted')).toBe(undefined)
+  })
+  test('commitLine: one card', async () => {
+    const { commitLine } = await lib()
+    expect(commitLine('/r', [{ id: 'T-4', rel: 'docs/cards/T-4-x.md' }], 'accepted')).toBe("commit: git -C /r add -- docs/cards/T-4-x.md && git -C /r commit -m 'cards: T-4 accepted' -- docs/cards/T-4-x.md")
+  })
+  test('commitLine: two cards, both rels and both ids in order', async () => {
+    const { commitLine } = await lib()
+    expect(commitLine('/r', [{ id: 'T-4', rel: 'a/T-4.md' }, { id: 'T-5', rel: 'a/T-5.md' }], 'set-aside')).toBe("commit: git -C /r add -- a/T-4.md a/T-5.md && git -C /r commit -m 'cards: T-4 T-5 set-aside' -- a/T-4.md a/T-5.md")
+  })
+})

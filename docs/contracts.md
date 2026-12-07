@@ -203,7 +203,7 @@ value has its quotes removed; a line that is not `key: value` is skipped.
 | `judged` | `judged: <40-character sha>`: the commit the last consistent verdict judged | nothing reads it when a brief is built | the merge tool writes it with `status: merged`, directly after the `status:` line; a person does not. A line already there is replaced |
 | `patch` | `patch: <40-character patch id>`: the patch id recorded for that judged commit | nothing reads it when a brief is built | the merge tool writes it with `status: merged`, after `judged:`, only when the attempt record holds one; a person does not |
 
-**Card status.** A card's `status:` is read by its first word, lower-cased (so `Merged (PR 27)` reads as `merged`), and through the repo's `statusMap` when that word is in it; a missing or other value is refused by dispatch as `<ID> is status <value>; /dispatch takes a queued or claimed card`.
+**Card status.** A card's `status:` is read by its first word, lower-cased (so `Merged (PR 27)` reads as `merged`), and through the repo's `statusMap` when that word is in it; a missing or other value is refused by dispatch as `<ID> is status <value>; /dispatch takes a queued or claimed card`. `accepted` and `set-aside` are the mod's own words, written by `/delegation accept` and `/delegation setaside`; `statusMap` cannot map them, and dispatch refuses a card that carries one.
 
 | Status | Dispatch | Land overlap list and tree's open cards |
 | --- | --- | --- |

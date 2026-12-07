@@ -1,8 +1,8 @@
 // MOD-361: a repo's own card status words, mapped onto the mod's queued, merged or parked; a card's status is read by its first word.
 // Pure: no I/O. The card file is never rewritten; the read word is what the listings and the dispatch check compare.
 
-/** The seven status words the mod writes and compares. */
-export const MOD_STATUS_WORDS = ['queued', 'claimed', 'blocked', 'merged', 'landed', 'parked', 'template'] as const
+/** The nine status words the mod writes and compares. */
+export const MOD_STATUS_WORDS = ['queued', 'claimed', 'blocked', 'merged', 'landed', 'accepted', 'set-aside', 'parked', 'template'] as const
 
 /** What a repo's own status word may map onto. */
 export const STATUS_TARGETS = ['queued', 'merged', 'parked'] as const

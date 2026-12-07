@@ -2,6 +2,7 @@
 
 import { checkOf, passedUnclosed, type PassedTask } from './landsweep'
 import { agoText } from './work'
+import { firstWord } from './statusmap'
 import type { LedgerRow } from './storeloss'
 
 /** How a task's work was closed: landed (a merged row), accepted (any other accept row), set aside (its last accept row says so), or still waiting (passed, no closing row). */
@@ -89,4 +90,27 @@ export function waitingText(list: readonly WaitingRow[], o: { now: number; here:
   }
   const more = list.length - LIST_CAP
   return [`waiting: ${list.length} passed with no closing record`, ...list.slice(0, LIST_CAP).map(line), ...(more > 0 ? [`… ${more} more`] : [])].join('\n')
+}
+
+/** MOD-558 (#829): a card's text with its front matter `status:` line set to `word`, or undefined when the card is left alone (no front matter, no `status:` line there, or a status that does not read queued, claimed or blocked). Only that line changes. */
+export function cardEnded(text: string, word: 'accepted' | 'set-aside'): string | undefined {
+  const lines = text.split(/(?<=\n)/)
+  const bare = (l: string): string => l.replace(/\r?\n$/, '')
+  if (bare(lines[0] ?? '') !== '---') return undefined
+  for (let i = 1; i < lines.length; i++) {
+    const l = lines[i] as string
+    if (bare(l) === '---') return undefined
+    const m = /^status:(.*?)(\r?\n)?$/.exec(l)
+    if (!m) continue
+    if (!['queued', 'claimed', 'blocked'].includes(firstWord(m[1] as string) ?? '')) return undefined
+    if (!lines.slice(i + 1).some(x => bare(x) === '---')) return undefined
+    return [...lines.slice(0, i), `status: ${word}${m[2] ?? ''}`, ...lines.slice(i + 1)].join('')
+  }
+  return undefined
+}
+
+/** MOD-558 (#829): the one line that commits the card files `accept` or `setaside` wrote (the mod runs no git itself). */
+export const commitLine = (root: string, cards: readonly { id: string; rel: string }[], word: 'accepted' | 'set-aside'): string => {
+  const rels = cards.map(c => c.rel).join(' ')
+  return `commit: git -C ${root} add -- ${rels} && git -C ${root} commit -m 'cards: ${cards.map(c => c.id).join(' ')} ${word}' -- ${rels}`
 }
