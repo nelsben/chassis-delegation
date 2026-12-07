@@ -106,6 +106,17 @@ In the same file, in the `/delegation accept <id> [<id> ...] [note]` row, after 
 - The hand-back states the size of `hooks/register.ts` in bytes before and after.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/waiting.node.mjs: closingOf gives set aside for a passed task with an accept row whose how is set-aside
+- Red test: failed before the change (.delegation/MOD-557/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2781 pass, 0 fail, 1562 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2688 pass, 0 fail, Ran 2688 tests across 149 files. [110.94s] · 1.9 min · verify pass reused at merge
+- Test files changed: 3 (tests/node/land.node.mjs, tests/node/waiting.node.mjs, tests/setaside.test.ts); tests added: 13
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): `/delegation setaside <id> [<id>…] <reason>` is in with the usage and reason-required lines; the set-aside row carries `how: set-aside`, the note and the session id, and the record is patched `retired: set-aside`. `closingOf` lets the last accept row decide between accepted and set aside, landed still wins; `doneTasks` counts a set-aside row. With no attempt record in the store, `accept <id>` and `setaside <id>` close a waiting task from the ledger's judged row (no store write, no route key) or say it is already closed. Attempt 1 was refuted on one point: `accept --owed` had gained the ledger path through the shared function; attempt 2 passes `fromLedger = false` from the `--owed` loop, so `--owed` is as before. Docs and changelog texts are the card's, word for word. Eleven files, all in scope; no existing test edited. Two Sonnet attempts; second review 11 confirmed, 2 unverifiable, 1 misreported (the `--owed` loop prints its count line, not the per-id line), none refuted. Not shown: that test (7) fails with the guard removed. Gates at 9b32128: validate 0, node 2781, typecheck 0, engine 2688. `hooks/register.ts` 704,372 to 705,879 bytes.
