@@ -3004,7 +3004,7 @@ async function overSpend($: Host, spawnIn: SpawnRecord, usd: number, ceiling: nu
   }
   const row = overSpendLine({ label, task: spawnIn.task, attempt: spawnIn.attempt, budget: spawnIn.budget, usd: own, spend: ceiling })
   const latest = (await storeGet<SpawnRecord>($, K.spawn(spawnIn.key))) ?? spawnIn
-  const { verdictSpawn: _vsp, ...latestNoSpawn } = latest
+  const { verdictSpawn: _vsp, verdictTurn: _vt, ...latestNoSpawn } = latest
   await storeSet($, K.spawn(spawnIn.key), { ...latestNoSpawn, verdictAttempt: spawnIn.attempt, lastFailed: false, verdictBlock: row })
   await setWorkers($, list => list.map(w => (w.task === spawnIn.task && w.subtask === spawnIn.subtask && w.attempt === spawnIn.attempt ? { ...w, verdict: 'over-spend' } : w)))
   const next = OVER_SPEND_NEXT(spawnIn.task)
@@ -7309,7 +7309,8 @@ async function mirrorVerifyReview($: Host, verify: SpawnRecord, rendered: Render
   if (!mine || typeof held !== 'string' || held === '' || !verify.agentId) return
   const worker = await storedSpawnByAgent($, verify.agentId)
   if (!worker || worker.key === verify.key || worker.attempt !== verify.attempt || worker.task !== verify.task || worker.subtask !== verify.subtask) return
-  await storeSet($, K.spawn(worker.key), { ...worker, verdictAttempt: worker.attempt, ...(mine.verdictBlock !== undefined ? { verdictBlock: mine.verdictBlock } : {}), ...(mine.verdictLine !== undefined ? { verdictLine: mine.verdictLine } : {}), verdictSpawn: held })
+  const { verdictTurn: _vt, ...rest } = worker
+  await storeSet($, K.spawn(worker.key), { ...rest, verdictAttempt: worker.attempt, ...(mine.verdictBlock !== undefined ? { verdictBlock: mine.verdictBlock } : {}), ...(mine.verdictLine !== undefined ? { verdictLine: mine.verdictLine } : {}), verdictSpawn: held })
   spawnCache.delete(verify.agentId)
   await storeSet($, K.postedRow(await attemptKey($, worker)), packSpawn(deliveryFor(cfg.verbosity, rendered).row ?? rendered.line, held))
 }
@@ -7451,7 +7452,7 @@ async function closeHandback($: Host, spawn: SpawnRecord, why: 'merged' | 'branc
     else await saveAttempts($, spawn, patchRecord(held, spawn.subtask, spawn.attempt, { verdict: 'unverified', verdictAt: t }, lane))
   }
   await clearOwed($, label)
-  const { verdictSpawn: _vsp, ...heldRec0 } = (await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn
+  const { verdictSpawn: _vsp, verdictTurn: _vt, ...heldRec0 } = (await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn
   const next: SpawnRecord = { ...heldRec0, verdictAttempt: spawn.attempt, lastFailed: false, verdictBlock: line }
   await storeSet($, K.spawn(spawn.key), next)
   await setWorkers($, list => list.map(w => (w.task === spawn.task && w.subtask === spawn.subtask && w.attempt === spawn.attempt ? { ...w, verdict: 'unverified' } : w)))
