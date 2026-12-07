@@ -241,7 +241,7 @@ import { cardClassName, cardKind, cardSize, liveClass, clampExplore, explorePlan
 import { CARD_TOOL, cardsFromFields, fixesOf, spikeLinkOf, slugOf, cardSummary, doneStatementCount, doneWhenOf, forbidCollisions, forbidFix, globGapWarnings, redTestWarnings, sayGo, type NewCard } from './lib/card'
 import { PATH_TOOLS, ROOT_MARKERS, SHADOWS, labelNames, treeLines as setupTreeLines, treeText as setupTreeText, untypedIssues, type TreeProbe, allRequiredHold, configLines, detectGate, foundOf, gateMapFirst, proposedSpend, handoverText, BRAIN_HANDOVER, scaffoldConfig, setupChecks, setupText, wouldSet, type SetupProbe } from './lib/setup'
 import { artefactsCheck, bashReadOnly, chargeDelta, commandNamesRoot, deltaPaths, defaultScratch, normalizePath, expandTilde, globList, globRoot, isAbsolute, isNotWorkTree, noRepoVerdict, outdirOf, outsideCheck, outsideRoots, reportArtefacts, reportFiles, reportMetrics, scopeCheck, workTreeArgv, type ArtefactStat, type DeltaWindow, type WriteEvent } from './lib/norepo'
-import { ceilingMs, gateIdOf, gateOutput, gateProgressText, pastCeilingWith, spawnExitCode, passedGateLines, shapeOldGates, GATES_SWEEP_BYTES, GATES_SWEEP_EXAMINE, GATES_SWEEP_REWRITE, gateDeadlineEnv, gateQueue, outputTail, GATE_TAIL_LINES as GATE_KEEP_LINES, type GateNote, type GateProgress } from './lib/gaterun'
+import { ceilingMs, gateIdOf, gateOutput, gateProgressText, pastCeilingWith, spawnExitCode, passedGateLines, shapeOldGates, GATES_SWEEP_BYTES, GATES_SWEEP_EXAMINE, GATES_SWEEP_REWRITE, gateDeadlineEnv, outputTail, GATE_TAIL_LINES as GATE_KEEP_LINES, type GateNote, type GateProgress } from './lib/gaterun'
 import { landedSha, predatesSpawn, mergedVerdict, noVerifierRunning, reopensAfterNoReport, reopensAfterPauseCap, noSuchAttempt, parseVerdictTool, rowRaceOpen, SLEEP_UNAVAILABLE, stillVerifying, VERDICT_TOOL, verdictFailLine, verdictRule, pollStep } from './lib/verdicttool'
 import { headMove, rebasedText, unverifiedWorkLine, type HeadMove } from './lib/rebase'
 import { BUILTIN_GLYPHS, modelGlyph, withGlyph } from './lib/glyph'
@@ -545,7 +545,6 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       briefLocal: eff.briefLocal,
       maxWorkers: eff.maxWorkers,
       gateTimeoutMinutes: eff.gateTimeoutMinutes,
-      maxConcurrentGates: eff.maxConcurrentGates,
       maxWorkersByTier: eff.maxWorkersByTier,
       domains: eff.domains,
       worktreeRoot: eff.worktreeRoot,
@@ -1052,9 +1051,6 @@ const gateProgress = new Map<string, GateProgress>()
 /** MOD-253: the last lines the verifier's gates printed, by task label, for the review brief. MOD-248: bounded at MAP_CAPS.gateTails (200), oldest-inserted dropped. */
 const gateTails = new Map<string, string[]>()
 
-/** MOD-379 (#513): every gate the mod spawns takes its place here, so maxConcurrentGates caps them at once. */
-const gates = gateQueue()
-
 /**
  * MOD-229 (#323): a gate command as a spawned child, so the host's 10-minute cap on one `$.process.run` never
  * applies; the mod's own ceiling, gateTimeoutMinutes, ends it. The same allowlist as run and the same shape back,
@@ -1066,8 +1062,6 @@ const gates = gateQueue()
 async function spawnGate($: Host, argv: string[], init: { cwd?: string; progress?: { key: string; id: string } } = {}): Promise<RunOut> {
   const refused = await refusal($, argv)
   if (refused) return refused
-  // MOD-379 (#513): the wait in line comes before the ceiling timer, the deadline env and the progress row
-  const release = await gates.acquire(cfg.maxConcurrentGates)
   const minutes = cfg.gateTimeoutMinutes
   const key = init.progress?.key
   let timer: { cancel: () => void } | undefined
@@ -1102,7 +1096,6 @@ async function spawnGate($: Host, argv: string[], init: { cwd?: string; progress
     return { ok: false, why: String(err) }
   } finally {
     timer?.cancel()
-    release()
     if (key !== undefined) gateProgress.delete(key)
   }
 }

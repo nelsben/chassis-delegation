@@ -168,8 +168,6 @@ export type Config = {
   maxWorkers: number
   /** MOD-155 (#246): whole minutes one gate command may run. */
   gateTimeoutMinutes: number
-  /** MOD-379 (#513): the most gate commands run at once; 0 = no cap. */
-  maxConcurrentGates: number
   /** MOD-131 (#219): the lower ceiling of each capped tier under maxWorkers. */
   maxWorkersByTier: Partial<Record<Tier, number>>
   domains: string[]

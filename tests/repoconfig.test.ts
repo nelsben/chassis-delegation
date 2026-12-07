@@ -41,10 +41,10 @@ describe('5B: the repo file .chassis-delegation.json', () => {
     ])
   })
   test('MOD-519 (#743): a repo file that still sets the retired eval keys parses in strict mode with no error line, and the config holds none of them', () => {
-    const { config, errors } = parseRepoConfig(JSON.stringify({ gateMap: { test: 'npm test' }, evalCommand: 'npm run eval', autoEval: true, evalLiveCommand: 'npm run live', maxFrontierShare: 0.3, effortNudge: { cards: 'x/**' }, reviewTier: 'frontier', reviewEffort: '' }))
+    const { config, errors } = parseRepoConfig(JSON.stringify({ gateMap: { test: 'npm test' }, evalCommand: 'npm run eval', autoEval: true, evalLiveCommand: 'npm run live', maxFrontierShare: 0.3, effortNudge: { cards: 'x/**' }, reviewTier: 'frontier', reviewEffort: '', maxConcurrentGates: 4 }))
     expect(errors).toEqual([])
     expect(config).toEqual({ gateMap: { test: 'npm test' } })
-    expect(RETIRED_REPO_KEYS).toEqual(['evalCommand', 'autoEval', 'evalLiveCommand', 'maxFrontierShare', 'effortNudge', 'reviewTier', 'reviewEffort'])
+    expect(RETIRED_REPO_KEYS).toEqual(['evalCommand', 'autoEval', 'evalLiveCommand', 'maxFrontierShare', 'effortNudge', 'reviewTier', 'reviewEffort', 'maxConcurrentGates'])
   })
   test('GH-12: cardDir is a relative folder, validated like worktreeRoot would be; default agents/tasks', () => {
     expect(parseRepoConfig(JSON.stringify({ cardDir: 'docs/cards/' })).config).toEqual({ cardDir: 'docs/cards' })
