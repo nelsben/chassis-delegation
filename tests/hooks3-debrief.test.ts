@@ -12,7 +12,7 @@ describe('MOD-6: /delegation debrief', () => {
   const DEBRIEF = `${FOLDER}/2026-10-10-mod-run.json`
   const FINDINGS = `${FOLDER}/2026-10-10-mod-run.findings.json`
 
-  test('spawns the debrief agent at once and prints its id, the mode and the folder; a second call while it runs refuses naming it', { options: { autoEval: false, autoDebrief: false } }, async ($, on) => {
+  test('spawns the debrief agent at once and prints its id, the mode and the folder; a second call while it runs refuses naming it', { options: { autoDebrief: false } }, async ($, on) => {
     const w = world(on, { listAgents: true })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(delegation('debrief'))).text)
@@ -29,7 +29,7 @@ describe('MOD-6: /delegation debrief', () => {
     expect(w.spawns).toHaveLength(1)
   })
 
-  test('it runs while a worker is running, and says so in one line and in the prompt', { options: { autoEval: false } }, async ($, on) => {
+  test('it runs while a worker is running, and says so in one line and in the prompt', async ($, on) => {
     const w = world(on, { listAgents: true })
     await $.session.start(sessionStart)
     await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-1 subtask=main tier=standard]]\nDo it.' }))
@@ -39,7 +39,7 @@ describe('MOD-6: /delegation debrief', () => {
     expect(String(w.spawns[1]?.prompt)).toMatch(/1 worker running/)
   })
 
-  test('the hand-back: a went_wrong finding with a denylisted word leaves a .findings.json without the word and prints a [1] line', { options: { autoEval: false, redact: 'globex' } }, async ($, on) => {
+  test('the hand-back: a went_wrong finding with a denylisted word leaves a .findings.json without the word and prints a [1] line', { options: { redact: 'globex' } }, async ($, on) => {
     const finding = { kind: 'went_wrong', surface: '/delegation accept', fault_class: 'bug', severity: 'P2', title: 'Globex row stayed owed', body: `see ${HOME}/globex-app`, evidence: ['Globex-1 refuted'] }
     const w = world(on, { listAgents: true, files: { [DEBRIEF]: JSON.stringify({ summary: 'x', mod_findings: [finding] }) } })
     await $.session.start(sessionStart)
@@ -55,7 +55,7 @@ describe('MOD-6: /delegation debrief', () => {
     expect(shown.toLowerCase()).not.toContain('globex')
   })
 
-  test('an empty mod_findings prints no findings', { options: { autoEval: false } }, async ($, on) => {
+  test('an empty mod_findings prints no findings', async ($, on) => {
     const w = world(on, { listAgents: true, files: { [DEBRIEF]: '{"mod_findings":[]}' } })
     await $.session.start(sessionStart)
     await $.command.run(delegation('debrief'))
@@ -84,7 +84,7 @@ describe('MOD-10: the debrief hand-back is validated against its window', () => 
   const files = (debrief: object) => ({ [CRUMBS]: crumbs, [`${CRUMBS.replace(/\.jsonl$/, '.done')}`]: '1\n', [DEBRIEF]: JSON.stringify({ summary: 'x', mod_findings: [finding], ...debrief }) })
   const shown = (w: { appended: { text: string }[]; logs: string[] }) => [...w.appended.map(a => a.text), ...w.logs].join('\n')
 
-  test('an out-of-window entry leaves the debrief record unchanged, writes no findings file and prints the stripped line', { options: { autoEval: false, autoDebrief: false } }, async ($, on) => {
+  test('an out-of-window entry leaves the debrief record unchanged, writes no findings file and prints the stripped line', { options: { autoDebrief: false } }, async ($, on) => {
     const bad = { tool_denials: [{ text: 'Bash denied', at: '2026-10-08T09:00:00Z' }] }
     const w = world(on, { listAgents: true, store: { 'delegation.debrief.sess-1': PRIOR }, files: files(bad) })
     await $.session.start(sessionStart)
@@ -101,7 +101,7 @@ describe('MOD-10: the debrief hand-back is validated against its window', () => 
     expect(w.files.get(CRUMBS.replace(/\.jsonl$/, '.done'))).toBe('1\n')
   })
 
-  test('MOD-91 (#156): a debrief whose check fails twice starts no third time, says the stopped row once, and leaves .check.txt and .orig.json beside the debrief', { options: { autoEval: false, debriefMode: 'transcript', debriefCooldownHours: COOL, debriefIdleMinutes: IDLE_MIN } }, async ($, on) => {
+  test('MOD-91 (#156): a debrief whose check fails twice starts no third time, says the stopped row once, and leaves .check.txt and .orig.json beside the debrief', { options: { debriefMode: 'transcript', debriefCooldownHours: COOL, debriefIdleMinutes: IDLE_MIN } }, async ($, on) => {
     const MIN = 60_000
     const HR = 60 * MIN
     const old = Array.from({ length: 10 }, () => JSON.stringify({ ts: '2026-10-08T09:00:00Z', kind: 'session_start', detail: {} }))
@@ -142,7 +142,7 @@ describe('MOD-10: the debrief hand-back is validated against its window', () => 
     expect(w.spawns).toHaveLength(3)
   })
 
-  test('a clean hand-back moves the record and writes the findings', { options: { autoEval: false, autoDebrief: false } }, async ($, on) => {
+  test('a clean hand-back moves the record and writes the findings', { options: { autoDebrief: false } }, async ($, on) => {
     const ok = { tool_denials: [{ text: 'Bash denied', at: 3 }] }
     const w = world(on, { listAgents: true, store: { 'delegation.debrief.sess-1': PRIOR }, files: files(ok) })
     await $.session.start(sessionStart)
@@ -164,7 +164,7 @@ describe('MOD-10: the debrief hand-back is validated against its window', () => 
   const fourCorrections = (texts: string[]) => ({ corrections: texts.map((t, i) => ({ text: `"${t}"`, at: `2026-10-10T10:1${i}:30Z` })) })
   const quietFiles = (debrief: object) => ({ ...files(debrief), [CRUMBS]: QUIET })
 
-  test('MOD-38: four corrections the transcript holds come back clean, move the record and send the watermark message', { options: { autoEval: false, autoDebrief: false } }, async ($, on) => {
+  test('MOD-38: four corrections the transcript holds come back clean, move the record and send the watermark message', { options: { autoDebrief: false } }, async ($, on) => {
     const w = world(on, { listAgents: true, store: { 'delegation.debrief.sess-1': PRIOR }, files: { ...quietFiles(fourCorrections(SAID)), [TRANSCRIPT]: transcriptFile } })
     await $.session.start(sessionStart)
     await $.command.run(delegation('debrief'))
@@ -176,7 +176,7 @@ describe('MOD-10: the debrief hand-back is validated against its window', () => 
     expect(JSON.parse(w.files.get(DEBRIEF) ?? '{}').corrections.map((c: { source?: string }) => c.source)).toEqual(['transcript', 'transcript', 'transcript', 'transcript'])
   })
 
-  test('MOD-38: with no transcript file, the engine\'s user rows match on the quote alone, marked untimed and said so', { options: { autoEval: false, autoDebrief: false } }, async ($, on) => {
+  test('MOD-38: with no transcript file, the engine\'s user rows match on the quote alone, marked untimed and said so', { options: { autoDebrief: false } }, async ($, on) => {
     const w = world(on, { listAgents: true, mainTranscript: userRows, store: { 'delegation.debrief.sess-1': PRIOR }, files: quietFiles(fourCorrections(SAID)) })
     await $.session.start(sessionStart)
     await $.command.run(delegation('debrief'))
@@ -186,7 +186,7 @@ describe('MOD-10: the debrief hand-back is validated against its window', () => 
     expect(w.sent).toHaveLength(1)
   })
 
-  test('MOD-38: a correction the transcript does not hold is flagged as before and the record stands', { options: { autoEval: false, autoDebrief: false } }, async ($, on) => {
+  test('MOD-38: a correction the transcript does not hold is flagged as before and the record stands', { options: { autoDebrief: false } }, async ($, on) => {
     const w = world(on, { listAgents: true, store: { 'delegation.debrief.sess-1': PRIOR }, files: { ...quietFiles(fourCorrections([...SAID.slice(0, 3), 'Something the user never typed'])), [TRANSCRIPT]: transcriptFile } })
     await $.session.start(sessionStart)
     await $.command.run(delegation('debrief'))
@@ -199,7 +199,7 @@ describe('MOD-10: the debrief hand-back is validated against its window', () => 
   const SKILL = `${HOME}/.claude/commands/debrief.md`
   const MARK = 'debrief check: clean. Mark your watermark now, as your instructions say, and stop.'
 
-  test('MOD-32: under the person\'s skill, a clean check sends the debrief agent the mark-your-watermark message, once', { options: { autoEval: false, autoDebrief: false } }, async ($, on) => {
+  test('MOD-32: under the person\'s skill, a clean check sends the debrief agent the mark-your-watermark message, once', { options: { autoDebrief: false } }, async ($, on) => {
     const w = world(on, { listAgents: true, files: { ...files({ tool_denials: [{ text: 'Bash denied', at: 3 }] }), [SKILL]: '# debrief' } })
     await $.session.start(sessionStart)
     await $.command.run(delegation('debrief'))
@@ -209,7 +209,7 @@ describe('MOD-10: the debrief hand-back is validated against its window', () => 
     expect(w.sent[0]?.text).toBe(MARK)
   })
 
-  test('MOD-32: under the person\'s skill, a flagged check sends nothing and the printed result says the watermark was left', { options: { autoEval: false, autoDebrief: false } }, async ($, on) => {
+  test('MOD-32: under the person\'s skill, a flagged check sends nothing and the printed result says the watermark was left', { options: { autoDebrief: false } }, async ($, on) => {
     const bad = { tool_denials: [{ text: 'Bash denied', at: '2026-10-08T09:00:00Z' }] }
     const w = world(on, { listAgents: true, files: { ...files(bad), [SKILL]: '# debrief' } })
     await $.session.start(sessionStart)
@@ -219,7 +219,7 @@ describe('MOD-10: the debrief hand-back is validated against its window', () => 
     expect(shown(w)).toContain('watermark was left as is')
   })
 
-  test('MOD-32: the built-in template path sends the same message on a clean check', { options: { autoEval: false, autoDebrief: false } }, async ($, on) => {
+  test('MOD-32: the built-in template path sends the same message on a clean check', { options: { autoDebrief: false } }, async ($, on) => {
     const w = world(on, { listAgents: true, files: files({ tool_denials: [{ text: 'Bash denied', at: 3 }] }) })
     await $.session.start(sessionStart)
     await $.command.run(delegation('debrief'))
@@ -228,7 +228,7 @@ describe('MOD-10: the debrief hand-back is validated against its window', () => 
     expect(w.sent[0]?.text).toBe(MARK)
   })
 
-  test('a finding about the host goes to host_findings in the file and is counted in the printed result', { options: { autoEval: false, autoDebrief: false } }, async ($, on) => {
+  test('a finding about the host goes to host_findings in the file and is counted in the printed result', { options: { autoDebrief: false } }, async ($, on) => {
     const host = { ...finding, surface: 'permission classifier', title: 'The classifier denied a read' }
     const w = world(on, { listAgents: true, files: files({ mod_findings: [finding, host] }) })
     await $.session.start(sessionStart)
@@ -262,7 +262,7 @@ describe('MOD-26: a breadcrumbs debrief carries only the facts inside its window
   const PRIOR = { lastAt: ms('2026-10-10T09:30:00Z'), watermark: 0, lines: 1, sessionId: 'sess-1', mode: 'breadcrumbs', finishedAt: ms('2026-10-10T09:31:00Z') }
   // public issue #55: line 1 was debriefed (the .done mark), lines 2-3 are a session_end and a session_start nine seconds apart
   const BOUNDARY = lines(['2026-10-10T10:00:00Z', 'session_start'], ['2026-10-10T19:20:41Z', 'session_end'], ['2026-10-10T19:20:50Z', 'session_start'])
-  const NO_AUTO = { options: { autoEval: false, autoDebrief: false } }
+  const NO_AUTO = { options: { autoDebrief: false } }
   const factLines = (prompt: unknown) => String(prompt).split('\n').filter(l => l.startsWith('- '))
 
   test('a window of only session_end and session_start lines spawns nothing and says so, and the record moves past it', NO_AUTO, async ($, on) => {
@@ -353,7 +353,7 @@ describe('MOD-7: /delegation debrief post', () => {
   const files = { [FINDINGS]: FILE, [REPO_FILE]: '{"issueRepo":"owner/mod"}' }
   const dirs = { [FOLDER]: ['2026-10-10-mod-run.findings.json'] }
 
-  test('post alone prints both findings in full with their status and runs no gh write', { options: { autoEval: false } }, async ($, on) => {
+  test('post alone prints both findings in full with their status and runs no gh write', async ($, on) => {
     const w = world(on, { files, dirs, run: ghRun })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(delegation('debrief post'))).text)
@@ -367,7 +367,7 @@ describe('MOD-7: /delegation debrief post', () => {
     expect(w.runs.some(r => r.argv.join(' ').includes('issue list'))).toBe(true)
   })
 
-  test('post 1 runs exactly one gh issue create with that argv and records the number', { options: { autoEval: false, redact: 'globex' } }, async ($, on) => {
+  test('post 1 runs exactly one gh issue create with that argv and records the number', { options: { redact: 'globex' } }, async ($, on) => {
     const w = world(on, { files, dirs, run: ghRun })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(delegation('debrief post 1'))).text)
@@ -382,7 +382,7 @@ describe('MOD-7: /delegation debrief post', () => {
     expect(w.runs.filter(r => isWrite(r.argv)).map(r => r.argv[6])).toEqual(['Accepted row stayed owed', '[went well] Debrief wrote findings at once'])
   })
 
-  test('a covered finding is skipped under all and commented when named', { options: { autoEval: false, redact: 'globex' } }, async ($, on) => {
+  test('a covered finding is skipped under all and commented when named', { options: { redact: 'globex' } }, async ($, on) => {
     const covered = JSON.stringify([{ number: 9, title: 'Accepted row stayed owed forever', body: '**Surface:** /delegation accept' }])
     const w = world(on, { files, dirs, run: argv => (argv[2] === 'list' ? { exitCode: 0, stdout: covered } : ghRun(argv)) })
     await $.session.start(sessionStart)
@@ -395,7 +395,7 @@ describe('MOD-7: /delegation debrief post', () => {
     expect(w.runs.filter(r => isWrite(r.argv)).map(r => r.argv.slice(0, 5))).toContainEqual(['gh', 'issue', 'comment', '9', '--repo'])
   })
 
-  test('MOD-10: post with two mod findings and one host finding lists two and says one set aside; it files only the two', { options: { autoEval: false, redact: 'globex' } }, async ($, on) => {
+  test('MOD-10: post with two mod findings and one host finding lists two and says one set aside; it files only the two', { options: { redact: 'globex' } }, async ($, on) => {
     const host = one({ surface: 'permission classifier', title: 'The classifier denied a read' })
     const withHost = JSON.stringify({ findings: JSON.parse(FILE).findings, host_findings: [host] })
     const w = world(on, { files: { [FINDINGS]: withHost, [REPO_FILE]: '{"issueRepo":"owner/mod"}' }, dirs, run: ghRun })
@@ -409,7 +409,7 @@ describe('MOD-7: /delegation debrief post', () => {
     expect(w.runs.filter(r => isWrite(r.argv))).toHaveLength(2)
   })
 
-  test('with issueRepo empty it says so and posts nothing', { options: { autoEval: false, redact: 'globex' } }, async ($, on) => {
+  test('with issueRepo empty it says so and posts nothing', { options: { redact: 'globex' } }, async ($, on) => {
     const w = world(on, { files: { [FINDINGS]: FILE, [REPO_FILE]: '{"issueRepo":""}' }, dirs, run: ghRun })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(delegation('debrief post 1'))).text)
@@ -417,7 +417,7 @@ describe('MOD-7: /delegation debrief post', () => {
     expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
   })
 
-  test('a body with a redact-list word is scrubbed at post time; nothing leaves with it', { options: { autoEval: false, redact: 'globex' } }, async ($, on) => {
+  test('a body with a redact-list word is scrubbed at post time; nothing leaves with it', { options: { redact: 'globex' } }, async ($, on) => {
     const dirty = JSON.stringify({ findings: [one({ body: 'Globex broke it' })] })
     const w = world(on, { files: { [FINDINGS]: dirty, [REPO_FILE]: '{"issueRepo":"owner/mod"}' }, dirs, run: ghRun })
     await $.session.start(sessionStart)
@@ -437,7 +437,7 @@ describe('MOD-7: /delegation debrief post', () => {
     w.files.set(`${root}/.claude-plugin/plugin.json`, text)
   }
 
-  test('MOD-18: with the redact list empty, post 1 runs no gh write and prints the set-redact line', { options: { autoEval: false } }, async ($, on) => {
+  test('MOD-18: with the redact list empty, post 1 runs no gh write and prints the set-redact line', async ($, on) => {
     const w = world(on, { files, dirs, run: ghRun })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(delegation('debrief post 1'))).text)
@@ -450,7 +450,7 @@ describe('MOD-7: /delegation debrief post', () => {
     expect(w.runs.some(r => isWrite(r.argv))).toBe(false)
   })
 
-  test('MOD-18: with the redact list set, post 1 files as before', { options: { autoEval: false, redact: 'globex' } }, async ($, on) => {
+  test('MOD-18: with the redact list set, post 1 files as before', { options: { redact: 'globex' } }, async ($, on) => {
     const w = world(on, { files, dirs, run: ghRun })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(delegation('debrief post 1'))).text)
@@ -459,7 +459,7 @@ describe('MOD-7: /delegation debrief post', () => {
     expect(out).toContain('#31')
   })
 
-  test('MOD-18: post alone with the redact list empty still shows the drafts, headed by the same warning', { options: { autoEval: false } }, async ($, on) => {
+  test('MOD-18: post alone with the redact list empty still shows the drafts, headed by the same warning', async ($, on) => {
     const w = world(on, { files, dirs, run: ghRun })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(delegation('debrief post'))).text)
@@ -469,7 +469,7 @@ describe('MOD-7: /delegation debrief post', () => {
     expect(w.runs.some(r => isWrite(r.argv))).toBe(false)
   })
 
-  test('MOD-18: post alone with the redact list set carries no warning', { options: { autoEval: false, redact: 'globex' } }, async ($, on) => {
+  test('MOD-18: post alone with the redact list set carries no warning', { options: { redact: 'globex' } }, async ($, on) => {
     world(on, { files, dirs, run: ghRun })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(delegation('debrief post'))).text)
@@ -477,7 +477,7 @@ describe('MOD-7: /delegation debrief post', () => {
     expect(out).toContain('[1] new')
   })
 
-  test('MOD-18: a repo file without issueRepo shows the mod\'s own tracker on /delegation, and one that names a repo shows only that', { options: { autoEval: false } }, async ($, on) => {
+  test('MOD-18: a repo file without issueRepo shows the mod\'s own tracker on /delegation, and one that names a repo shows only that', async ($, on) => {
     const w = world(on, { files: { [REPO_FILE]: '{"maxWorkers":2}' } })
     await $.session.start(sessionStart)
     await withManifest($, w)
@@ -491,7 +491,7 @@ describe('MOD-7: /delegation debrief post', () => {
     expect(String((await $.command.run(delegation(''))).text)).not.toContain('issues:')
   })
 
-  test('MOD-18: with no issueRepo in the repo file the default repo is the one gh is asked about, and a post goes to it', { options: { autoEval: false, redact: 'globex' } }, async ($, on) => {
+  test('MOD-18: with no issueRepo in the repo file the default repo is the one gh is asked about, and a post goes to it', { options: { redact: 'globex' } }, async ($, on) => {
     const w = world(on, { files: { [FINDINGS]: FILE, [REPO_FILE]: '{"maxWorkers":2}' }, dirs, run: ghRun })
     await $.session.start(sessionStart)
     await withManifest($, w)
@@ -502,7 +502,7 @@ describe('MOD-7: /delegation debrief post', () => {
     expect(gh.map(a => a[2])).toEqual(['list', 'create'])
   })
 
-  test('MOD-18: a manifest that names no repository leaves posting off, as before', { options: { autoEval: false, redact: 'globex' } }, async ($, on) => {
+  test('MOD-18: a manifest that names no repository leaves posting off, as before', { options: { redact: 'globex' } }, async ($, on) => {
     const w = world(on, { files: { [FINDINGS]: FILE }, dirs, run: ghRun })
     await $.session.start(sessionStart)
     await withManifest($, w, JSON.stringify({ name: 'chassis-delegation', version: '0.7.0' }))
@@ -524,7 +524,7 @@ describe('MOD-7: /delegation debrief post', () => {
     const finding = one({})
     const shown = (w: { appended: { text: string }[]; logs: string[] }) => [...w.appended.map(a => a.text), ...w.logs].join('\n')
 
-    test('the hand-back prints the proposals after the findings lines', { options: { autoEval: false } }, async ($, on) => {
+    test('the hand-back prints the proposals after the findings lines', async ($, on) => {
       const w = world(on, { listAgents: true, files: { [DEBRIEF]: JSON.stringify({ summary: 'x', mod_findings: [finding], ...PROPOSALS }) } })
       await $.session.start(sessionStart)
       await $.command.run(delegation('debrief'))
@@ -539,7 +539,7 @@ describe('MOD-7: /delegation debrief post', () => {
       expect(w.files.get(FINDINGS) ?? '').not.toContain('Add a rule')
     })
 
-    test('proposals still print when there are no mod findings', { options: { autoEval: false } }, async ($, on) => {
+    test('proposals still print when there are no mod findings', async ($, on) => {
       const w = world(on, { listAgents: true, files: { [DEBRIEF]: JSON.stringify({ mod_findings: [], ...PROPOSALS }) } })
       await $.session.start(sessionStart)
       await $.command.run(delegation('debrief'))
@@ -549,7 +549,7 @@ describe('MOD-7: /delegation debrief post', () => {
       expect(text.indexOf('proposals: 2')).toBeGreaterThan(text.indexOf('no findings'))
     })
 
-    test('a debrief with none prints no proposals line', { options: { autoEval: false } }, async ($, on) => {
+    test('a debrief with none prints no proposals line', async ($, on) => {
       const w = world(on, { listAgents: true, files: { [DEBRIEF]: JSON.stringify({ mod_findings: [finding], proposed_harness_changes: [], harness_gaps: [], stale_memory: [] }) } })
       await $.session.start(sessionStart)
       await $.command.run(delegation('debrief'))
@@ -557,7 +557,7 @@ describe('MOD-7: /delegation debrief post', () => {
       expect(shown(w)).not.toContain('proposals:')
     })
 
-    test('/delegation debrief post shows the same block under the findings, from the debrief the findings file names', { options: { autoEval: false, redact: 'globex' } }, async ($, on) => {
+    test('/delegation debrief post shows the same block under the findings, from the debrief the findings file names', { options: { redact: 'globex' } }, async ($, on) => {
       const named = JSON.stringify({ debrief: DEBRIEF, modVersion: '0.7.0', scrubbed: true, findings: [finding] })
       const w = world(on, { files: { [FINDINGS]: named, [DEBRIEF]: JSON.stringify({ mod_findings: [finding], ...PROPOSALS }), [REPO_FILE]: '{"issueRepo":"owner/mod"}' }, dirs, run: ghRun })
       await $.session.start(sessionStart)
@@ -628,9 +628,8 @@ describe('MOD-7: /delegation debrief post', () => {
     const DJSON = JSON.stringify({ mod_findings: [], proposed_harness_changes: [{ target: 'CLAUDE.md', rationale: 'r1', proposed_diff_summary: SUMMARY }, { target: 'memory/x.md', rationale: 'r2', proposed_diff_summary: 'Note that the verdict row is read first.' }] })
     const adirs = { [FOLDER]: ['2026-10-10-mod-run.json', '2026-10-10-mod-run.findings.json'] }
     const afiles = () => ({ [DEBRIEF]: DJSON, [FINDINGS]: JSON.stringify({ debrief: DEBRIEF, modVersion: '0.7.0', scrubbed: true, findings: [], host_findings: [] }) })
-    const O = { options: { autoEval: false } }
 
-    test('apply lists the latest debrief proposals numbered with a status', O, async ($, on) => {
+    test('apply lists the latest debrief proposals numbered with a status', async ($, on) => {
       world(on, { files: afiles(), dirs: adirs })
       await $.session.start(sessionStart)
       const out = String((await $.command.run(delegation('debrief apply'))).text)
@@ -638,13 +637,13 @@ describe('MOD-7: /delegation debrief post', () => {
       expect(out).toContain('[2] memory/x.md')
     })
 
-    test('apply with none prints no proposals in <debrief path>', O, async ($, on) => {
+    test('apply with none prints no proposals in <debrief path>', async ($, on) => {
       world(on, { files: { [DEBRIEF]: JSON.stringify({ proposed_harness_changes: [] }) }, dirs: { [FOLDER]: ['2026-10-10-mod-run.json'] } })
       await $.session.start(sessionStart)
       expect(String((await $.command.run(delegation('debrief apply'))).text)).toBe(`no proposals in ${DEBRIEF}`)
     })
 
-    test('apply 2 prints it in full with one instruction block; an unknown n prints one line', O, async ($, on) => {
+    test('apply 2 prints it in full with one instruction block; an unknown n prints one line', async ($, on) => {
       const w = world(on, { files: afiles(), dirs: adirs })
       await $.session.start(sessionStart)
       const out = String((await $.command.run(delegation('debrief apply 2'))).text)
@@ -656,7 +655,7 @@ describe('MOD-7: /delegation debrief post', () => {
       expect(w.files.get(FINDINGS) ?? '').not.toContain('proposals_status')
     })
 
-    test('apply 2 done <note> writes proposals_status and the list shows it', O, async ($, on) => {
+    test('apply 2 done <note> writes proposals_status and the list shows it', async ($, on) => {
       const w = world(on, { files: afiles(), dirs: adirs })
       await $.session.start(sessionStart)
       await $.command.run(delegation('debrief apply 2 done fixed in memory'))
@@ -670,7 +669,7 @@ describe('MOD-7: /delegation debrief post', () => {
       expect(String((await $.command.run(delegation('debrief apply'))).text)).toContain('dismissed: not worth it')
     })
 
-    test('the next debrief prompt carries already done: / dismissed: for a settled summary', O, async ($, on) => {
+    test('the next debrief prompt carries already done: / dismissed: for a settled summary', async ($, on) => {
       const w = world(on, { listAgents: true, files: afiles(), dirs: adirs })
       await $.session.start(sessionStart)
       await $.command.run(delegation('debrief apply 1 done'))
@@ -681,7 +680,7 @@ describe('MOD-7: /delegation debrief post', () => {
       expect(prompt).toContain('dismissed: Note that the verdict row is read first.')
     })
 
-    test('the state section carries the open-proposals line while one is open and not after', O, async ($, on) => {
+    test('the state section carries the open-proposals line while one is open and not after', async ($, on) => {
       world(on, { files: afiles(), dirs: adirs })
       await $.session.start(sessionStart)
       const state = async () => (await $.prompt.compose(composeInput(['Agent']))).sections.find(s => s.id === 'chassis-delegation:state')?.text ?? ''

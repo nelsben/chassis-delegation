@@ -22,7 +22,7 @@ const shown = (w: { appended: { text: string }[]; logs: string[] }) => [...w.app
 const verdict = (task: string, at: number) => ({ task, attempt: 1, verdict: 'consistent', line: `${task} consistent`, at })
 
 describe('MOD-137: /delegation debrief ingest', () => {
-  test('writes a findings file from the note and prints the lines; debrief post then lists them', { options: { autoEval: false, autoDebrief: false } }, async ($, on) => {
+  test('writes a findings file from the note and prints the lines; debrief post then lists them', { options: { autoDebrief: false } }, async ($, on) => {
     const w = world(on, { files: { [`${ROOT}/note.md`]: NOTE, [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ issueRepo: "acme/tool" }) } })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(delegation('debrief ingest note.md'))).text)
@@ -40,7 +40,7 @@ describe('MOD-137: /delegation debrief ingest', () => {
     expect(listed).toContain('The verifier counted a late hand-back as new work.')
   })
 
-  test('a note with no owner section writes nothing and says so', { options: { autoEval: false, autoDebrief: false } }, async ($, on) => {
+  test('a note with no owner section writes nothing and says so', { options: { autoDebrief: false } }, async ($, on) => {
     const w = world(on, { files: { [`${ROOT}/plain.md`]: '# Notes\n- nothing for you\n' } })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(delegation('debrief ingest plain.md'))).text)
@@ -53,7 +53,7 @@ describe('MOD-137: debriefMode notes at a clean stop', () => {
   const BC = `${HOME}/.claude/harness/breadcrumbs/sess-1.jsonl`
   const crumbs = Array.from({ length: 40 }, (_, i) => `{"ts":${i},"kind":"correction","detail":"x"}`).join('\n') + '\n'
 
-  test('the idle clean stop appends the prompt row and spawns no agent, once per round', { options: { autoEval: false } }, async ($, on) => {
+  test('the idle clean stop appends the prompt row and spawns no agent, once per round', async ($, on) => {
     const w = world(on, { files: { [BC]: crumbs }, listAgents: true, store: { 'delegation.recent.sess-1': [verdict('T-1', NOW - 40 * MIN), verdict('T-2', NOW - 30 * MIN)] } })
     await $.session.start(sessionStart)
     await $.turn.complete(mainTurn())
@@ -67,7 +67,7 @@ describe('MOD-137: debriefMode notes at a clean stop', () => {
     expect(w.spawns).toHaveLength(0)
   })
 
-  test('autoDebrief false silences it', { options: { autoEval: false, autoDebrief: false } }, async ($, on) => {
+  test('autoDebrief false silences it', { options: { autoDebrief: false } }, async ($, on) => {
     const w = world(on, { files: { [BC]: crumbs }, listAgents: true, store: { 'delegation.recent.sess-1': [verdict('T-1', NOW - 40 * MIN)] } })
     await $.session.start(sessionStart)
     await $.turn.complete(mainTurn())

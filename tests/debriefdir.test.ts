@@ -11,7 +11,6 @@ const REPO_FILE = `${ROOT}/.chassis-delegation.json`
 const finding = { kind: 'went_wrong', surface: '/delegation debrief', fault_class: 'bug', severity: 'P2', title: 'Post could not see the harness folder', body: 'It answered no findings.', evidence: ['e1'] }
 const ISSUES = JSON.stringify([])
 const ghRun = (argv: string[]) => (argv[0] === 'gh' && argv[2] === 'list' ? { exitCode: 0, stdout: ISSUES } : { exitCode: 0, stdout: '' })
-const O = { options: { autoEval: false } }
 const PROPOSALS = { proposed_harness_changes: [{ target: 'CLAUDE.md', rationale: 'r1', proposed_diff_summary: 'Add a rule about the harness folder.' }] }
 
 const MINE = `${HARNESS}/2026-10-15-mine.json`
@@ -25,7 +24,7 @@ const mineFiles = () => ({
 })
 
 describe('MOD-80: the by-hand doors read the harness folder', () => {
-  test('the record names the harness debrief: debrief post shows its findings', O, async ($, on) => {
+  test('the record names the harness debrief: debrief post shows its findings', async ($, on) => {
     world(on, { files: mineFiles(), dirs: { [HARNESS]: ['2026-10-15-mine.json', '2026-10-15-mine.findings.json'] }, run: ghRun, store: { 'delegation.debrief.sess-1': { lastAt: 1, watermark: 0, lines: 1, sessionId: 'sess-1', path: MINE } } })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(delegation('debrief post'))).text)
@@ -33,13 +32,13 @@ describe('MOD-80: the by-hand doors read the harness folder', () => {
     expect(out).toContain('Post could not see the harness folder')
   })
 
-  test('the record is gone: the harness file whose debrief names this session is still found', O, async ($, on) => {
+  test('the record is gone: the harness file whose debrief names this session is still found', async ($, on) => {
     world(on, { files: mineFiles(), dirs: { [HARNESS]: ['2026-10-15-mine.json', '2026-10-15-mine.findings.json'] }, run: ghRun })
     await $.session.start(sessionStart)
     expect(String((await $.command.run(delegation('debrief post'))).text)).toContain(MINE_F)
   })
 
-  test('a newer harness findings file from another session is ignored and the refusal names both folders', O, async ($, on) => {
+  test('a newer harness findings file from another session is ignored and the refusal names both folders', async ($, on) => {
     const files = { [REPO_FILE]: '{"issueRepo":"owner/mod"}', [OTHER]: JSON.stringify({ session_id: 'sess-other' }), [OTHER_F]: JSON.stringify({ debrief: OTHER, findings: [finding] }) }
     world(on, { files, dirs: { [HARNESS]: ['2026-10-16-other.json', '2026-10-16-other.findings.json'] }, run: ghRun })
     await $.session.start(sessionStart)
@@ -47,14 +46,14 @@ describe('MOD-80: the by-hand doors read the harness folder', () => {
     expect(out).toBe(`debrief post: no findings file for this session; looked in ${REPO}/, ${HARNESS}/ (only this session's debriefs) and this session's debrief record. Run /delegation debrief first.`)
   })
 
-  test('a repo-folder file is still found as before', O, async ($, on) => {
+  test('a repo-folder file is still found as before', async ($, on) => {
     const R = `${REPO}/2026-10-10-mod-run.findings.json`
     world(on, { files: { [REPO_FILE]: '{"issueRepo":"owner/mod"}', [R]: JSON.stringify({ debrief: 'x', findings: [finding] }) }, dirs: { [REPO]: ['2026-10-10-mod-run.findings.json'] }, run: ghRun })
     await $.session.start(sessionStart)
     expect(String((await $.command.run(delegation('debrief post'))).text)).toContain(R)
   })
 
-  test('debrief apply lists a harness-folder debrief\'s proposals', O, async ($, on) => {
+  test('debrief apply lists a harness-folder debrief\'s proposals', async ($, on) => {
     world(on, { files: mineFiles(), dirs: { [HARNESS]: ['2026-10-15-mine.json', '2026-10-15-mine.findings.json'] } })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(delegation('debrief apply'))).text)
@@ -62,7 +61,7 @@ describe('MOD-80: the by-hand doors read the harness folder', () => {
     expect(out).toContain('[1] CLAUDE.md')
   })
 
-  test('apply with nothing names the folders it looked in', O, async ($, on) => {
+  test('apply with nothing names the folders it looked in', async ($, on) => {
     world(on, { files: {}, dirs: {} })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(delegation('debrief apply'))).text)

@@ -159,7 +159,7 @@ describe('MOD-12 (#22): the brain spawns, the mod shapes', () => {
     expect(records(w, 'BE-101')[0]).toMatchObject({ attempt: 1, verdict: 'no-report' })
   })
 
-  test('#22 evidence: a worker the mod spawns itself (the old path, kept here in a helper) is stepped past by the mod’s hooks, as the engine documents', { options: { autoEval: false, autoDebrief: false } }, async ($, on) => {
+  test('#22 evidence: a worker the mod spawns itself (the old path, kept here in a helper) is stepped past by the mod’s hooks, as the engine documents', { options: { autoDebrief: false } }, async ($, on) => {
     const w = world(on, { run: onMain, listAgents: true })
     await $.session.start(sessionStart)
     // the old path: one of the mod's own hooks calls $.agent.spawn (spawnSelf); only the debrief and eval runners still do

@@ -250,7 +250,7 @@ describe('2C: the clean-stop debrief', () => {
   const BC = `${HOME}/.claude/harness/breadcrumbs/sess-1.jsonl`
   const DONE = `${HOME}/.claude/harness/breadcrumbs/sess-1.done`
   const SKILL = `${HOME}/.claude/commands/debrief.md`
-  const NO_EVAL = { options: { autoEval: false, debriefMode: 'transcript' } }
+  const NO_EVAL = { options: { debriefMode: 'transcript' } }
 
   test('20 idle minutes at a clean stop: a sonnet agent runs the debrief skill; its path is toasted; never twice', NO_EVAL, async ($, on) => {
     const w = world(on, { files: { [BC]: crumbs(40), [DONE]: '10\n', [SKILL]: '# debrief' }, listAgents: true })
@@ -359,7 +359,7 @@ describe('2C: the clean-stop debrief', () => {
     expect(w.store.get('delegation.debrief.sess-1')).toMatchObject({ mode: 'events', lines: 5, watermark: 0 })
   })
 
-  test('autoDebrief off: nothing', { options: { autoEval: false, autoDebrief: false } }, async ($, on) => {
+  test('autoDebrief off: nothing', { options: { autoDebrief: false } }, async ($, on) => {
     const w = world(on, { files: { [BC]: crumbs(40) } })
     await $.turn.complete(mainTurn())
     await w.clock.advance(60 * MIN)
@@ -411,7 +411,7 @@ describe('2D: the eval trigger', () => {
 })
 
 describe('2E: compaction and the system prompt', () => {
-  const OFF = { options: { autoDebrief: false, autoEval: false } }
+  const OFF = { options: { autoDebrief: false } }
 
   test('session.compact keeps the given instructions and adds KEEP VERBATIM with the live delegation state', OFF, async ($, on) => {
     const w = world(on, { listAgents: true })

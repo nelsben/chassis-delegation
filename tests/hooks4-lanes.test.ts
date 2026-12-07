@@ -401,7 +401,7 @@ describe('MOD-28: the mod reads its templates once, at load, and says when the f
     expect(w.toasts.filter(t => t.includes('brief.md'))).toHaveLength(1)
   })
 
-  test('the debrief agent is given the loaded debrief.md in its prompt, not a path to read in the folder', { options: { autoEval: false, autoDebrief: false } }, async ($, on) => {
+  test('the debrief agent is given the loaded debrief.md in its prompt, not a path to read in the folder', { options: { autoDebrief: false } }, async ($, on) => {
     const w = world(on, { listAgents: true })
     await $.session.start(sessionStart)
     const root = await rootOf($)
@@ -413,7 +413,7 @@ describe('MOD-28: the mod reads its templates once, at load, and says when the f
     expect(prompt).not.toContain('exactly as written in')
   })
 
-  test('a debrief.md that cannot be read: /delegation debrief says so and starts nothing, claiming no watermark', { options: { autoEval: false, autoDebrief: false } }, async ($, on) => {
+  test('a debrief.md that cannot be read: /delegation debrief says so and starts nothing, claiming no watermark', { options: { autoDebrief: false } }, async ($, on) => {
     const w = world(on, { listAgents: true, noDebriefTemplate: true })
     await $.session.start(sessionStart)
     expect(w.toasts.filter(t => t.includes('debrief.md'))).toHaveLength(1)
@@ -474,7 +474,7 @@ describe('MOD-31: after a debrief, the mod asks whether to post its findings', (
   const files = (findings: unknown[], extra: Record<string, unknown> = {}) => ({ [DEBRIEF]: JSON.stringify({ summary: 'x', mod_findings: findings, ...extra }), [REPO_FILE]: '{"issueRepo":"owner/mod"}' })
   const QUESTION = 'post 2 findings to owner/mod? say yes to post them all, scrubbed, or name some (/delegation debrief post 1,3); nothing is posted without a yes'
 
-  test('unset (ask): the hand-back ends with the question naming 2, runs no gh issue create, and the state section carries the ask-once line', { options: { autoEval: false, redact: 'globex', wakeOnVerdict: true } }, async ($, on) => {
+  test('unset (ask): the hand-back ends with the question naming 2, runs no gh issue create, and the state section carries the ask-once line', { options: { redact: 'globex', wakeOnVerdict: true } }, async ($, on) => {
     nextIssue = 40
     const w = world(on, { listAgents: true, files: files(two), run: ghRun })
     await handBack($, w)
@@ -487,7 +487,7 @@ describe('MOD-31: after a debrief, the mod asks whether to post its findings', (
     expect(w.submitted.map(s => s.text)).toContain(QUESTION)
   })
 
-  test('MOD-62: the question lands in an open turn and a main-loop step follows: no wake is submitted', { options: { autoEval: false, redact: 'globex', wakeOnVerdict: true } }, async ($, on) => {
+  test('MOD-62: the question lands in an open turn and a main-loop step follows: no wake is submitted', { options: { redact: 'globex', wakeOnVerdict: true } }, async ($, on) => {
     const w = world(on, { listAgents: true, files: files(two), run: ghRun })
     const mainEnd = () => ({ answer: 'ok', durationMs: 10, isAborted: false, turnId: 'turn-main', reason: 'answer' }) as never
     await $.session.start(sessionStart)
@@ -501,7 +501,7 @@ describe('MOD-31: after a debrief, the mod asks whether to post its findings', (
     expect(w.debugLogs.some(l => l.includes('wake skipped: row read in the turn'))).toBe(true)
   })
 
-  test('MOD-62: the same question with no later main-loop step is submitted at the turn\'s end', { options: { autoEval: false, redact: 'globex', wakeOnVerdict: true } }, async ($, on) => {
+  test('MOD-62: the same question with no later main-loop step is submitted at the turn\'s end', { options: { redact: 'globex', wakeOnVerdict: true } }, async ($, on) => {
     const w2 = world(on, { listAgents: true, files: files(two), run: ghRun })
     const mainEnd = () => ({ answer: 'ok', durationMs: 10, isAborted: false, turnId: 'turn-main', reason: 'answer' }) as never
     await $.session.start(sessionStart)
@@ -512,14 +512,14 @@ describe('MOD-31: after a debrief, the mod asks whether to post its findings', (
     expect(w2.submitted.map(s => s.text)).toContain(QUESTION)
   })
 
-  test('ask with wakeOnVerdict off: the question is printed and nothing is submitted', { options: { autoEval: false, redact: 'globex', wakeOnVerdict: false } }, async ($, on) => {
+  test('ask with wakeOnVerdict off: the question is printed and nothing is submitted', { options: { redact: 'globex', wakeOnVerdict: false } }, async ($, on) => {
     const w = world(on, { listAgents: true, files: files(two), run: ghRun })
     await handBack($, w)
     expect(shown(w)).toContain(QUESTION)
     expect(w.submitted).toEqual([])
   })
 
-  test('host findings and proposals are not in the question; a covered finding is not counted', { options: { autoEval: false, redact: 'globex' } }, async ($, on) => {
+  test('host findings and proposals are not in the question; a covered finding is not counted', { options: { redact: 'globex' } }, async ($, on) => {
     const host = one({ surface: 'the host app', title: 'Host thing broke' })
     const covered = JSON.stringify([{ number: 4, title: 'Accepted row stayed owed again', body: '**Surface:** /delegation accept' }])
     const w = world(on, { listAgents: true, files: files([...two, host], { proposed_harness_changes: [{ target: 'CLAUDE.md', proposed_diff_summary: 'x' }] }), run: (argv: string[]) => (argv[0] === 'gh' && argv[2] === 'list' ? { exitCode: 0, stdout: covered } : ghRun(argv)) })
@@ -528,7 +528,7 @@ describe('MOD-31: after a debrief, the mod asks whether to post its findings', (
     expect(rows[rows.length - 1]).toContain('post 1 findings to owner/mod?')
   })
 
-  test('auto: exactly two gh issue create calls, both printed, the numbers recorded; no question', { options: { autoEval: false, redact: 'globex', postFindings: 'auto' } }, async ($, on) => {
+  test('auto: exactly two gh issue create calls, both printed, the numbers recorded; no question', { options: { redact: 'globex', postFindings: 'auto' } }, async ($, on) => {
     nextIssue = 40
     const w = world(on, { listAgents: true, files: files(two), run: ghRun })
     await handBack($, w)
@@ -540,7 +540,7 @@ describe('MOD-31: after a debrief, the mod asks whether to post its findings', (
     expect(JSON.parse(w.files.get(FINDINGS) ?? '{}').findings.map((f: { issue?: number }) => f.issue)).toEqual([40, 41])
   })
 
-  test('auto posts at most 5 per debrief and says how many stay drafts', { options: { autoEval: false, redact: 'globex', postFindings: 'auto' } }, async ($, on) => {
+  test('auto posts at most 5 per debrief and says how many stay drafts', { options: { redact: 'globex', postFindings: 'auto' } }, async ($, on) => {
     nextIssue = 40
     const seven = Array.from({ length: 7 }, (_, i) => one({ surface: '/delegation accept', title: `Distinct finding number ${i} alpha${i}` }))
     const w = world(on, { listAgents: true, files: files(seven), run: ghRun })
@@ -549,7 +549,7 @@ describe('MOD-31: after a debrief, the mod asks whether to post its findings', (
     expect(shown(w)).toContain('2 more stay drafts')
   })
 
-  test('auto with the redact list empty posts nothing, prints the set-redact line and asks', { options: { autoEval: false, postFindings: 'auto' } }, async ($, on) => {
+  test('auto with the redact list empty posts nothing, prints the set-redact line and asks', { options: { postFindings: 'auto' } }, async ($, on) => {
     const w = world(on, { listAgents: true, files: files(two), run: ghRun })
     await handBack($, w)
     expect(w.runs.filter(r => isCreate(r.argv))).toHaveLength(0)
@@ -557,7 +557,7 @@ describe('MOD-31: after a debrief, the mod asks whether to post its findings', (
     expect(shown(w)).toContain(QUESTION)
   })
 
-  test('off: no question, no posting, the drafts are still listed', { options: { autoEval: false, redact: 'globex', postFindings: 'off' } }, async ($, on) => {
+  test('off: no question, no posting, the drafts are still listed', { options: { redact: 'globex', postFindings: 'off' } }, async ($, on) => {
     const w = world(on, { listAgents: true, files: files(two), run: ghRun })
     await handBack($, w)
     expect(w.runs.filter(r => isCreate(r.argv))).toHaveLength(0)
@@ -568,7 +568,7 @@ describe('MOD-31: after a debrief, the mod asks whether to post its findings', (
     expect(section?.text ?? '').not.toContain('Ask the person once')
   })
 
-  test('/delegation prints the post findings line beside the issues line', { options: { autoEval: false, postFindings: 'auto' } }, async ($, on) => {
+  test('/delegation prints the post findings line beside the issues line', { options: { postFindings: 'auto' } }, async ($, on) => {
     world(on, { files: { [REPO_FILE]: '{"issueRepo":"owner/mod"}' } })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(delegation(''))).text)
