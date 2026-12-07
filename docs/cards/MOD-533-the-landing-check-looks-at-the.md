@@ -68,6 +68,17 @@ Under `### Fixed`:
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 3,000 bytes; the added bytes are the target lookup and the two routes for another repo.
 - `tests/landtarget.test.ts` also holds: in the session's own repo with `baseRef` set to another branch, the cherry-mark log is still run with `HEAD...<sha>`, and a `=` mark with no `>` retires the row. The `MOD-101` tests in `tests/hooks2-spend.test.ts` pass unchanged.
 
+## Testing
+
+- Planned: tests/landtarget.test.ts: with baseRef naming a branch that is not main, an owed row whose commit is an ancestor of that branch retires
+- Red test: failed before the change (.delegation/MOD-533/red-2.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2591 pass, 0 fail, 1359 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2472 pass, 0 fail, Ran 2472 tests across 133 files. [88.13s] · 88 s · verify pass reused at merge
+- Test files changed: 3 (tests/hooks4-store.test.ts, tests/landtarget.test.ts, tests/node/landingref.node.mjs); tests added: 18
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line of hooks/register.ts and hooks/lib/mergecmd.ts at a6fa9c2. The landing check now reads the configured target in each repo: `landingRef` is built on `mergeTarget` and reads a local-only branch as the local branch; `branchProbes` is shared by the merge command and the landing check, with the same refs and timeouts as the code it replaced; `retireProbe` holds no `origin/main` outside comments; the session's own repo keeps `HEAD...<sha>` for the patch route; a task for another local repo is checked in that repo by all three routes, with the card read falling back to the session repo's target. The per-sweep map is filled only while a sweep runs and cleared when the last one ends. Attempt 1 was lost to a host permission-check outage, not to the work. The first review refuted one line: the worker changed a second assertion of one test in tests/hooks4-store.test.ts (the session folder's command list, empty before, now holds the one card listing). That change follows the card's own Decided; the card had named only the first assertion. Card and brief corrected, the same commit re-judged: consistent, review 19 confirmed, 0 refuted. Gates at the sha: validate, typecheck, node 2591, engine 2472. hooks/register.ts 671,859 to 674,647 bytes.
