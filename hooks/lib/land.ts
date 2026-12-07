@@ -8,7 +8,7 @@ export const LAND_TYPES = ['feature', 'epic', 'story', 'task', 'bug', 'spike'] a
 export type LandType = (typeof LAND_TYPES)[number]
 export const LAND_USAGE = `usage: /delegation land <${LAND_TYPES.join('|')}> <title> [--parent <n>] [--supersedes <n>] [--paths a,b] [--note <text>] [--closed <evidence>] [--dry-run] [--confirm] [--no-project]; type is one of ${LAND_TYPES.join(', ')}; --closed files the issue and closes it at once with the evidence text; --parent and --supersedes are whole numbers 1 or more; --confirm files the issue when the landAuto option is off`
 
-export type LandArgs = { type: LandType; title: string; parent?: number; /** MOD-200: the issue this one replaces; it is closed `superseded by #n` once this is filed. */ supersedes?: number; paths: string[]; note?: string; dryRun?: boolean; /** MOD-205: with landAuto off, true files; otherwise land only shows the issue. */ confirm?: boolean; /** MOD-218: skip the Project item-add for this call only. */ noProject?: boolean; /** MOD-214: evidence the work was done before filing; the issue is closed at once with it. */ closed?: string }
+export type LandArgs = { type: LandType; title: string; parent?: number; /** MOD-200: the issue this one replaces; it is closed `superseded by #n` once this is filed. */ supersedes?: number; paths: string[]; note?: string; dryRun?: boolean; /** MOD-205: true files; otherwise land only shows the issue. */ confirm?: boolean; /** MOD-218: skip the Project item-add for this call only. */ noProject?: boolean; /** MOD-214: evidence the work was done before filing; the issue is closed at once with it. */ closed?: string }
 
 /** Words of the text; a double-quoted run is one word (the quotes dropped). */
 function words(text: string): { w: string; quoted: boolean }[] {
@@ -85,7 +85,7 @@ export function parseLandArgs(text: string): LandArgs | { error: string } {
 export const LAND_TOOL = {
   name: 'land',
   description:
-    'Files a GitHub issue in this repo for work that came up mid-session, labelled type:<type>, under the parent issue when one is given, and added to the configured Project (the project option). The body is written first under .delegation/landed/ and redacted; the issue number is written back to that file. With dryRun: true it only writes the body and prints the gh line, and files nothing. Unless the landAuto option is on (it is off by default) it also files nothing until it is called again with confirm: true. Nothing is dispatched and no card is written.',
+    'Files a GitHub issue in this repo for work that came up mid-session, labelled type:<type>, under the parent issue when one is given, and added to the configured Project (the project option). The body is written first under .delegation/landed/ and redacted; the issue number is written back to that file. With dryRun: true it only writes the body and prints the gh line, and files nothing. It also files nothing until it is called again with confirm: true. Nothing is dispatched and no card is written.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -98,7 +98,7 @@ export const LAND_TOOL = {
       dryRun: { type: 'boolean', description: 'true: write the body and print the gh line only; file nothing.' },
       project: { type: 'boolean', description: 'false: do not add this issue to the configured Project (this call only). Omit or true: add it as the project option says.' },
       closed: { type: 'string', description: 'Optional: evidence that the work was already done before filing (for a backfill). The issue is filed as usual, then closed at once with the comment `done before filing: <evidence>`.' },
-      confirm: { type: 'boolean', description: 'true only after the person has said yes to the issue shown; unless the landAuto option is on (off by default) the call files nothing without it. Ignored when landAuto is on.' },
+      confirm: { type: 'boolean', description: 'true only after the person has said yes to the issue shown; without it the call shows the issue and files nothing.' },
     },
     required: ['type', 'title'],
     additionalProperties: false,

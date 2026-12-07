@@ -562,8 +562,6 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       finishSkip: eff.finishSkip,
       early: eff.early,
       wakeOnVerdict: o.wakeOnVerdict === true,
-      landNudge: o.landNudge !== false,
-      landAuto: o.landAuto === true || o.landAuto === 'on',
       allowFable: o.allowFable === true || o.allowFable === 'on',
       postFindings: parsePostMode(o.postFindings),
       readyFallbackMs: parseReadyFallbackMinutes(o.readyFallbackMinutes) * MIN_MS,
@@ -4684,7 +4682,7 @@ async function finishRecord($: Host, o: { root: string; session: string; cards: 
     }
   }
   // MOD-201: a finish that leaves an ancestor with open sub-issues sets the lead (MOD-286: the first one left open); one that closes them all sets none
-  if (cfg.landNudge && cardIssue !== undefined && cardParent !== undefined) {
+  if (cardIssue !== undefined && cardParent !== undefined) {
     const left = parentNudge(cardParent, cardIssue, siblings, above)
     await settleReminders($, { on: 'lineSet', name: 'parentNudge' })
     parentLine = left ? nudgeLine('parent', left) : undefined
@@ -5432,7 +5430,7 @@ async function landWith($: Host, a: LandArgs | { error: string }): Promise<strin
   let name = ''
   let alreadyFiled: { number: number; url: string; closed?: boolean } | undefined
   let mayBeFiled: { number: number; url: string } | undefined
-  const filing = cfg.landAuto || a.confirm === true
+  const filing = a.confirm === true
   if (!a.dryRun && ownerRepo) {
     let same: { name: string; text: string } | undefined
     for (let n = 1; ; n++) {
@@ -5487,8 +5485,8 @@ async function landWith($: Host, a: LandArgs | { error: string }): Promise<strin
   const closeArgv = (newNumber: string): string[] | undefined => (a.supersedes !== undefined && ownerRepo ? ['gh', 'issue', 'close', String(a.supersedes), '--repo', ownerRepo, '--comment', superseded(Number(newNumber), supersedeNote)] : undefined)
   const supersedeLine = a.supersedes !== undefined && ownerRepo ? [`gh issue close ${a.supersedes} --repo ${ownerRepo} --comment ${shellWord(`superseded by #<new>: ${supersedeNote}`)}`] : []
   if (a.dryRun || !ownerRepo) return [file, ghLine, ...closedLine, ...supersedeLine, ...hintLine, 'nothing was filed or dispatched'].join('\n')
-  // MOD-205: landAuto off shows the issue and files only when asked again with confirm
-  if (!cfg.landAuto && a.confirm !== true) return [file, `title: ${title}`, `type: ${a.type}`, `parent: ${a.parent ?? 'none'}`, ghLine, ...closedLine, ...supersedeLine, ...hintLine, ...(mayBeFiled ? [`may already be filed #${mayBeFiled.number} ${mayBeFiled.url} (checked on confirm)`] : []), 'nothing filed: landAuto is off; call land again with confirm: true once the person says yes'].join('\n')
+  // MOD-205: land shows the issue and files only when asked again with confirm
+  if (a.confirm !== true) return [file, `title: ${title}`, `type: ${a.type}`, `parent: ${a.parent ?? 'none'}`, ghLine, ...closedLine, ...supersedeLine, ...hintLine, ...(mayBeFiled ? [`may already be filed #${mayBeFiled.number} ${mayBeFiled.url} (checked on confirm)`] : []), 'nothing filed: call land again with confirm: true once the person says yes'].join('\n')
   const r = await fileOne($, { root, ownerRepo, file, body, title, type: a.type, ...(a.parent !== undefined ? { parent: a.parent } : {}) })
   if ('failed' in r) return [file, `gh issue create failed; the line it tried: ${ghLine}`, `gh said: ${r.failed === '' ? '(nothing on stderr)' : r.failed}`, ...hintLine].join('\n')
   const projectLines = await addToProject($, root, r.issue.url, a.noProject === true)
@@ -11908,9 +11906,9 @@ export const register: Register = (on, opts) => {
       driveWatch = emptyWatch()
       await settleReminders($, { on: 'turnEnd', stalled: [...waitStates].filter(([, v]) => v.stalled).map(([id]) => id) })
       // MOD-201: a flagged prompt and no land, land_plan or card call since: the lead goes up
-      if (landPending && cfg.landNudge) {
+      if (landPending) {
         landPending = undefined
-        landLine = nudgeLine('prompt', cfg.landAuto)
+        landLine = nudgeLine('prompt')
         await raiseReminder($, 'landNudge')
         redraw($)
       }
@@ -11988,7 +11986,7 @@ export const register: Register = (on, opts) => {
       await settleReminders($, { on: 'prompt' })
       const had = landLine !== undefined
       landLine = undefined
-      landPending = cfg.landNudge && describesWork(e.text) ? { text: e.text.slice(0, 80), at: await now($) } : undefined
+      landPending = describesWork(e.text) ? { text: e.text.slice(0, 80), at: await now($) } : undefined
       if (had) redraw($)
     }
     return next(e)
@@ -12284,7 +12282,7 @@ export const register: Register = (on, opts) => {
     try {
       const view = cfg.dashboardBand ? (await liveModel($)).view : undefined
       const live = view && isActive(view) ? view : undefined
-      const nudge = cfg.landNudge ? (landLine ?? parentLine) : undefined
+      const nudge = landLine ?? parentLine
       if (!live && !nudge) return next(e)
       const p = { surface: e.surface, t: $.ui.resolve(e) } as PaneTable
       const scheme = pickScheme(e)

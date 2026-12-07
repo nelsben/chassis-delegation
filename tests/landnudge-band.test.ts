@@ -3,7 +3,7 @@ import { test } from './harness'
 import { world, sessionStart, bandProps, ROOT, NOW } from './harness'
 
 // MOD-201: the band draws the nudge line alone, and last beside the live view.
-const LINE = 'lead: land this as an issue (land or land_plan) or say it is not work'
+const LINE = "lead: propose landing this as an issue (land shows it; file on the person's yes) or say it is not work"
 const PROMPT = 'the merge button is broken on dark mode'
 const land = { tool: 'mcp__chassis-delegation__land', type: 'bug', title: 'x', dryRun: true }
 const mount = async ($: any, props = bandProps()) => {
@@ -18,17 +18,17 @@ const submit = async ($: any, on: any) => {
 }
 
 describe('MOD-201: the nudge line in the band', () => {
-  test('flagged prompt, turn ends with no land call: the line draws alone, without the live view', { options: { landAuto: true } }, async ($, on) => {
+  test('flagged prompt, turn ends with no land call: the line draws alone, without the live view', async ($, on) => {
     world(on)
     await $.session.start(sessionStart)
     await $.prompt.submit({ text: PROMPT } as never)
-    expect(await (await mount($))?.find({ type: 'Text', text: /lead: land this/ })).toBeUndefined()
+    expect(await (await mount($))?.find({ type: 'Text', text: /lead: propose landing this/ })).toBeUndefined()
     await $.turn.complete({ turnId: 't1', answer: 'ok' } as never)
     const ui = await mount($)
     expect(await ui?.find({ type: 'Text', text: LINE })).toBeDefined()
   })
 
-  test('with the live view active the line is the last row of the band', { options: { landAuto: true } }, async ($, on) => {
+  test('with the live view active the line is the last row of the band', async ($, on) => {
     const w = world(on)
     await $.session.start(sessionStart)
     w.state.set('chassis-delegation.queue', [{ prompt: '', description: '', subagentType: 'general-purpose', task: 'T-3', at: 1 }])
@@ -51,7 +51,7 @@ describe('MOD-201: the nudge line in the band', () => {
 
 describe('MOD-210 (#302): a turn that drives an existing card stays quiet', () => {
   for (const tool of ['dispatch', 'verdict', 'merge']) {
-    test(`flagged prompt then a ${tool} call: no land line at the turn's end`, { options: { landAuto: true } }, async ($, on) => {
+    test(`flagged prompt then a ${tool} call: no land line at the turn's end`, async ($, on) => {
       world(on)
       await $.session.start(sessionStart)
       await $.prompt.submit({ text: PROMPT } as never)
@@ -65,7 +65,7 @@ describe('MOD-210 (#302): a turn that drives an existing card stays quiet', () =
     })
   }
 
-  test('flagged prompt with none of those calls still shows the line', { options: { landAuto: true } }, async ($, on) => {
+  test('flagged prompt with none of those calls still shows the line', async ($, on) => {
     world(on)
     await $.session.start(sessionStart)
     await $.prompt.submit({ text: PROMPT } as never)

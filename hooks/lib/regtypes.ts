@@ -196,10 +196,6 @@ export type Config = {
   early: string[]
   /** MOD-15: a verdict row is followed by a `$.prompt.submit`, a turn of the brain's own. MOD-64: off unless the option is true. */
   wakeOnVerdict: boolean
-  /** MOD-201: the two one-line leads in the band, for the brain; off records and draws neither. */
-  landNudge: boolean
-  /** MOD-205: on files at once; off shows the issue and files only on confirm: true. */
-  landAuto: boolean
   /** MOD-269: a card or reviewer that asks for fable runs on fable instead of opus. */
   allowFable: boolean
   /** MOD-31: ask | auto | off; /config only, never the (public, shared) repo file. */
