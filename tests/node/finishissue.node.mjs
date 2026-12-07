@@ -3,12 +3,24 @@ import { test, expect, describe } from './kit.mjs'
 
 const lib = () => import('../../hooks/lib/mergecmd.ts')
 
+describe('MOD-542: finishLines never prints the remote branch delete', () => {
+  test('a plain finish, a finish with a failed close and a release: no line holds --delete', async () => {
+    const { finishLines } = await lib()
+    const plain = finishLines({ branch: 'b' })
+    const failed = finishLines({ branch: 'b', issue: 12, ownerRepo: 'acme/widgets', pr: 34, closed: { task: { ok: false, why: 'HTTP 403' } } })
+    const release = finishLines({ branch: 'b', version: '1.2.3', loadedClone: '/c' })
+    expect(plain).toEqual([])
+    expect(failed).toEqual(["gh issue close 12 --repo acme/widgets --comment 'merged in #34' (close failed: HTTP 403)"])
+    expect(release).toEqual(['git tag -a v1.2.3 -m v1.2.3', 'git push origin v1.2.3', 'git -C /c pull --ff-only'])
+    for (const out of [plain, failed, release]) expect(out.some(l => l.includes('--delete'))).toBe(false)
+  })
+})
+
 describe('MOD-189: finishLines with an issue', () => {
   test('issue and pr: the close line comes first, the comment names the PR', async () => {
     const { finishLines } = await lib()
     expect(finishLines({ branch: 'agent/mod/MOD-1', issue: 12, ownerRepo: 'acme/widgets', pr: 34, sha: 'abcdef0123456789' })).toEqual([
       'gh issue close 12 --repo acme/widgets --comment \'merged in #34\'',
-      'git push origin --delete agent/mod/MOD-1',
     ])
   })
   test('issue and no pr: the comment names the first 7 of the sha', async () => {
@@ -19,13 +31,14 @@ describe('MOD-189: finishLines with an issue', () => {
     const { finishLines } = await lib()
     const out = finishLines({ branch: 'b', version: '1.2.3', issue: 12, parent: 7, ownerRepo: 'acme/widgets', pr: 34 })
     expect(out[0]).toBe("gh issue close 12 --repo acme/widgets --comment 'merged in #34'")
-    expect(out[1]).toBe('git push origin --delete b')
+    expect(out[1]).toBe('git tag -a v1.2.3 -m v1.2.3')
+    expect(out.some(l => l.includes('--delete'))).toBe(false)
     expect(out.at(-1)).toBe('# parent #7: gh issue view 7 --repo acme/widgets --json subIssuesSummary; close it by hand when every task is done')
   })
   test('neither: unchanged', async () => {
     const { finishLines } = await lib()
-    expect(finishLines({ branch: 'b' })).toEqual(['git push origin --delete b'])
-    expect(finishLines({ branch: 'b', issue: 12 })).toEqual(['git push origin --delete b'])
+    expect(finishLines({ branch: 'b' })).toEqual([])
+    expect(finishLines({ branch: 'b', issue: 12 })).toEqual([])
   })
   test('MOD-195: siblings all closed but the task: the parent close line follows the task close line', async () => {
     const { finishLines } = await lib()
@@ -33,7 +46,6 @@ describe('MOD-189: finishLines with an issue', () => {
     expect(out).toEqual([
       "gh issue close 12 --repo acme/widgets --comment 'merged in #34'",
       "gh issue close 7 --repo acme/widgets --comment 'all 2 tasks done'",
-      'git push origin --delete b',
     ])
   })
   test('MOD-195: a sibling still open: the comment names the open ones, no close line', async () => {
@@ -89,7 +101,7 @@ describe('MOD-286: finish walks up the tree', () => {
     const { finishLines } = await lib()
     const chain = [{ number: 7, siblings: [sub(12, 'OPEN')] }, { number: 5, siblings: [sub(7, 'OPEN')] }]
     const out = finishLines({ branch: 'b', issue: 12, ownerRepo: 'acme/widgets', pr: 34, chain, closed: { task: { ok: true }, ancestors: [{ ok: true }, { ok: false, why: 'HTTP 403' }] } })
-    expect(out).toEqual(["gh issue close 5 --repo acme/widgets --comment 'all 1 sub-issues done' (close failed: HTTP 403)", 'git push origin --delete b'])
+    expect(out).toEqual(["gh issue close 5 --repo acme/widgets --comment 'all 1 sub-issues done' (close failed: HTTP 403)"])
   })
   test('the nudge names the first ancestor left open', async () => {
     const { parentNudge } = await import('../../hooks/lib/landnudge.ts')
@@ -104,11 +116,10 @@ describe('MOD-460: a partial card leaves its issue open', () => {
     const { closesOf } = await lib()
     expect(closesOf({ issue: 12, parent: 7, ownerRepo: 'acme/widgets', pr: 34, partial: true, siblings: [{ number: 12, state: 'CLOSED' }] })).toEqual({ ancestors: [] })
   })
-  test('finishLines with partial true, an issue and a parent: the left-open line first, then the branch line, and no gh issue close line', async () => {
+  test('finishLines with partial true, an issue and a parent: the left-open line alone, and no gh issue close line', async () => {
     const { finishLines } = await lib()
     expect(finishLines({ branch: 'agent/mod/MOD-1', partial: true, issue: 12, parent: 7, ownerRepo: 'acme/widgets', pr: 34 })).toEqual([
       '# issue #12 left open: the card says partial: true',
-      'git push origin --delete agent/mod/MOD-1',
     ])
   })
 })

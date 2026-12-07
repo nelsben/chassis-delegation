@@ -1,6 +1,7 @@
 import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
-import { DEFAULT_GUARD_BRANCHES, gitWrites, guardDeny, joinDir, parseGuardBranches, tokenize } from '../hooks/lib/gitguard'
+import { DEFAULT_GUARD_BRANCHES, gitWrites, guardDeny, joinDir, mergeTargets, parseGuardBranches, tokenize } from '../hooks/lib/gitguard'
+import { landLine } from '../hooks/lib/mergecmd'
 
 const G = [...DEFAULT_GUARD_BRANCHES]
 const verbs = (cmd: string) => gitWrites(cmd, G).map(w => w.verb)
@@ -77,5 +78,26 @@ describe('5D: what the guard denies', () => {
     expect(parseGuardBranches(' main, release ,')).toEqual(['main', 'release'])
     expect(parseGuardBranches('')).toEqual(['main', 'master'])
     expect(gitWrites('git commit', ['release']).map(w => guardDeny(w, 'release', ['release']))[0]).toBe(MSG('commit', 'release'))
+  })
+})
+
+describe('MOD-542: the one joined line that lands a card', () => {
+  const BRANCH = 'agent/mod/MOD-9'
+  const MSG = (verb: string, branch: string) => `chassis-delegation: no ${verb} on ${branch}; branch first (git checkout -b agent/<domain>/<id>)`
+  const line = landLine({ worktree: '/r-MOD-9', branch: BRANCH, ownerRepo: 'acme/app', defaultBranch: 'main', title: 'A title with spaces', prFile: '/r/.delegation/MOD-9/pr.md', id: 'MOD-9' })
+  test('the merge reader finds the task branch in the joined line, once, and no PR number or current branch', () => {
+    expect(mergeTargets(line)).toEqual({ branches: [BRANCH], prs: [], current: false })
+    expect(mergeTargets(line.replace(`${BRANCH} --rebase`, `${BRANCH} --squash`))).toEqual({ branches: [BRANCH], prs: [], current: false })
+  })
+  test('the brain\'s git guard lets the joined line through for an agent branch, from the main checkout or the worktree', () => {
+    expect(verbs(line)).toEqual(['push', 'push'])
+    expect(denyOn(line, 'main')).toBeUndefined()
+    expect(denyOn(line, BRANCH)).toBeUndefined()
+  })
+  test('a joined line whose delete names main is still refused', () => {
+    const bad = line.replace(`push origin --delete ${BRANCH}`, 'push origin --delete main')
+    expect(bad).not.toBe(line)
+    expect(denyOn(bad, 'main')).toBe(MSG('push', 'main'))
+    expect(denyOn(bad, BRANCH)).toBe(MSG('push', 'main'))
   })
 })
