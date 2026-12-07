@@ -44,7 +44,18 @@ describe('5B: the repo file .chassis-delegation.json', () => {
     const { config, errors } = parseRepoConfig(JSON.stringify({ gateMap: { test: 'npm test' }, evalCommand: 'npm run eval', autoEval: true, evalLiveCommand: 'npm run live', maxFrontierShare: 0.3, effortNudge: { cards: 'x/**' }, reviewTier: 'frontier', reviewEffort: '', maxConcurrentGates: 4 }))
     expect(errors).toEqual([])
     expect(config).toEqual({ gateMap: { test: 'npm test' } })
-    expect(RETIRED_REPO_KEYS).toEqual(['evalCommand', 'autoEval', 'evalLiveCommand', 'maxFrontierShare', 'effortNudge', 'reviewTier', 'reviewEffort', 'maxConcurrentGates'])
+    expect(RETIRED_REPO_KEYS).toEqual(['evalCommand', 'autoEval', 'evalLiveCommand', 'maxFrontierShare', 'effortNudge', 'reviewTier', 'reviewEffort', 'maxConcurrentGates', 'issueMatch'])
+  })
+  test('MOD-587: a repo file that still says issueLink require gets the one line and holds no issueLink; beside rules strict, off, or issueMatch it gets none', () => {
+    const LINE = 'issueLink: this option has left; this repo refused a card with no issue and now does so only when it is strict: /delegation setup --strict (ignored)'
+    expect(parseRepoConfig('{"issueLink":"require"}')).toEqual({ config: {}, errors: [LINE] })
+    expect(parseRepoConfig('{"issueLink":" Require "}')).toEqual({ config: {}, errors: [LINE] })
+    expect(parseRepoConfig('{"issueLink":"require","rules":"loose"}')).toEqual({ config: { rules: 'loose' }, errors: [LINE] })
+    expect(parseRepoConfig('{"issueLink":"require","rules":"strict"}')).toEqual({ config: { rules: 'strict' }, errors: [] })
+    expect(parseRepoConfig('{"issueLink":"off"}')).toEqual({ config: {}, errors: [] })
+    expect(parseRepoConfig('{"issueLink":"hint"}')).toEqual({ config: {}, errors: [] })
+    expect(parseRepoConfig('{"issueMatch":"require"}')).toEqual({ config: {}, errors: [] })
+    expect(settingsLayer({ issueLink: 'require' }).errors).toEqual([])
   })
   test('GH-12: cardDir is a relative folder, validated like worktreeRoot would be; default agents/tasks', () => {
     expect(parseRepoConfig(JSON.stringify({ cardDir: 'docs/cards/' })).config).toEqual({ cardDir: 'docs/cards' })

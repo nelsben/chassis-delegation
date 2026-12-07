@@ -41,8 +41,6 @@ const ROWS_: readonly (readonly [string, ConfigGroup, string, Render, 'repo' | '
   ['allowFable', 'Workers and models', 'Let a card or reviewer that asks for fable run on fable; it costs about 2.5x opus', 'bool', 'user', false],
   ['landAuto', 'Debriefs', 'Off: land shows the issue first and files on your yes; on: files at once', 'bool', 'user', false],
   ['project', 'Debriefs', 'The GitHub board that issues filed by land are added to, as owner/number', 'text', 'repo', ''],
-  ['issueMatch', 'Checking the work', 'Name the planned task a card with no issue overlaps: off, suggest, or require the issue', 'choice', 'repo', 'suggest', ['off', 'suggest', 'require']],
-  ['issueLink', 'Checking the work', 'A card with no issue: off, hint (a note) or require (refused)', 'choice', 'repo', 'hint', ['off', 'hint', 'require']],
   ['ignore', 'Checking the work', 'Files and folders left out when checking a worker that shares your checkout', 'list', 'repo', ''],
   ['briefDir', 'Where things go', 'The folder where worker instructions are saved', 'text', 'user', ''],
   ['briefExtra', 'Where things go', 'Extra lines added to every worker\'s instructions, such as a test command', 'text', 'repo', ''],

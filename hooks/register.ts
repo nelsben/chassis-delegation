@@ -18,7 +18,7 @@ import { SEAT_WARN_MS, clashingCard, idClashWarning, noteSeat, otherBrains, pars
 import { addDrive, callKind, driveCall, driveLines, driveOutput, driveSpeaks, driveStep, driveTurn, emptyDrive, emptyWatch, ranBefore, commandKey, freshSessionRow, stampKind, DRIVE_THRESHOLD_TOKENS, FRESH_SESSION_TOKENS, type DriveRecord, type StampKind, type Watch } from './lib/drive'
 import { askedField, askSpawn, reportAskText, reportEndFollowed, REPORT_ASKED_NOTE } from './lib/reportask'
 import { earlyOn } from './lib/early'
-import { parseSetupArgs, rulesOfText, type Rules } from './lib/rules'
+import { parseSetupArgs, repoRules, rulesOfText, type Rules } from './lib/rules'
 import { extractPause, heldByBackground, heldByOwnRun, isBackgroundStart, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
 import { bandTree, nudgeBandTree } from './lib/band'
 import { lockHeld, writeWithRetry } from './lib/storewrite'
@@ -235,7 +235,7 @@ import { cardsComment, childrenComment, doneComment, epicLines, epicsOf, isReope
 import { TREE_IMPORT_TOOL, countsLine, parseTreeImportArgs, parseTreeImportTool, parseTreePlan, planFileOf, rateLimited, setIssueAt, TREE_BATCH_DEFAULT, treeCounts, treeLines, type TreeNode } from './lib/landtree'
 import { doneBeforeFiling, withClosedLine, doneTasks, freeName, issueLineOf, issueUrlOf, planKey, planLineOf, subIssuesOf, withoutIssueLine, LAND_PLAN_TOOL, LAND_TOOL, parsePlan, type PlanItem, landedBody, openCards, parentHint, parseLandArgs, parseLandTool, parseProject, type LandArgs, type LandCard } from './lib/land'
 import { suggest as suggestPair, suggestionLine, wouldApplyOf } from './lib/adaptive'
-import { cachedState, rememberState, landedTail, matchPlanned, openCandidates, MATCH_POOL, type StateCache, plannedFromLanded, plannedFromPlan, refusalLine, suggestionLine as plannedLine, type Planned, issueLinkCheck, ISSUE_LINK_HINT } from './lib/issuematch'
+import { cachedState, rememberState, landedTail, matchPlanned, openCandidates, MATCH_POOL, type StateCache, plannedFromLanded, plannedFromPlan, suggestionLine as plannedLine, type Planned, issueLinkCheck, ISSUE_LINK_HINT } from './lib/issuematch'
 import { choiceLine, cleanReason, historyLine, pairHistory, reasonsCut, type ClassOf } from './lib/choice'
 import { classOfCardText } from './lib/classof'
 import { cardClassName, cardKind, cardSize, liveClass, clampExplore, explorePlan, exploreLabel, type ExplorePlan } from './lib/explore'
@@ -518,8 +518,7 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       applyAmends: o.applyAmends !== false,
       scopeAmends: eff.scopeAmends,
       project: eff.project,
-      issueMatch: eff.issueMatch,
-      issueLink: eff.issueLink,
+      rules: eff.rules,
       briefDir: str('briefDir'),
       verbosity: parseVerbosity(o.verdictVerbosity),
       autoDebrief: o.autoDebrief !== false,
@@ -9255,12 +9254,11 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
     const last = lastCounted(records, 'main')
     if (last !== undefined) await saveAttempts($, ref, patchRecord(records, 'main', last.attempt, { offer: 'taken' }))
   }
-  // MOD-287: a card with no issue: require refuses it while a planned task overlaps its scope; a dry run says which to pass
+  // MOD-287: a card with no issue is matched against the planned tasks; a dry run says which to pass, and a strict repo's refusal lists them
   const plannedHits = issueRef(card.fields.issue) === undefined ? await plannedFor($, root, card.scope, [...new Set([tasksDir, cardDirPath(root, cfg.cardDir)])]) : []
-  if (cfg.issueMatch === 'require' && plannedHits.length > 0) return `/dispatch ${id}: refused — ${refusalLine(plannedHits[0] as Planned)}`
-  // MOD-359: a card with no issue under issueLink; not on a replay
-  const linkCheck = replay ? {} : issueLinkCheck(cfg.issueLink, { title: card.title, scope: card.scope, repo: card.repo, hasIssue: issueRef(card.fields.issue) !== undefined, matched: plannedHits.length > 0 })
-  if (linkCheck.refuse !== undefined) return `/dispatch ${id}: refused — ${linkCheck.refuse}`
+  // MOD-359, MOD-587: a card with no issue is refused in a strict repo and noted in a loose one; not on a replay
+  const linkCheck = replay ? {} : issueLinkCheck(repoRules(cfg) === 'strict' ? 'require' : 'hint', { title: card.title, scope: card.scope, repo: card.repo, hasIssue: issueRef(card.fields.issue) !== undefined, matched: plannedHits.length > 0 })
+  if (linkCheck.refuse !== undefined) return `/dispatch ${id}: refused — ${[linkCheck.refuse, ...plannedHits.map(plannedLine)].join('\n')}`
   const refusal = checkStatus({ ...card, status: statusRead(card.status, cfg.statusMap) }) ?? checkDomain(card, target ? target.domains : cfg.domains)
   if (refusal) return `/dispatch ${id}: ${refusal}${replay ? ` (read at ${base})` : ''}`
   // the repo the work is cut from and judged in: the target's, else the session's
@@ -10128,11 +10126,11 @@ async function runSetup($: Host, viaTool = false, pathIn?: string, scaffold = fa
  */
 /**
  * MOD-287: the planned tasks a card with this scope is matched against: the landed files and plan files the mod filed, less any
- * issue a card or a ledger row already names. Empty when issueMatch is off or the scope is empty. MOD-339: a candidate whose
+ * issue a card or a ledger row already names. Empty when the scope is empty. MOD-339: a candidate whose
  * issue is read as closed is dropped; one whose state cannot be read is kept.
  */
 async function plannedFor($: Host, root: string, scope: readonly string[], cardDirs: readonly string[]): Promise<(Planned & { overlap: number })[]> {
-  if (cfg.issueMatch === 'off' || scope.length === 0) return []
+  if (scope.length === 0) return []
   const planned: Planned[] = []
   const landedDir = `${root}/.delegation/landed`
   try {
@@ -10283,19 +10281,15 @@ async function runCardBody($: Host, input: Record<string, unknown>, seat: { line
     ...(target ? { repoPath: target.path } : {}),
   })
   if ('error' in made) return `card refused: ${made.error}`
-  // MOD-287: a card with no issue is matched against the planned tasks; require refuses it before anything is written
+  // MOD-287: a card with no issue is matched against the planned tasks
   const folders = [...new Set([dir, cardDirPath(root, cfg.cardDir)])]
   const matchesOf: (Planned & { overlap: number })[][] = []
   for (const c of made) matchesOf.push(input.issue === undefined ? await plannedFor($, root, c.scope, folders) : [])
-  if (cfg.issueMatch === 'require') {
-    const hit = matchesOf.find(m => m.length > 0)
-    if (hit !== undefined) return `card refused: ${refusalLine(hit[0] as Planned)}`
-  }
-  // MOD-359: a card with no issue is told so (hint) or refused (require); release, no-repo and outside-the-repo cards are exempt
+  // MOD-359, MOD-587: a card with no issue is told so (a loose repo) or refused (a strict one, with the planned tasks listed); release, no-repo and outside-the-repo cards are exempt
   let issueLinkHint = false
   for (const [i, c] of made.entries()) {
-    const chk = issueLinkCheck(cfg.issueLink, { title: c.title, scope: c.scope, repo: c.repo, hasIssue: input.issue !== undefined, lanes: input.lanes !== undefined, matched: (matchesOf[i] ?? []).length > 0 })
-    if (chk.refuse !== undefined) return `card refused: ${chk.refuse}`
+    const chk = issueLinkCheck(repoRules(cfg) === 'strict' ? 'require' : 'hint', { title: c.title, scope: c.scope, repo: c.repo, hasIssue: input.issue !== undefined, lanes: input.lanes !== undefined, matched: (matchesOf[i] ?? []).length > 0 })
+    if (chk.refuse !== undefined) return `card refused: ${[chk.refuse, ...(matchesOf[i] ?? []).map(plannedLine)].join('\n')}`
     if (chk.hint !== undefined) issueLinkHint = true
   }
   // all or none: every lane's file is checked before the first is written

@@ -2,15 +2,6 @@
 // matcher takes data; register.ts reads the folders and the card board. No I/O, no gh.
 import { scopeOverlap } from './brief'
 
-export const ISSUE_MATCH_MODES = ['off', 'suggest', 'require'] as const
-export type IssueMatchMode = (typeof ISSUE_MATCH_MODES)[number]
-
-/** The option's value, lower-cased and trimmed; undefined when it is not one of the three. */
-export function issueMatchOf(v: unknown): IssueMatchMode | undefined {
-  const t = typeof v === 'string' ? v.trim().toLowerCase() : ''
-  return (ISSUE_MATCH_MODES as readonly string[]).includes(t) ? (t as IssueMatchMode) : undefined
-}
-
 /** The item types a card can be matched to; a feature, epic or story is never a candidate. */
 export const MATCH_TYPES = ['task', 'bug', 'spike'] as const
 
@@ -147,31 +138,20 @@ export function suggestionLine(p: Planned): string {
   return `${plannedHead(p)} overlaps this scope; pass issue: ${p.number}${p.parent !== undefined ? `, parent: ${p.parent}` : ''}`
 }
 
-/** The tail of a refusal under issueMatch require: the candidate, and the way out. */
-export function refusalLine(p: Planned): string {
-  return `${plannedHead(p)} overlaps this scope; pass issue: ${p.number} (or set issueMatch suggest)`
-}
-
 /** The lines land writes after a landed body: MOD-499 the title when one was given (newlines as a space), type, the parent when one was given, then the issue line (closed is added later). */
 export function landedTail(o: { title?: string; type: string; parent?: number; number: number; url: string }): string {
   const title = o.title !== undefined ? o.title.replace(/\s*[\r\n]+\s*/g, ' ').trim() : ''
   return `${title !== '' ? `title: ${title}\n` : ''}type: ${o.type}\n${o.parent !== undefined && o.parent > 0 ? `parent: #${o.parent}\n` : ''}issue: #${o.number} ${o.url}\n`
 }
 
-// MOD-359: issueLink: a card with no issue is told so (hint) or refused (require); release cards and cards with no repo work are exempt.
-export const ISSUE_LINK_MODES = ['off', 'hint', 'require'] as const
+// MOD-359, MOD-587: a card with no issue is told so (hint, a loose repo) or refused (require, a strict repo); release cards and cards with no repo work are exempt.
+export const ISSUE_LINK_MODES = ['hint', 'require'] as const
 export type IssueLinkMode = (typeof ISSUE_LINK_MODES)[number]
 
-/** The option's value, lower-cased and trimmed; undefined when it is not one of the three. */
-export function issueLinkOf(v: unknown): IssueLinkMode | undefined {
-  const t = typeof v === 'string' ? v.trim().toLowerCase() : ''
-  return (ISSUE_LINK_MODES as readonly string[]).includes(t) ? (t as IssueLinkMode) : undefined
-}
+export const ISSUE_LINK_HINT = 'note: this card names no issue; pass issue: <n> so the Work view lists it under its parent (file one with the land tool)'
+export const ISSUE_LINK_REFUSAL = 'this card names no issue and this repo is strict; file one with the land tool and pass issue: <n>'
 
-export const ISSUE_LINK_HINT = 'note: this card names no issue; pass issue: <n> so the Work view lists it under its parent (file one with the land tool, or set issueLink off)'
-export const ISSUE_LINK_REFUSAL = 'this card names no issue (issueLink require); file one with the land tool and pass issue: <n>, or set issueLink hint'
-
-export const ISSUE_LINK_LANES_REFUSAL = 'lanes cannot name an issue (issueLink require); cut one card per issue with issue: <n>, or set issueLink hint'
+export const ISSUE_LINK_LANES_REFUSAL = 'lanes cannot name an issue and this repo is strict; cut one card per issue with issue: <n>'
 
 /** A card with no issue by nature: no repo work, every output outside the repo, or a release card. */
 export function issueLinkExempt(c: { title: string; scope: readonly string[]; repo?: string }): boolean {
@@ -181,9 +161,9 @@ export function issueLinkExempt(c: { title: string; scope: readonly string[]; re
   return /^release v?\d+(\.\d+)+\b/i.test(c.title.trim())
 }
 
-/** What a card gets under the option: a refusal, a note, or nothing. A lanes call cannot carry an issue, so require refuses it (exempt lanes apart). */
+/** What a card gets: a refusal, a note, or nothing. A lanes call cannot carry an issue, so require refuses it (exempt lanes apart). */
 export function issueLinkCheck(mode: IssueLinkMode, c: { title: string; scope: readonly string[]; repo?: string; hasIssue: boolean; lanes?: boolean; matched?: boolean }): { refuse?: string; hint?: string } {
-  if (mode === 'off' || c.hasIssue || issueLinkExempt(c)) return {}
+  if (c.hasIssue || issueLinkExempt(c)) return {}
   if (mode === 'require') return { refuse: c.lanes === true ? ISSUE_LINK_LANES_REFUSAL : ISSUE_LINK_REFUSAL }
   if (c.matched === true) return {}
   return { hint: ISSUE_LINK_HINT }

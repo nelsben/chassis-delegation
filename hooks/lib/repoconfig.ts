@@ -15,7 +15,6 @@ import { EMPTY_GATE_KEY } from './gates'
 import { SCOPE_AMENDS_MODES, type ScopeAmends } from './brief'
 import { DEFAULT_EFFORT_BY_TIER, isEffort, isTier, type Alias, type Effort, type EffortSetting, type Tier } from './tier'
 import { DEFAULT_EXPLORE } from './explore'
-import { issueMatchOf, issueLinkOf, type IssueMatchMode, type IssueLinkMode } from './issuematch'
 import { ADAPTIVE_MODES, ADAPTIVE_RESERVED, APPLY_NOT_SHIPPED, DEFAULT_ADAPTIVE, type AdaptiveMode } from './adaptive'
 import { statusMapOf } from './statusmap'
 import { parseEarly } from './early'
@@ -140,10 +139,6 @@ export type RepoConfig = {
   explore?: number
   /** MOD-275: whether the card tool's choice line suggests the cheapest pair that has passed for the card's class (off | suggest; apply is reserved). */
   adaptive?: AdaptiveMode
-  /** MOD-287: whether a card with no issue is matched against the planned tasks: off, suggest or require; unset = suggest. */
-  issueMatch?: IssueMatchMode
-  /** MOD-359: what a card with no issue gets: off, hint (a note) or require (refused); unset = hint. */
-  issueLink?: IssueLinkMode
   /** MOD-170: whether a worker's `scope+=` amend applies on its word (apply | new-files | ask); default apply. */
   scopeAmends?: ScopeAmends
   /** MOD-192: the GitHub Project `/delegation land` adds a new issue to, `<owner>/<number>`; unset = none. */
@@ -154,12 +149,12 @@ export type RepoConfig = {
 export const MERGE_STYLES = ['rebase', 'merge', 'squash'] as const
 export type MergeStyle = (typeof MERGE_STYLES)[number]
 
-export const REPO_KEYS = ['gateMap', 'mergeCheckMap', 'statusMap', 'agentTypes', 'tierMap', 'briefTemplate', 'briefExtra', 'briefLocal', 'maxWorkers', 'gateTimeoutMinutes', 'maxWorkersByTier', 'domains', 'worktreeRoot', 'cardDir', 'baseRef', 'ignore', 'spendByTier', 'effortByTier', 'delegateOnly', 'issueRepo', 'mergeStyle', 'pauseCap', 'finishSkip', 'early', 'review', 'reviewSpawn', 'workerSpawn', 'explore', 'adaptive', 'scopeAmends', 'project', 'issueMatch', 'issueLink', 'rules'] as const
+export const REPO_KEYS = ['gateMap', 'mergeCheckMap', 'statusMap', 'agentTypes', 'tierMap', 'briefTemplate', 'briefExtra', 'briefLocal', 'maxWorkers', 'gateTimeoutMinutes', 'maxWorkersByTier', 'domains', 'worktreeRoot', 'cardDir', 'baseRef', 'ignore', 'spendByTier', 'effortByTier', 'delegateOnly', 'issueRepo', 'mergeStyle', 'pauseCap', 'finishSkip', 'early', 'review', 'reviewSpawn', 'workerSpawn', 'explore', 'adaptive', 'scopeAmends', 'project', 'rules'] as const
 /**
  * MOD-519 (#743): repo-file keys the mod no longer reads. The scaffold wrote them into config files everywhere, so the
  * strict parser skips them with no line (as it skips a `_` note key) instead of reporting "unknown key (ignored)".
  */
-export const RETIRED_REPO_KEYS = ['evalCommand', 'autoEval', 'evalLiveCommand', 'maxFrontierShare', 'effortNudge', 'reviewTier', 'reviewEffort', 'maxConcurrentGates'] as const
+export const RETIRED_REPO_KEYS = ['evalCommand', 'autoEval', 'evalLiveCommand', 'maxFrontierShare', 'effortNudge', 'reviewTier', 'reviewEffort', 'maxConcurrentGates', 'issueMatch'] as const
 
 export type RepoKey = (typeof REPO_KEYS)[number]
 
@@ -203,10 +198,6 @@ export type Effective = {
   explore: number
   /** MOD-275 */
   adaptive: AdaptiveMode
-  /** MOD-287: off, suggest or require. */
-  issueMatch: IssueMatchMode
-  /** MOD-359: off, hint or require. */
-  issueLink: IssueLinkMode
   scopeAmends: ScopeAmends
   /** MOD-192: '' = none. */
   project: string
@@ -534,20 +525,10 @@ function layerOf(obj: Record<string, unknown>, where: string, strict: boolean): 
         // in /config "suggest" is the manifest default: unset, so the repo file's value shows through
         else if (strict || v.trim().toLowerCase() !== DEFAULT_ADAPTIVE) config.adaptive = v.trim().toLowerCase() as AdaptiveMode
         break
-      case 'issueMatch': {
-        // MOD-287: suggest is the manifest default, so it is unset and the repo file's value shows through
-        const mode = typeof v === 'string' ? issueMatchOf(v) : undefined
-        if (mode === undefined) errors.push(`issueMatch${where}: needs off, suggest or require (ignored)`)
-        else if (strict || mode !== 'suggest') config.issueMatch = mode
+      case 'issueLink':
+        // MOD-587: the option has left; a repo file's `require` was the strict rule, which `"rules": "strict"` now sets
+        if (strict && typeof v === 'string' && v.trim().toLowerCase() === 'require' && obj.rules !== 'strict') errors.push('issueLink: this option has left; this repo refused a card with no issue and now does so only when it is strict: /delegation setup --strict (ignored)')
         break
-      }
-      case 'issueLink': {
-        // MOD-359: hint is the manifest default, so it is unset and the repo file's value shows through
-        const mode = typeof v === 'string' ? issueLinkOf(v) : undefined
-        if (mode === undefined) errors.push(`issueLink${where}: needs off, hint or require (ignored)`)
-        else if (strict || mode !== 'hint') config.issueLink = mode
-        break
-      }
       case 'project':
         if (typeof v !== 'string') errors.push(`project${where}: not a string (ignored)`)
         else if (v.trim() !== '') {
@@ -689,8 +670,6 @@ export function mergeConfig(repo: RepoConfig, settings: RepoConfig, user: RepoCo
     workerSpawn: pick('workerSpawn', 'mod'),
     explore: pick('explore', DEFAULT_EXPLORE),
     adaptive: pick('adaptive', DEFAULT_ADAPTIVE),
-    issueMatch: pick('issueMatch', 'suggest'),
-    issueLink: pick('issueLink', 'hint'),
     scopeAmends: pick('scopeAmends', 'apply'),
     project: pick('project', ''),
     sources,
