@@ -214,8 +214,6 @@ export type Config = {
   landAuto: boolean
   /** MOD-269: a card or reviewer that asks for fable runs on fable instead of opus. */
   allowFable: boolean
-  /** MOD-252: on, a loaded machine (isLoaded) allows half the slots (at least 1); off by default. */
-  loadThrottle: boolean
   /** MOD-215: the most creates one tree import makes in a run, 1 to 100. */
   treeImportBatch: number
   /** MOD-31: ask | auto | off; /config only, never the (public, shared) repo file. */

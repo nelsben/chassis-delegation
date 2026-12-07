@@ -17,6 +17,10 @@
 
 - **Listings read a card that was accepted or set aside as closed.** A card whose status is `accepted` or `set-aside` is left out of the land overlap list, the open siblings of a scope tree and the open cards under a parent; the tree and the Work view show it as done; and it no longer blocks a card that waits on it. The Work pane's timeline says `Set aside` for a set-aside row. (MOD-559, #831)
 
+### Removed
+
+- **The `loadThrottle` option is removed.** It was off by default; the slot count is `maxWorkers` whatever the machine load. Nothing needs changing; a value still set for it is ignored. (MOD-561, #834)
+
 ## 0.9.81 — 2026-12-07
 
 ### Added
