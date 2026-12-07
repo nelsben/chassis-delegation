@@ -67,6 +67,19 @@ A raised row says a reminder was shown. For four reminders the mod already holds
 - No existing test is deleted, weakened or inverted; the two reminder test files change only by additions.
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 3,500 bytes; the hand-back says what the added bytes are.
 
+## Testing
+
+- Planned: tests/reminders.test.ts: a land nudge cleared by a card call writes an outcome row with followed true and the raise's rid
+- Red test: failed before the change (.delegation/MOD-529/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2566 pass, 0 fail, 1332 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2445 pass, 0 fail, Ran 2445 tests across 132 files. [91.68s] · 1.5 min · verify pass reused at merge
+- Test files changed: 2 (tests/node/reminders.node.mjs, tests/reminders.test.ts); tests added: 28
+- Worker ran:
+  - single-file iteration in a scratch copy of the worktree under the scratchpad (the engine run takes about 7 seconds that way) -> showed the red run and a green r
+  - the full engine suite (90.9 s, one run) and the node suite -> both green; no timeouts, so no re-run was needed.
+
 ## Review
 
 Brain review (Fable 5.2): read the diff at a323498. Six files. The pure part is in hooks/lib/reminders.ts (`waitFor`, `settle`, `outcomeRow`, a list capped at 200); hooks/register.ts gains the in-memory list, `settleReminders` and eight one-line calls, and `landSeen` is awaited so a tool call settles a lead line before the tool's own work. Each raise settles at most once; no store key is added; the rows go through the ledger writer, so `ledgerFile` off writes none. Size 668,473 to 670,187 bytes (+1,714, limit 3,500). The reviewer's one `misreported` row is a wording slip in the ready line's `followed` sentence ("after the line ends" where the code and the card count from the raise); no test pins it and the next card, which rewords the same list, corrects it. Gates green: validate, node 2566, typecheck, engine 2445.
