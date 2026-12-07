@@ -38,15 +38,20 @@ The `init` tool is removed. Where you ran `/delegation init`, run `/delegation s
 - No other file changes.
 - The validate and node gates are green.
 
-## Testing
-
-- Planned: none
-- Red test: none
-
 ## Done when
 
 - The body's Done when list holds word for word
 - validate and node pass
+
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2848 pass, 0 fail, 1565 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - node bin/typecheck.mjs . -> exit 0
 
 ## Review
 
