@@ -140,7 +140,7 @@ import {
 } from './lib/cleanstop'
 import { resolveFindings, notFoundLine, expandHome } from './lib/debriefdir'
 import { ingestRefusal, noteFindings, noteFindingsName, notesPromptRow } from './lib/notes'
-import { clearedTurnMark, raisedRow, reminderRid, reminderTurn, type TurnMark } from './lib/reminders'
+import { clearedTurnMark, outcomeRow, raisedRow, reminderRid, reminderTurn, settle, waitFor, type OutcomeEvent, type WaitingRaise, type TurnMark } from './lib/reminders'
 import { advisorUse, advisorPart, workerTranscriptPath, type AdvisorUse } from './lib/advisor'
 import { checkDebrief, windowOf, userMessagesOf, userMessagesFromJsonl, transcriptPath, type DebriefWindow, type UserMessage } from './lib/debriefcheck'
 import { appendInstructions, compactBlock, composeSection, emptySnapshot, isEmptyState, owedRowsFrom, prsFrom, renderState, SECTION_ID, splitOwed, type RecentVerdict, type StateSnapshot } from './lib/compaction'
@@ -1234,7 +1234,8 @@ let landLine: string | undefined
 let parentLine: string | undefined
 
 /** A land, land_plan, card, dispatch, verdict or merge call was seen: the turn is driving work, so the prompt nudge clears (MOD-210). The parent line is cleared by all but verdict and merge (a merge finish sets it after). */
-function landSeen($: Host, tool: 'land' | 'land_plan' | 'card' | 'dispatch' | 'verdict' | 'merge') {
+async function landSeen($: Host, tool: 'land' | 'land_plan' | 'card' | 'dispatch' | 'verdict' | 'merge') {
+  await settleReminders($, { on: 'tool', tool })
   const had = landLine !== undefined || parentLine !== undefined
   landPending = undefined
   landLine = undefined
@@ -1607,7 +1608,23 @@ async function showReminder($: Host, name: string, text: string, opts: { idle?: 
 /** MOD-528: the raised row of a reminder that is not limited (counted, never held); `fields` are the worker's, when it has one. */
 async function raiseReminder($: Host, name: string, fields: { task?: string; subtask?: string; attempt?: number; agentId?: string } = {}): Promise<void> {
   const at = await now($)
-  await appendLedger($, raisedRow({ name, rid: reminderRid(name, at, ++reminderSeq), at, sessionId: await sessionIdOf($), ...fields }))
+  const rid = reminderRid(name, at, ++reminderSeq)
+  await appendLedger($, raisedRow({ name, rid, at, sessionId: await sessionIdOf($), ...fields }))
+  waitingRaises = waitFor(waitingRaises, { name, rid, ...fields })
+}
+
+/** MOD-529: the raises of the four reminders whose outcome the mod sees, waiting for it. In memory only: a reload or the session's end loses them. */
+let waitingRaises: WaitingRaise[] = []
+
+/** MOD-529: what the mod saw settles the raises it applies to: one outcome row each, and each raise at most once. */
+async function settleReminders($: Host, ev: OutcomeEvent): Promise<void> {
+  if (waitingRaises.length === 0) return
+  const done = settle(waitingRaises, ev)
+  waitingRaises = done.waiting
+  if (done.outcomes.length === 0) return
+  const at = await now($)
+  const sessionId = await sessionIdOf($)
+  for (const o of done.outcomes) await appendLedger($, outcomeRow({ ...o, at, sessionId }))
 }
 
 // ---- MOD-48: what the brain's driving costs it ------------------------------------------
@@ -2911,6 +2928,7 @@ async function overSpend($: Host, spawnIn: SpawnRecord, usd: number, ceiling: nu
   const owedNow = await owedUnlessRetired($, spawnIn, `${label}: ${next}`)
   await noteRecent($, { task: label, attempt: spawnIn.attempt, verdict: 'over-spend', line: row, at: t, ...(owedNow ? { owed: owedNow } : {}) })
   await appendLedger($, { ...(judged ?? { task: spawnIn.task, subtask: spawnIn.subtask, attempt: spawnIn.attempt }), verdict: 'over-spend', usd: own, next, sessionId: await sessionIdOf($) })
+  await settleReminders($, { on: 'overSpend', task: spawnIn.task, subtask: spawnIn.subtask, attempt: spawnIn.attempt })
   await appendRow($, row)
   await wakeBrain($, row, spawnIn)
   // the worker's running turn, when the engine gave us its id (a subagent's turn.start carries none today)
@@ -4232,6 +4250,7 @@ async function finishRecord($: Host, o: { root: string; id: string; def: string;
   // MOD-201: a finish that leaves an ancestor with open sub-issues sets the lead (MOD-286: the first one left open); one that closes them all sets none
   if (cfg.landNudge && cardIssue !== undefined && cardParent !== undefined) {
     const left = parentNudge(cardParent, cardIssue, siblings, above)
+    await settleReminders($, { on: 'lineSet', name: 'parentNudge' })
     parentLine = left ? nudgeLine('parent', left) : undefined
     if (left) await raiseReminder($, 'parentNudge', { task: id })
     redraw($)
@@ -10575,6 +10594,7 @@ async function decideSpawn($: Host, e: SpawnEvent, start: (alias: string, cwd?: 
     if (res.agentId && e.name) await storeSet($, K.name(e.name), res.agentId)
     // MOD-94 (#157): and its spawn row in the ledger is what verifies it after a reload, record or no record
     if (!adhoc) await appendLedger($, { ...spawnRow({ ...spawn, ...(await brainStampNow($).then(b => (b ? { brain: b } : {}))), toolUseId: key, at: t, ...(rec.briefHash ? { briefHash: rec.briefHash } : {}), ...(cardCls?.name ? { class: cardCls.name } : {}), ...(cardCls?.fixes ? { fixes: cardCls.fixes } : {}), ...(typeof cardCls?.linked === 'boolean' ? { linked: cardCls.linked } : {}), ...(cardCls?.spike ? { spike: cardCls.spike } : {}), ...(explored ? { explore: true as const, exploreFrom: explored.from } : {}), ...(wouldApply !== undefined ? { wouldApply } : {}) }, await sessionIdOf($)), ...advisorFields })
+    if (!adhoc) await settleReminders($, { on: 'spawn', task: spawn.task })
     // MOD-92: the start is recorded. Stopped since, the views wait for their next refresh: the hook returns now.
     if (s?.stopped) {
       debug($, `${label}: started; its views skipped (the hook was ${s.stopped === 'abort' ? 'abandoned' : 'near its budget'})`)
@@ -11275,6 +11295,8 @@ export const register: Register = (on, opts) => {
       const agentId = e.agentId
       // GH-106: this worker's own cost, and its ceiling
       const costed = await spawnByAgent($, agentId)
+      // MOD-529: a turn that ends with a report line settles the spend warning this worker is under
+      if (waitingRaises.some(w => w.name === 'spendWarn' && w.agentId === agentId) && extractReport(await workerText($, agentId, e.answer)) !== undefined) await settleReminders($, { on: 'report', agentId, ...(costed ? { attempt: costed.attempt } : {}) })
       const warned = costed ? await trackSpend($, costed, { agentId, ...(e.usage ? { usage: e.usage } : {}), answer: e.answer, turnId: e.turnId }) : false
       turnOf.delete(agentId)
       stepEfforts.delete(agentId)
@@ -11358,6 +11380,7 @@ export const register: Register = (on, opts) => {
       }
       driveTurnCalls = 0
       driveWatch = emptyWatch()
+      await settleReminders($, { on: 'turnEnd' })
       // MOD-201: a flagged prompt and no land, land_plan or card call since: the lead goes up
       if (landPending && cfg.landNudge) {
         landPending = undefined
@@ -11408,6 +11431,7 @@ export const register: Register = (on, opts) => {
     turnOpen = true
     reminderMark = clearedTurnMark()
     reminderClosed = false
+    await settleReminders($, { on: 'turnStart' })
     armSample($)
     cancelIdle()
     await refreshBrainKey($)
@@ -11432,6 +11456,7 @@ export const register: Register = (on, opts) => {
     if (!ours && isCorrection(e.text)) void noteFriction($, { kind: 'correction', detail: e.text.slice(0, 200), at: await now($) })
     // MOD-201: the person's next prompt clears a shown line; one that describes work is remembered until the turn ends
     if (!ours) {
+      await settleReminders($, { on: 'prompt' })
       const had = landLine !== undefined
       landLine = undefined
       landPending = cfg.landNudge && describesWork(e.text) ? { text: e.text.slice(0, 80), at: await now($) } : undefined
@@ -11626,7 +11651,7 @@ export const register: Register = (on, opts) => {
   on('command.run', { command: 'dispatch' }, async ($, e) => ({ text: await runDispatch($, parseDispatchArgs(e.args)) }))
   // The literal is DISPATCH_TOOL_NAME, written out so the validator reads it; `as never` because the
   // declared tool-name union (built-ins + the MCP servers connected at the last load) does not hold a plugin's own tool.
-  on('tool.call', { tool: 'mcp__chassis-delegation__dispatch' as never }, async ($, e) => (landSeen($, 'dispatch'), { result: await runDispatch($, parseDispatchTool(e as unknown as Record<string, unknown>)) }))
+  on('tool.call', { tool: 'mcp__chassis-delegation__dispatch' as never }, async ($, e) => (await landSeen($, 'dispatch'), { result: await runDispatch($, parseDispatchTool(e as unknown as Record<string, unknown>)) }))
 
   // ---- /delegation [init] and the init tool: one function (5B) ----------------------
   on('command.run', { command: 'delegation' }, async ($, e) => {
@@ -11694,14 +11719,14 @@ export const register: Register = (on, opts) => {
     if (arg === '' || arg === 'status') return { text: await statusReport($) }
     return { text: 'usage: /delegation [setup|init|update|debrief|debrief ingest <note.md>|dashboard|work [refresh|text]|land <type> <title>|tree <n>|tree import <file>|lesson <domain> [text]|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish]]' }
   })
-  on('tool.call', { tool: 'mcp__chassis-delegation__card' as never }, async ($, e) => (landSeen($, 'card'), { result: await runCard($, e as unknown as Record<string, unknown>) }))
-  on('tool.call', { tool: 'mcp__chassis-delegation__verdict' as never }, async ($, e) => (landSeen($, 'verdict'), { result: await runVerdictSafe($, e as unknown as Record<string, unknown>) }))
+  on('tool.call', { tool: 'mcp__chassis-delegation__card' as never }, async ($, e) => (await landSeen($, 'card'), { result: await runCard($, e as unknown as Record<string, unknown>) }))
+  on('tool.call', { tool: 'mcp__chassis-delegation__verdict' as never }, async ($, e) => (await landSeen($, 'verdict'), { result: await runVerdictSafe($, e as unknown as Record<string, unknown>) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__init' as never }, async ($, e) => ({ result: await runInit($, pathOfCall(e)) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__setup' as never }, async ($, e) => ({ result: await runSetup($, true, pathOfCall(e)) }))
   // MOD-75: the merge tool, the command's second door
-  on('tool.call', { tool: 'mcp__chassis-delegation__land' as never }, async ($, e) => (landSeen($, 'land'), { result: await landWith($, parseLandTool(e as unknown as Record<string, unknown>)) }))
-  on('tool.call', { tool: 'mcp__chassis-delegation__land_plan' as never }, async ($, e) => (landSeen($, 'land_plan'), { result: await planWith($, parsePlan(e)) }))
-  on('tool.call', { tool: 'mcp__chassis-delegation__tree_import' as never }, async ($, e) => (landSeen($, 'land_plan'), { result: await treeImportWith($, parseTreeImportTool(e as unknown as Record<string, unknown>)) }))
+  on('tool.call', { tool: 'mcp__chassis-delegation__land' as never }, async ($, e) => (await landSeen($, 'land'), { result: await landWith($, parseLandTool(e as unknown as Record<string, unknown>)) }))
+  on('tool.call', { tool: 'mcp__chassis-delegation__land_plan' as never }, async ($, e) => (await landSeen($, 'land_plan'), { result: await planWith($, parsePlan(e)) }))
+  on('tool.call', { tool: 'mcp__chassis-delegation__tree_import' as never }, async ($, e) => (await landSeen($, 'land_plan'), { result: await treeImportWith($, parseTreeImportTool(e as unknown as Record<string, unknown>)) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__tree' as never }, async ($, e) => {
     const input = e as unknown as Record<string, unknown>
     if (input.reconcile === true) {
@@ -11713,7 +11738,7 @@ export const register: Register = (on, opts) => {
     }
     return { result: await treeWith($, input.issue) }
   })
-  on('tool.call', { tool: 'mcp__chassis-delegation__merge' as never }, async ($, e) => (landSeen($, 'merge'), { result: await runMerge($, parseMergeTool(e as unknown as Record<string, unknown>)) }))
+  on('tool.call', { tool: 'mcp__chassis-delegation__merge' as never }, async ($, e) => (await landSeen($, 'merge'), { result: await runMerge($, parseMergeTool(e as unknown as Record<string, unknown>)) }))
 
   // ---- GH-112: the band above the prompt and the dashboard pane ------------------------
   // MOD-496: the band draws for a live worker view or a nudge line, and not otherwise.

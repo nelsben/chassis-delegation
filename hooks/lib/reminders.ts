@@ -19,12 +19,12 @@ export const REMINDERS: readonly ReminderEntry[] = [
   { name: 'freshSession', audience: 'brain', limited: true, followed: 'not decided yet' },
   { name: 'brainEdit', audience: 'brain', limited: true, followed: 'the brain\'s next change to the repo is made by a card and not by its own edit' },
   { name: 'notesPrompt', audience: 'brain', limited: true, followed: 'a review note with a "For the mod owner" section is ingested after the row' },
-  { name: 'readyFallback', audience: 'brain', limited: false, followed: 'the brain dispatches the queued task the line names' },
+  { name: 'readyFallback', audience: 'brain', limited: false, followed: 'a spawn row for the task the line names is written before the first turn of the main assistant that starts after the line ends' },
   { name: 'stall', audience: 'brain', limited: false, followed: 'the brain resumes, nudges or stops the stalled worker the row names' },
-  { name: 'landNudge', audience: 'brain', limited: false, followed: 'the brain calls the land, land_plan or card tool after the prompt' },
-  { name: 'parentNudge', audience: 'brain', limited: false, followed: 'the brain lands the parent\'s next task or closes the parent' },
+  { name: 'landNudge', audience: 'brain', limited: false, followed: 'the lead line is cleared by a land, land_plan or card tool call before the person\'s next prompt arrives' },
+  { name: 'parentNudge', audience: 'brain', limited: false, followed: 'the parent line is cleared by a land, land_plan or card tool call before the person\'s next prompt arrives' },
   { name: 'advisorCue', audience: 'brain', limited: false, followed: 'not decided yet' },
-  { name: 'spendWarn', audience: 'worker', limited: false, followed: 'the worker hands back at its next turn end' },
+  { name: 'spendWarn', audience: 'worker', limited: false, followed: 'a turn of the worker ends with a report line for the warned attempt, before the over-spend verdict is written for it' },
 ]
 
 /** The turn mark: the one limited reminder shown in the main assistant's turn so far, if any. */
@@ -63,4 +63,75 @@ export function raisedRow(i: { name: string; rid: string; at: number; sessionId:
     ...(i.attempt !== undefined ? { attempt: i.attempt } : {}),
     ...(i.agentId !== undefined ? { agentId: i.agentId } : {}),
   }
+}
+
+// ---- MOD-529: the outcome of four reminders -------------------------------------------------------------
+/** A raise of one of the four reminders whose outcome the mod sees, waiting for it. `counting` (ready line only): a turn of the main assistant has started since the raise. */
+export type WaitingRaise = { name: string; rid: string; task?: string; subtask?: string; attempt?: number; agentId?: string; counting?: true }
+
+/** What the mod sees that can settle a waiting raise. */
+export type OutcomeEvent =
+  | { on: 'prompt' } // the person's own prompt
+  | { on: 'tool'; tool: 'land' | 'land_plan' | 'card' | 'dispatch' | 'verdict' | 'merge' }
+  | { on: 'lineSet'; name: string } // a lead line set again (or set to none): its older raise is dropped
+  | { on: 'report'; agentId: string; attempt?: number } // a worker's turn ended with a report line
+  | { on: 'overSpend'; task: string; subtask?: string; attempt: number }
+  | { on: 'spawn'; task: string } // a spawn row was written
+  | { on: 'turnStart' } // a turn of the main assistant started
+  | { on: 'turnEnd' } // a turn of the main assistant ended
+
+export type Outcome = { name: string; rid: string; followed: boolean }
+
+/** The most raises held waiting; past it the oldest is dropped with no row. */
+export const WAITING_MAX = 200
+
+const OUTCOME_NAMES = ['landNudge', 'parentNudge', 'spendWarn', 'readyFallback']
+
+/** Add a raise to the waiting list (none for a reminder with no outcome); a lead line set again drops its older raise; past the cap the oldest goes. */
+export function waitFor(list: readonly WaitingRaise[], raise: WaitingRaise): WaitingRaise[] {
+  if (!OUTCOME_NAMES.includes(raise.name)) return [...list]
+  const lead = raise.name === 'landNudge' || raise.name === 'parentNudge'
+  return [...list.filter(w => !(lead && w.name === raise.name)), raise].slice(-WAITING_MAX)
+}
+
+/** Which waiting raises `ev` settles, and how. A settled or dropped raise leaves the list, so a second event for it writes nothing. */
+export function settle(list: readonly WaitingRaise[], ev: OutcomeEvent): { waiting: WaitingRaise[]; outcomes: Outcome[] } {
+  const waiting: WaitingRaise[] = []
+  const outcomes: Outcome[] = []
+  for (const w of list) {
+    const verdict = settles(w, ev)
+    if (verdict === undefined) waiting.push(ev.on === 'turnStart' && w.name === 'readyFallback' ? { ...w, counting: true } : w)
+    else if (verdict !== 'drop') outcomes.push({ name: w.name, rid: w.rid, followed: verdict })
+  }
+  return { waiting, outcomes }
+}
+
+function settles(w: WaitingRaise, ev: OutcomeEvent): boolean | 'drop' | undefined {
+  const lead = w.name === 'landNudge' || w.name === 'parentNudge'
+  switch (ev.on) {
+    case 'prompt':
+      return lead ? false : undefined
+    case 'tool':
+      if (!lead) return undefined
+      if (ev.tool === 'land' || ev.tool === 'land_plan' || ev.tool === 'card') return true
+      // a dispatch, verdict or merge call is other work: the lead line goes and the raise is dropped; the parent line stays for a verdict or merge
+      return w.name === 'landNudge' || ev.tool === 'dispatch' ? 'drop' : undefined
+    case 'lineSet':
+      return w.name === ev.name ? 'drop' : undefined
+    case 'report':
+      return w.name === 'spendWarn' && w.agentId === ev.agentId && (ev.attempt === undefined || w.attempt === ev.attempt) ? true : undefined
+    case 'overSpend':
+      return w.name === 'spendWarn' && w.task === ev.task && w.attempt === ev.attempt && (ev.subtask === undefined || w.subtask === ev.subtask) ? false : undefined
+    case 'spawn':
+      return w.name === 'readyFallback' && w.task === ev.task ? true : undefined
+    case 'turnEnd':
+      return w.name === 'readyFallback' && w.counting ? false : undefined
+    default:
+      return undefined
+  }
+}
+
+/** The outcome row, joined to its raised row by `rid`. */
+export function outcomeRow(i: { name: string; rid: string; followed: boolean; at: number; sessionId: string }): Record<string, unknown> {
+  return { kind: 'reminder', event: 'outcome', name: i.name, rid: i.rid, followed: i.followed, at: i.at, sessionId: i.sessionId }
 }
