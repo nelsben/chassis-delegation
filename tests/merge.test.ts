@@ -1065,4 +1065,17 @@ describe('MOD-545: the merge tool follows a task into its own repo', () => {
     const rows = (w.files.get(LEDGER) ?? '').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>)
     expect(rows.some(r => r.kind === 'merged' && r.task === ID)).toBe(true)
   })
+
+  test('card case one: a blocked card in the other repo waiting on this task and on a merged one is released at finish', async ($, on) => {
+    const BLOCKED_NAME = 'MOD-9-waiting.md'
+    const BLOCKED_PATH = `${OTHER_REPO}/docs/cards/${BLOCKED_NAME}`
+    const blocked = CARD.replace('id: MOD-1', 'id: MOD-9').replace('status: queued', 'status: blocked\nblocked_by: [MOD-1, MOD-2]')
+    const doneLedger = `${files()[LEDGER]}`.trimEnd() + '\n' + JSON.stringify({ kind: 'merged', task: 'MOD-2', at: '2026-12-01T00:00:00Z' }) + '\n'
+    const w = world(on, { files: withOther({ [BLOCKED_PATH]: blocked, [LEDGER]: doneLedger }), dirs: { ...otherDirs, [`${OTHER_REPO}/docs/cards`]: [CARD_NAME, BLOCKED_NAME] }, store: { ...store, [`delegation.taskRepo.${scopedId(ID, ROOT)}`]: OTHER_REPO }, run: otherRun({ landed: true }) })
+    await $.session.start(sessionStart)
+    await $.command.run(mergeCmd(ID))
+    const out = String((await $.command.run(mergeCmd(`${ID} --finish`))).text)
+    expect(out.split('\n').some(l => l.startsWith('released: '))).toBe(true)
+    expect(w.files.get(BLOCKED_PATH)).toContain('status: queued')
+  })
 })
