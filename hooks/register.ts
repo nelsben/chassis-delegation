@@ -576,8 +576,6 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       review: eff.review,
       reviewSpawn: eff.reviewSpawn,
       workerSpawn: eff.workerSpawn,
-      reviewTier: eff.reviewTier,
-      reviewEffort: eff.reviewEffort,
       maxEffort: isEffort(o.maxEffort) ? o.maxEffort : DEFAULT_MAX_EFFORT,
       explore: clampExplore(eff.explore),
       adaptive: eff.adaptive,
@@ -3103,9 +3101,9 @@ async function stepEffort($: Host, agentId: string): Promise<Effort | undefined>
   if (hit !== undefined) return hit ?? undefined
   const spawn = await spawnByAgent($, agentId)
   if (!spawn || spawn.adhoc) return undefined
-  // MOD-21: the card's effort belongs to its worker; MOD-271: a reviewer steps at reviewEffort ('' = the engine's default), held to the cap
+  // MOD-21: the card's effort belongs to its worker; MOD-271: a reviewer steps at medium, held to the cap
   if (spawn.review) {
-    const level = reviewEffortFor(cfg.reviewEffort, cfg.maxEffort).effort
+    const level = reviewEffortFor(cfg.maxEffort).effort
     stepEfforts.set(agentId, level ?? null)
     return level
   }
@@ -10423,8 +10421,8 @@ async function statusReport($: Host): Promise<string> {
     ...(repoText == null ? ['not set up here: run /delegation setup'] : []),
     `gate map: ${Object.keys(cfg.gateMap).length > 0 ? Object.entries(cfg.gateMap).map(([k, v]) => `${k} → ${v}`).join('; ') : '(empty: gates are reported "not re-run")'}`,
     `tiers: ${(['economy', 'standard', 'frontier'] as const).map(t => `${t}→${cfg.tierMap[t]}`).join(', ')} · max workers ${maxWorkersSourcedText(cfg.maxWorkers, cfg.maxWorkersByTier, resolvedNow?.sources)} · git guard ${cfg.gitGuard ? `on (${cfg.guardBranches.join(', ')})` : 'off'}`,
-    effortText(cfg.effortByTier, cfg.reviewEffort, cfg.maxEffort),
-    ...(cfg.review !== 'off' ? [`review: ${cfg.review} · ${cfg.reviewTier ? `reviewer at ${cfg.reviewTier}` : "reviewer one tier below the worker's"}${(await reviewByMod($)) ? ' · started by the mod' : ''}`] : []),
+    effortText(cfg.effortByTier, cfg.maxEffort),
+    ...(cfg.review !== 'off' ? [`review: ${cfg.review} · reviewer one tier below the worker's${(await reviewByMod($)) ? ' · started by the mod' : ''}`] : []),
     ...aliasLines(Object.fromEntries((await Promise.all(['haiku', 'sonnet', 'opus'].map(async a => [a, await storeGet<unknown>($, K.alias(a))] as const))).filter(([, v]) => v !== undefined)), await now($)),
     `base: ${cfg.baseRef || 'origin/main → main → origin/master → master'} · repo=here ignore: ${ignoreWithCards(cfg.ignore, cfg.cardDir).join(', ') || '(none)'}`,
   ].join('\n')
@@ -11201,7 +11199,7 @@ async function decideInBudget($: Host, signal: AbortSignal | undefined, remainin
 
 /**
  * MOD-21: the agent.spawn hook's decision for a reviewer (a prompt that opens with its marker). Its tier is one below
- * the worker's, or reviewTier; it runs where the worker ran. It is recorded as an attempt of kind `review`, which is on
+ * the worker's; it runs where the worker ran. It is recorded as an attempt of kind `review`, which is on
  * no ladder: no budget, no slot, no queue, no escalation. The brain's model hint gives way to the tier, as a worker's does.
  */
 async function decideReview($: Host, e: SpawnEvent, marker: ReviewMarker, start: (alias: string, cwd?: string) => Promise<AgentSpawnResult>, s?: Stopper): Promise<AgentSpawnResult> {
@@ -11216,9 +11214,9 @@ async function decideReview($: Host, e: SpawnEvent, marker: ReviewMarker, start:
   const before = await step(loadAttempts($, worker ?? marker.task))
   s?.check()
   const reviewed = attemptsFor(before, marker.subtask, lane).find(r => r.attempt === marker.attempt)
-  const { tier, alias } = reviewerPick(worker?.tier ?? reviewed?.tier ?? 'standard', cfg.reviewTier || undefined, cfg.tierMap, cfg.allowFable)
+  const { tier, alias } = reviewerPick(worker?.tier ?? reviewed?.tier ?? 'standard', cfg.tierMap, cfg.allowFable)
   try {
-    const level = reviewEffortFor(cfg.reviewEffort, cfg.maxEffort)
+    const level = reviewEffortFor(cfg.maxEffort)
     const eff = effortLabel(level)
     $.ui.notice(e.tool_use_id, noticeText({ tier, source: 'review' }, alias, false) + (eff ? ` · effort ${eff}` : ''))
   } catch {
@@ -11327,7 +11325,6 @@ async function prepareReview($: Host, spawn: SpawnRecord, input: { block: string
   const plan = reviewPlan({
     template,
     workerTier: spawn.tier,
-    ...(cfg.reviewTier ? { override: cfg.reviewTier } : {}),
     tierMap: cfg.tierMap,
     allowFable: cfg.allowFable,
     label,

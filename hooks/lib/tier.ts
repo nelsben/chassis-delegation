@@ -11,7 +11,7 @@ import { attemptOf } from './attempts'
 
 export type Tier = 'economy' | 'standard' | 'frontier' | 'premium'
 export type Alias = 'haiku' | 'sonnet' | 'opus' | 'fable'
-/** MOD-21: `review` is a reviewer's pick: one tier below the worker's (or the reviewTier option's). */
+/** MOD-21: `review` is a reviewer's pick: one tier below the worker's. */
 export type TierSource = 'brief' | 'caller' | 'classified' | 'floor' | 'escalated' | 'held' | 'resume' | 'review'
 export type TierPick = { tier: Tier; source: TierSource; callerAlias?: Alias }
 
@@ -100,11 +100,9 @@ export const maxTier = (a: Tier, b: Tier): Tier => (RANK[a] >= RANK[b] ? a : b)
 
 /**
  * MOD-21: the tier a reviewer runs at: one below the worker's (premium → frontier
- * → standard → economy, and economy stays economy: the floor), or `override`
- * (the reviewTier option) when one is set.
+ * → standard → economy, and economy stays economy: the floor).
  */
-export function reviewerTier(workerTier: Tier, override?: Tier): Tier {
-  if (override) return override
+export function reviewerTier(workerTier: Tier): Tier {
   return workerTier === 'premium' ? 'frontier' : workerTier === 'frontier' ? 'standard' : 'economy'
 }
 
@@ -203,7 +201,7 @@ const PICKED_BY: Readonly<Record<TierSource, string>> = {
   escalated: 'escalation one tier above the last refuted attempt',
   held: "the last attempt's tier (a respawn after a no-report is held there, never escalated)",
   resume: 'the resumed spawn',
-  review: "one tier below the reviewed worker's (or reviewTier)",
+  review: "one tier below the reviewed worker's",
 }
 
 /**
@@ -258,7 +256,7 @@ export function effortChoice(tier: Tier, cardEffort: string | undefined, table: 
 
 /** MOD-271: the cap on every effort the mod applies (config `maxEffort`); high unless raised. */
 export const DEFAULT_MAX_EFFORT: Effort = 'high'
-/** MOD-271: config `reviewEffort` default: a reviewer steps at medium; '' leaves the engine's default. */
+/** MOD-271: a reviewer steps at medium (held to the cap). */
 export const DEFAULT_REVIEW_EFFORT: Effort = 'medium'
 const EFFORT_RANK: Record<Effort, number> = { low: 0, medium: 1, high: 2, xhigh: 3, max: 4 }
 
@@ -272,9 +270,9 @@ export function clampEffort(effort: Effort | undefined, cap: Effort): { effort: 
 export const effortLabel = (c: { effort: Effort | undefined; cappedFrom?: Effort }): string | undefined =>
   c.effort ? (c.cappedFrom ? `${c.effort} (capped from ${c.cappedFrom})` : c.effort) : undefined
 
-/** MOD-271: the effort a reviewer's steps are rewritten to: reviewEffort, held to the cap; undefined for '' (the engine's default). */
-export const reviewEffortFor = (reviewEffort: Effort | '', cap: Effort): { effort: Effort | undefined; cappedFrom?: Effort } => clampEffort(reviewEffort === '' ? undefined : reviewEffort, cap)
+/** MOD-271: the effort a reviewer's steps are rewritten to: medium, held to the cap. */
+export const reviewEffortFor = (cap: Effort): { effort: Effort | undefined; cappedFrom?: Effort } => clampEffort(DEFAULT_REVIEW_EFFORT, cap)
 
 /** The `/delegation` line: `effort: economy low · standard medium · frontier high · review medium · cap high`. */
-export const effortText = (table: Readonly<Record<EffortTier, EffortSetting>>, reviewEffort: Effort | '' = DEFAULT_REVIEW_EFFORT, cap: Effort = DEFAULT_MAX_EFFORT): string =>
-  `effort: ${(['economy', 'standard', 'frontier'] as const).map(t => `${t} ${effortLevel(table[t]) ?? 'default'}`).join(' · ')} · review ${reviewEffort || 'default'} · cap ${cap}`
+export const effortText = (table: Readonly<Record<EffortTier, EffortSetting>>, cap: Effort = DEFAULT_MAX_EFFORT): string =>
+  `effort: ${(['economy', 'standard', 'frontier'] as const).map(t => `${t} ${effortLevel(table[t]) ?? 'default'}`).join(' · ')} · review ${DEFAULT_REVIEW_EFFORT} · cap ${cap}`

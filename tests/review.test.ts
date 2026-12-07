@@ -87,13 +87,11 @@ describe('MOD-21: when a review is due, and at which tier', () => {
     expect(reviewDue('on-frontier', 'premium')).toBe(true)
   })
 
-  test('the reviewer is one tier below the worker, the floor is economy, and reviewTier overrides', () => {
+  test('the reviewer is one tier below the worker, the floor is economy', () => {
     expect(reviewerTier('premium')).toBe('frontier')
     expect(reviewerTier('frontier')).toBe('standard')
     expect(reviewerTier('standard')).toBe('economy')
     expect(reviewerTier('economy')).toBe('economy')
-    expect(reviewerTier('standard', 'frontier')).toBe('frontier')
-    expect(reviewerTier('frontier', 'economy')).toBe('economy')
   })
 })
 
@@ -140,21 +138,20 @@ describe('MOD-21: the reviewer spawn block', () => {
     expect(plan({ workerTier: 'economy' }).alias).toBe('haiku') // the floor
   })
 
-  test('the tier map decides the alias; reviewTier overrides the tier; fable is never spawned', () => {
+  test('the tier map decides the alias; fable is never spawned', () => {
     expect(plan({ tierMap: { ...TIER_MAP, economy: 'sonnet' } }).alias).toBe('sonnet')
-    expect(plan({ override: 'frontier' }).alias).toBe('opus')
-    const p = plan({ override: 'premium' })
+    const p = plan({ tierMap: { ...TIER_MAP, economy: 'fable' } })
     expect(p.alias).toBe('opus')
     expect(p.tier).toBe('frontier')
   })
 
-  test('MOD-269: reviewTier premium with allowFable on is fable at the premium tier; off it stays opus', () => {
-    const p = plan({ override: 'premium', allowFable: true })
+  test('MOD-269: a tierMap entry of fable for the reviewer\'s tier is fable with allowFable on; off it stays opus', () => {
+    const p = plan({ tierMap: { ...TIER_MAP, economy: 'fable' }, allowFable: true })
     expect(p.alias).toBe('fable')
-    expect(p.tier).toBe('premium')
+    expect(p.tier).toBe('economy')
     expect(p.call.model).toBe('fable')
-    expect(plan({ override: 'premium', allowFable: false }).alias).toBe('opus')
-    expect(plan({ override: 'frontier', allowFable: true }).alias).toBe('opus')
+    expect(plan({ tierMap: { ...TIER_MAP, economy: 'fable' }, allowFable: false }).alias).toBe('opus')
+    expect(plan({ workerTier: 'premium', allowFable: true }).alias).toBe('opus')
   })
 
   test('the block is the Agent call as fenced JSON: the task, kind review, the model, and a prompt built from the template', () => {
@@ -258,15 +255,6 @@ describe('MOD-21: the review option', () => {
     const bad = parseRepoConfig('{"review":"always"}')
     expect(bad.errors.join()).toContain('review')
     expect(mergeConfig(bad.config, {}).review).toBe('on')
-  })
-
-  test('reviewTier defaults to none; a tier sets it; a word that is no tier is named and dropped', () => {
-    expect(mergeConfig({}, {}).reviewTier).toBe('')
-    expect(mergeConfig(parseRepoConfig('{"reviewTier":"standard"}').config, {}).reviewTier).toBe('standard')
-    expect(mergeConfig({}, settingsLayer({ reviewTier: 'frontier' }).config).reviewTier).toBe('frontier')
-    const bad = parseRepoConfig('{"reviewTier":"fast"}')
-    expect(bad.errors.join()).toContain('reviewTier')
-    expect(mergeConfig(bad.config, {}).reviewTier).toBe('')
   })
 })
 

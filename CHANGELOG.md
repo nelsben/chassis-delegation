@@ -24,6 +24,7 @@
 - **The `maxFrontierShare` option is removed.** It was off by default; the `plan tiers` line at dispatch still shows the share of frontier and premium cards. Nothing needs changing; a repo file that still sets the key gets no error line and the value is ignored. (MOD-562, #835)
 - **The `effortNudge` option is removed, with the clause it put on rows.** No row ends with `lead: judgment next, raise to high` or `lead: back to medium` any more, and `/delegation status` has no `effort nudge:` line. The worker's effort on the started row stays. Nothing needs changing; a repo file that still sets the option gets no error line and the value is ignored, and the user options file names it as `no such option`. (MOD-563, #837)
 - **The `treeImportBatch` option is removed.** A tree import files at most 20 issues per run, and a tree reconcile reads and closes at most 20 per run, as they did with the option unset. Nothing needs changing; a value still set in the user options file is named there as `no such option` and ignored. (MOD-564, #840)
+- **The `reviewTier` and `reviewEffort` options are removed.** The reviewer runs one tier below the worker's, never below economy, and steps at `medium` effort held to `maxEffort`, as it did with both unset. A repo file that still sets either key gets no error line and the value is ignored; a name still set in the user options file is named there as `no such option`. A repo that pinned the reviewer's tier or effort now gets the built-in ones. (MOD-566, #844)
 
 ## 0.9.81 — 2026-12-07
 

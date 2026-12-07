@@ -132,15 +132,6 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     expect(w.steps).toEqual([{ agentId: 'agent-4', effort: 'high' }])
   })
 
-  test('reviewEffort: high steps a reviewer at high', async ($, on) => {
-    const w = world(on, { agentId: 'agent-r' })
-    await $.session.start(sessionStart)
-    await set($, 'reviewEffort', 'high')
-    await $.agent.spawn(spawnInput({ prompt: '[[review-of v=1 task=T-4 subtask=main attempt=1]]\nReview.' }))
-    for await (const chunk of $.turn.step(stepInput('agent-r', 'low'))) void chunk
-    expect(w.steps).toEqual([{ agentId: 'agent-r', effort: 'high' }])
-  })
-
   test('explore: the repo file value is the share in force; /config takes 0.3; a value over 0.5 in the repo file is named and ignored', async ($, on) => {
     const w = world(on, { files: { [REPO_FILE]: '{"explore":0.9}' } })
     await $.session.start(sessionStart)
@@ -330,16 +321,6 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     expect(delivered(w)).toContain('next=review')
   })
 
-  test('reviewTier: frontier puts the second checker on opus (one tier below a standard worker is haiku)', async ($, on) => {
-    const w = handBackWorld(on, { gate: 0 })
-    await $.session.start(sessionStart)
-    await set($, 'review', 'on')
-    await set($, 'verdictVerbosity', 'full')
-    await set($, 'reviewTier', 'frontier')
-    await handBack($)
-    expect(spawnCallOf(delivered(w))?.model).toBe('opus')
-  })
-
   test('reviewSpawn: mod below 2.1.332 keeps the spawn block and says once that the brain makes the call', async ($, on) => {
     on('session.version' as never, (() => ({ value: { version: '2.1.331' } })) as never)
     const w = handBackWorld(on, { gate: 0 })
@@ -431,7 +412,7 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     const marker = '[[review-of v=1 task=T-4 subtask=main attempt=1 worker=agent-4 sha=1234abcd]]\nReview it.'
     const w = world(on)
     await $.session.start(sessionStart)
-    await set($, 'reviewTier', 'premium')
+    await set($, 'tierMap', 'economy=fable')
     // off (the default): unchanged, and the notice ends with the option name and /config
     await $.agent.spawn(spawnInput({ prompt: premium('T-5'), tool_use_id: 'toolu_A0000001' }))
     expect(w.spawns[0]?.model).toBe('opus')

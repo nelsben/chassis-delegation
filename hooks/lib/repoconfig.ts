@@ -13,7 +13,7 @@ import { DEFAULT_SPEND_BY_TIER } from './cost'
 import { checkGateEntry, DEFAULT_DOMAINS } from './allow'
 import { EMPTY_GATE_KEY } from './gates'
 import { SCOPE_AMENDS_MODES, type ScopeAmends } from './brief'
-import { DEFAULT_EFFORT_BY_TIER, DEFAULT_REVIEW_EFFORT, isEffort, isTier, type Alias, type Effort, type EffortSetting, type Tier } from './tier'
+import { DEFAULT_EFFORT_BY_TIER, isEffort, isTier, type Alias, type Effort, type EffortSetting, type Tier } from './tier'
 import { DEFAULT_EXPLORE } from './explore'
 import { issueMatchOf, issueLinkOf, type IssueMatchMode, type IssueLinkMode } from './issuematch'
 import { ADAPTIVE_MODES, ADAPTIVE_RESERVED, APPLY_NOT_SHIPPED, DEFAULT_ADAPTIVE, type AdaptiveMode } from './adaptive'
@@ -133,14 +133,10 @@ export type RepoConfig = {
   early?: string[]
   /** MOD-21: a read-only reviewer after a consistent verdict (off | on | on-frontier); default on. */
   review?: ReviewMode
-  /** MOD-21: the tier the reviewer runs at; unset = one below the worker's. */
-  reviewTier?: Tier
   /** MOD-431: brain (default) or mod: the mod starts the reviewer itself on Claude Code 2.1.332 or later. */
   reviewSpawn?: ReviewSpawnMode
   /** MOD-439: brain or mod (default): the mod starts a dispatched worktree worker itself on Claude Code 2.1.332 or later. */
   workerSpawn?: WorkerSpawnMode
-  /** MOD-271: the effort a reviewer steps at; "" = the engine's default; unset = medium. */
-  reviewEffort?: Effort | ''
   /** MOD-274: the share (0 to 0.5) of eligible first attempts that run one step below the default; 0 in the repo file = never; unset = 0.2. */
   explore?: number
   /** MOD-275: whether the card tool's choice line suggests the cheapest pair that has passed for the card's class (off | suggest; apply is reserved). */
@@ -159,12 +155,12 @@ export type RepoConfig = {
 export const MERGE_STYLES = ['rebase', 'merge', 'squash'] as const
 export type MergeStyle = (typeof MERGE_STYLES)[number]
 
-export const REPO_KEYS = ['gateMap', 'mergeCheckMap', 'statusMap', 'agentTypes', 'tierMap', 'briefTemplate', 'briefExtra', 'briefLocal', 'maxWorkers', 'gateTimeoutMinutes', 'maxConcurrentGates', 'maxWorkersByTier', 'domains', 'worktreeRoot', 'cardDir', 'baseRef', 'ignore', 'spendByTier', 'effortByTier', 'delegateOnly', 'issueRepo', 'mergeStyle', 'pauseCap', 'finishSkip', 'early', 'review', 'reviewTier', 'reviewSpawn', 'workerSpawn', 'reviewEffort', 'explore', 'adaptive', 'scopeAmends', 'project', 'issueMatch', 'issueLink'] as const
+export const REPO_KEYS = ['gateMap', 'mergeCheckMap', 'statusMap', 'agentTypes', 'tierMap', 'briefTemplate', 'briefExtra', 'briefLocal', 'maxWorkers', 'gateTimeoutMinutes', 'maxConcurrentGates', 'maxWorkersByTier', 'domains', 'worktreeRoot', 'cardDir', 'baseRef', 'ignore', 'spendByTier', 'effortByTier', 'delegateOnly', 'issueRepo', 'mergeStyle', 'pauseCap', 'finishSkip', 'early', 'review', 'reviewSpawn', 'workerSpawn', 'explore', 'adaptive', 'scopeAmends', 'project', 'issueMatch', 'issueLink'] as const
 /**
  * MOD-519 (#743): repo-file keys the mod no longer reads. The scaffold wrote them into config files everywhere, so the
  * strict parser skips them with no line (as it skips a `_` note key) instead of reporting "unknown key (ignored)".
  */
-export const RETIRED_REPO_KEYS = ['evalCommand', 'autoEval', 'evalLiveCommand', 'maxFrontierShare', 'effortNudge'] as const
+export const RETIRED_REPO_KEYS = ['evalCommand', 'autoEval', 'evalLiveCommand', 'maxFrontierShare', 'effortNudge', 'reviewTier', 'reviewEffort'] as const
 
 export type RepoKey = (typeof REPO_KEYS)[number]
 
@@ -199,14 +195,10 @@ export type Effective = {
   /** MOD-544: names of behaviours on in this repo only; empty = none. */
   early: string[]
   review: ReviewMode
-  /** '' = one tier below the worker's. */
-  reviewTier: Tier | ''
   /** MOD-431: brain (the reviewer's spawn block) or mod (the mod starts it). */
   reviewSpawn: ReviewSpawnMode
   /** MOD-439: brain (the worker's Agent call) or mod (the mod starts the worker). */
   workerSpawn: WorkerSpawnMode
-  /** MOD-271: '' = the engine's default. */
-  reviewEffort: Effort | ''
   /** MOD-274: 0 to 0.5. */
   explore: number
   /** MOD-275 */
@@ -536,13 +528,6 @@ function layerOf(obj: Record<string, unknown>, where: string, strict: boolean): 
         // in /config "apply" is the manifest default: unset, so the repo file's value shows through
         else if (strict || v.trim() !== 'apply') config.scopeAmends = v.trim() as ScopeAmends
         break
-      case 'reviewTier':
-        if (typeof v !== 'string') errors.push(`reviewTier${where}: not a string (ignored)`)
-        else if (v.trim() !== '') {
-          if (isTier(v.trim())) config.reviewTier = v.trim() as Tier
-          else errors.push(`reviewTier${where}: needs economy, standard, frontier or premium (ignored)`)
-        }
-        break
       case 'explore':
         if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 0.5 && (v > 0 || strict)) config.explore = v
         else if (!(v === 0 && !strict)) errors.push(`explore${where}: needs a number from 0 to 0.5 (ignored)`)
@@ -567,13 +552,6 @@ function layerOf(obj: Record<string, unknown>, where: string, strict: boolean): 
         else if (strict || mode !== 'hint') config.issueLink = mode
         break
       }
-      case 'reviewEffort':
-        if (typeof v !== 'string') errors.push(`reviewEffort${where}: not a string (ignored)`)
-        else if (v.trim() !== '') {
-          if (isEffort(v.trim().toLowerCase())) config.reviewEffort = v.trim().toLowerCase() as Effort
-          else errors.push(`reviewEffort${where}: needs low, medium, high, xhigh or max (or empty for the engine's default) (ignored)`)
-        } else if (strict) config.reviewEffort = '' // the repo file's own "" is the engine's default; in /config an empty string is "unset"
-        break
       case 'project':
         if (typeof v !== 'string') errors.push(`project${where}: not a string (ignored)`)
         else if (v.trim() !== '') {
@@ -704,10 +682,8 @@ export function mergeConfig(repo: RepoConfig, settings: RepoConfig, user: RepoCo
     finishSkip: [...pick('finishSkip', [])],
     early: [...pick('early', [])],
     review: pick('review', 'on'),
-    reviewTier: settings.reviewTier ?? user.reviewTier ?? repo.reviewTier ?? '',
     reviewSpawn: pick('reviewSpawn', 'brain'),
     workerSpawn: pick('workerSpawn', 'mod'),
-    reviewEffort: pick('reviewEffort', DEFAULT_REVIEW_EFFORT),
     explore: pick('explore', DEFAULT_EXPLORE),
     adaptive: pick('adaptive', DEFAULT_ADAPTIVE),
     issueMatch: pick('issueMatch', 'suggest'),
