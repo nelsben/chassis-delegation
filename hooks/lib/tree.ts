@@ -35,6 +35,22 @@ function subsOf(v: unknown): Sub[] {
   return subs.sort((a, b) => a.number - b.number)
 }
 
+/** MOD-540 (#775): the parsed `gh issue view` answer holds a label named `type:epic`. */
+export function hasEpicLabel(view: unknown): boolean {
+  if (!view || typeof view !== 'object') return false
+  const labels = (view as { labels?: unknown }).labels
+  return Array.isArray(labels) && labels.some(l => (l as { name?: unknown } | null)?.name === 'type:epic')
+}
+
+/** MOD-540 (#775): an epic carries the `type:epic` label, or has sub-issues and no parent. The view must have asked for `parent`. */
+export function isEpicView(view: unknown): boolean {
+  if (hasEpicLabel(view)) return true
+  if (!view || typeof view !== 'object') return false
+  const v = view as { subIssues?: unknown; parent?: unknown }
+  const list = Array.isArray(v.subIssues) ? v.subIssues : v.subIssues && typeof v.subIssues === 'object' && Array.isArray((v.subIssues as { nodes?: unknown }).nodes) ? (v.subIssues as { nodes: unknown[] }).nodes : []
+  return list.length > 0 && (v.parent === null || v.parent === undefined)
+}
+
 /** The parsed gh JSON, the open cards and the done task ids, as a tree. */
 export function treeOf(json: unknown, cards: readonly TreeCard[], done: ReadonlySet<string>): Tree {
   const j = (json ?? {}) as { number?: unknown; title?: unknown; state?: unknown; labels?: unknown; body?: unknown; subIssues?: unknown }

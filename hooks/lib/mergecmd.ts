@@ -686,19 +686,21 @@ export function parentNumberOf(stdout: string): number | undefined {
 }
 
 /** MOD-286: one ancestor of the task as read: its number and its sub-issues' states. */
-export type Ancestor = { number: number; siblings: readonly { number: number; state: string }[] }
+export type Ancestor = { number: number; siblings: readonly { number: number; state: string }[]; /** MOD-540 (#775): an epic is never closed by finish; its close is printed for a person to run. */ epic?: boolean }
 
 /** MOD-286: most levels above the task finish walks. */
 export const ANCESTOR_LEVELS = 4
 
 /** MOD-286: the ancestors from the direct parent up; each is closed when every sub-issue but the ones just closed below it is CLOSED; the first that is not stops the walk. Pure. */
-export function walkAncestors(task: number, chain: readonly Ancestor[]): { closes: { issue: number; comment: string }[]; stop?: { number: number; open: number[]; total: number } } {
+export function walkAncestors(task: number, chain: readonly Ancestor[]): { closes: { issue: number; comment: string }[]; stop?: { number: number; open: number[]; total: number }; /** MOD-540: the epic reached with every sub-issue closed: no close is pushed for it and the walk ends. */ epic?: { number: number; total: number; comment: string } } {
   const done = new Set<number>([task])
   const closes: { issue: number; comment: string }[] = []
   for (const [i, a] of chain.slice(0, ANCESTOR_LEVELS).entries()) {
     const open = a.siblings.filter(x => !done.has(x.number) && x.state.toUpperCase() !== 'CLOSED').map(x => x.number).sort((p, q) => p - q)
     if (open.length > 0) return { closes, stop: { number: a.number, open, total: a.siblings.length } }
-    closes.push({ issue: a.number, comment: `all ${a.siblings.length} ${i === 0 ? 'tasks' : 'sub-issues'} done` })
+    const comment = `all ${a.siblings.length} ${i === 0 ? 'tasks' : 'sub-issues'} done`
+    if (a.epic === true) return { closes, epic: { number: a.number, total: a.siblings.length, comment } }
+    closes.push({ issue: a.number, comment })
     done.add(a.number)
   }
   return { closes }
@@ -729,9 +731,11 @@ export function finishLines(o: { branch: string; /** MOD-546: the target has no 
         ? [`# parent #${o.parent}: gh issue view ${o.parent} --repo ${o.ownerRepo} --json subIssuesSummary; close it by hand when every task is done`]
         : walk?.stop
           ? [`# parent #${walk.stop.number}: ${walk.stop.open.length} of ${walk.stop.total} ${walk.stop.number === o.parent ? 'tasks ' : ''}still open (${walk.stop.open.map(n => `#${n}`).join(', ')})`]
-          : o.readFailed
-            ? [`# parent #${o.readFailed.number}: read failed: ${o.readFailed.why}`]
-            : []
+          : walk?.epic
+            ? [`# epic #${walk.epic.number}: all ${walk.epic.total} children closed; it closes on the owner's yes`, `# gh issue close ${walk.epic.number} --repo ${o.ownerRepo} --comment ${shellWord(walk.epic.comment)}`]
+            : o.readFailed
+              ? [`# parent #${o.readFailed.number}: read failed: ${o.readFailed.why}`]
+              : []
       : []
   const results = o.closed?.ancestors ?? (o.closed?.parent ? [o.closed.parent] : [])
   const ancestorCloses = plan.ancestors.flatMap((a, i) => shown(results[i], `gh issue close ${a.issue} --repo ${o.ownerRepo} --comment ${shellWord(a.comment)}`))
