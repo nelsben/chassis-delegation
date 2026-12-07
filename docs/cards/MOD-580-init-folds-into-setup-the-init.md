@@ -101,6 +101,18 @@ No printed line holds the word `init` but the line of point 6.
 - hooks/register.ts is smaller than 707,749 bytes or at most 500 bytes larger.
 - The node suite, the typecheck and the engine suite are green.
 
+## Testing
+
+- Planned: claude plugin test . (tests/hooks2-init.test.ts: setup --scaffold writes the four files where a check fails; /delegation init answers the pointer line)
+- Red test: failed before the change (.delegation/MOD-580/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s
+- Gate node: pass · 2842 pass, 0 fail, 1561 skipped (engine tests: claude plugin test runs them) · 10 s
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s
+- Gate test: pass · 2677 pass, 0 fail, Ran 2677 tests across 150 files. [127.25s] · 2.1 min
+- Test files changed: 4 (tests/background.test.ts, tests/hooks2-init.test.ts, tests/init.test.ts, tests/selfcheck.sh); tests added: 2
+- Worker ran:
+  - I did not run `setup --scaffold` against a real repo; the new engine tests cover only the failing-check path, the second run through the tool, and `--scaffold` 
+
 ## Review
 
 Brain review (Opus 5.5): the init tool and hook are gone (nine tools); setup takes scaffold and /delegation setup --scaffold [path]; a failing check with scaffold writes the init plan with the sample card and the template config; /delegation init answers the pointer line; heading and restart note reworded; docs, CHANGELOG, selfcheck and tests as carded; two extra printed lines (the /dispatch no-folder hint, the usage line) lose init per the card's rule. register.ts 706,524 (-1,225). One Sonnet attempt; review 20 confirmed, 1 unverifiable, none refuted. Gates: validate 0, node 2842, typecheck 0, engine 2677.
