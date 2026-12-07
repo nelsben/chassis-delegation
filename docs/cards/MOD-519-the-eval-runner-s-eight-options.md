@@ -57,6 +57,19 @@ Issue #743, and it completes #691. After MOD-518 nothing starts an eval runner, 
 - The hand-back states the size of `hooks/register.ts` in bytes before and after.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/repoconfig.test.ts: a repo file that sets evalCommand, autoEval and evalLiveCommand parses in strict mode with no error line, and the parsed config has none of the three fields
+- Red test: failed before the change (.delegation/MOD-519/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2494 pass, 0 fail, 1290 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2402 pass, 0 fail, Ran 2402 tests across 131 files. [92.50s] · 1.5 min · verify pass reused at merge
+- Test files changed: 5 (tests/configcmd.test.ts, tests/init.test.ts, tests/node/configtable.node.mjs, tests/repoconfig.test.ts, tests/update.test.ts); tests added: 4
+- Worker ran:
+  - `grep` of `hooks/` and the manifest for the eight names -> only the `RETIRED_REPO_KEYS` list matches.
+  - node suite, typecheck, validate and the engine suite -> all green. The first engine run failed only on the two pinned 73 counts in `tests/configcmd.test.ts`, fi
+
 ## Review
 
 Brain review (Fable 5.2): read the stat, every changed line in hooks/register.ts (eight Config fields and eight parse lines out, the status line loses its eval tail) and the added lines in hooks/lib/repoconfig.ts (`RETIRED_REPO_KEYS`, the strict parser's skip). The skip list MOD-518 left in tests/node/configtable.node.mjs is gone. Review: 21 confirmed, 0 refuted, 2 unverifiable, 1 misreported (a line number in a document, content right). hooks/register.ts 706,856 to 706,195 bytes. This card completes the work of the superseded live-eval card (#691).
