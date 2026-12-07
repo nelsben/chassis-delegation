@@ -34,6 +34,18 @@ Run `/delegation waiting --pass` once in each repo, then again with `--confirm`:
 - No other file changes.
 - The validate and node gates are green.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2842 pass, 0 fail, 1560 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - claude plugin validate -> passed with the README marketplace warning above
+  - node pure suite -> 2842 pass, 0 fail
+  - node bin/typecheck.mjs . -> exit 0
+
 ## Review
 
 Brain review (Opus 5.5): version 0.9.82 in hooks/lib/version.ts, the manifest and README; the CHANGELOG heading is 0.9.82 — 2026-12-07 and no Unreleased heading remains; docs/upgrading.md has From 0.9.81 to 0.9.82 directly above From 0.9.80 to 0.9.81 with the card's paragraph word for word. Five files, all in scope. One Haiku attempt; review 9 confirmed, 2 unverifiable (typecheck not in the gate; the worker's scratch output), none refuted. Gates: validate 0, node 2842.
