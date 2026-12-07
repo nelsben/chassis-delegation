@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The brain's running total moves inside a turn.** A ledger row's `brain.usd` now includes the model requests of the brain's turn in progress, so cards dispatched and merged inside one long turn no longer show a brain cost of 0. (MOD-555, #810)
+
 ## 0.9.81 — 2026-12-07
 
 ### Added
