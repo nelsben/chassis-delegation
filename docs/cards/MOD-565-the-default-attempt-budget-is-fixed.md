@@ -95,6 +95,20 @@ Prefer kind 1 wherever both would work. A test that fails for any other reason, 
 - The hand-back states the size of `hooks/register.ts` in bytes before and after.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: node --test tests/node/configtable.node.mjs (fails once the manifest entry is deleted and the table row is still there)
+- Red test: failed before the change (.delegation/MOD-565/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2805 pass, 0 fail, 1556 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2678 pass, 0 fail, Ran 2678 tests across 150 files. [129.85s] · 2.2 min · verify pass reused at merge
+- Test files changed: 12 (tests/background.test.ts, tests/configcmd.test.ts, tests/defaultbudget.test.ts, tests/dispatch.test.ts, tests/fixtures/sample-card.ts, tests/hooks.test.ts, tests/hooks2-dispatch.test.ts, tests/hooks2-queue.test.ts, +4 more); tests added: 3
+- Worker ran:
+  - engine suite run three times in the foreground. The first run showed 22 failures, the second 1 (the third brief in item 8, which I had missed), and the third ru
+  - `tests/brief.test.ts` passed unchanged, as the card said.
+  - final node suite, typecheck and validate re-run on the committed tree, all clean.
+
 ## Review
 
 Brain review (Fable 5.2): read the whole diff at 200dfbc (24 files). The option leaves the manifest, the table, the Config type, the config command and the user-option check; `DEFAULT_BUDGET = 2` sits in hooks/lib/regconst.ts and all twelve uses in hooks/register.ts read it (706,942 to 706,782 bytes). Docs and changelog are the card's words. Every changed test line is one of the card's two repairs (an explicit `budget=3-attempts` on the fixture, or the expected default moved from 3 to 2), plus the named changes and the new tests/defaultbudget.test.ts. One change the card did not name: tests/node/regconst.node.mjs pins the exact export list of regconst.ts and now lists eight names; that is the same assertion with the new export, a miss in the card, not in the work. Gates at 200dfbc: validate pass, node 2805, typecheck 0, engine 2678. Review: 17 confirmed, 3 unverifiable, 1 misreported (a describe name in a choice line), 0 refuted.
