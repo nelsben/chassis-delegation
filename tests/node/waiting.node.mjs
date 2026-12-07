@@ -1,0 +1,136 @@
+// MOD-556 (#825): the waiting list: the closing state of a task, the set of passed cards with no closing record, its list, line and text. Pure.
+import { test, expect, describe } from './kit.mjs'
+
+const j = (task, verdict, extra = {}) => ({ task, verdict, sha: 'a'.repeat(40), ...extra })
+const MIN = 60_000
+const HOUR = 60 * MIN
+const DAY = 24 * HOUR
+const lib = () => import('../../hooks/lib/waiting.ts')
+const sweep = () => import('../../hooks/lib/landsweep.ts')
+
+describe('MOD-556: closingOf', () => {
+  test('closingOf gives waiting for a passed task with no closing row, landed once a merged row is added, and accepted for an accept row whose how is accepted', async () => {
+    const { closingOf } = await lib()
+    const passed = [j('A', 'consistent')]
+    expect(closingOf(passed, 'A')).toBe('waiting')
+    expect(closingOf([...passed, { task: 'A', kind: 'merged' }], 'A')).toBe('landed')
+    expect(closingOf([...passed, { task: 'A', kind: 'accept', how: 'accepted' }], 'A')).toBe('accepted')
+  })
+  test('an accept row whose how is merged gives landed', async () => {
+    const { closingOf } = await lib()
+    expect(closingOf([j('A', 'consistent'), { task: 'A', kind: 'accept', how: 'merged' }], 'A')).toBe('landed')
+  })
+  test('a task with both an accept row (how accepted) and a merged row gives landed', async () => {
+    const { closingOf } = await lib()
+    expect(closingOf([j('A', 'consistent'), { task: 'A', kind: 'accept', how: 'accepted' }, { task: 'A', kind: 'merged' }], 'A')).toBe('landed')
+  })
+  test('a task whose last verdict is not consistent gives undefined, and so does a task the ledger does not know', async () => {
+    const { closingOf } = await lib()
+    expect(closingOf([j('A', 'refuted')], 'A')).toBe(undefined)
+    expect(closingOf([j('A', 'consistent')], 'Z')).toBe(undefined)
+  })
+  test('a replay row closes nothing', async () => {
+    const { closingOf } = await lib()
+    expect(closingOf([j('A', 'consistent'), { task: 'A', kind: 'merged', replay: true }], 'A')).toBe('waiting')
+  })
+})
+
+describe('MOD-556: waitingSet and waitingList', () => {
+  test('waitingSet with an empty owed holds the same tasks as passedUnclosed, and the same tasks as waitingList of it', async () => {
+    const { waitingSet, waitingList } = await lib()
+    const { passedUnclosed } = await sweep()
+    const rows = [j('A', 'consistent', { at: 5 }), j('B', 'refuted'), j('C', 'consistent', { at: 3 }), { task: 'C', kind: 'accept', how: 'accepted' }, j('D', 'consistent', { at: 1 })]
+    const set = waitingSet(rows, new Set())
+    expect(set.map(p => p.task)).toEqual(passedUnclosed(rows).map(p => p.task))
+    expect(set.map(p => p.task)).toEqual(['A', 'D'])
+    expect(waitingList(set).map(r => r.task).sort()).toEqual(['A', 'D'])
+  })
+  test('waitingSet leaves out an owed task', async () => {
+    const { waitingSet } = await lib()
+    const rows = [j('A', 'consistent'), j('B', 'consistent')]
+    expect(waitingSet(rows, new Set(['A'])).map(p => p.task)).toEqual(['B'])
+  })
+  test('waitingList sorts oldest first, uses verdictAt before at, and puts a row with neither first', async () => {
+    const { waitingSet, waitingList } = await lib()
+    const rows = [j('A', 'consistent', { at: 100, verdictAt: 500 }), j('B', 'consistent', { at: 300 }), j('C', 'consistent'), j('D', 'consistent', { at: 900, verdictAt: 200 })]
+    const list = waitingList(waitingSet(rows, new Set()))
+    expect(list.map(r => r.task)).toEqual(['C', 'D', 'B', 'A'])
+    expect(list.map(r => r.at)).toEqual([undefined, 200, 300, 500])
+  })
+  test('waitingList keeps the set order on a tie and carries the subtask, root and sha', async () => {
+    const { waitingSet, waitingList } = await lib()
+    const rows = [j('A', 'consistent', { at: 5, subtask: 'api', root: '/r/x', sha: 'f'.repeat(40) }), j('B', 'consistent', { at: 5 })]
+    const list = waitingList(waitingSet(rows, new Set()))
+    expect(list.map(r => r.task)).toEqual(['A', 'B'])
+    expect(list[0]).toEqual({ task: 'A', subtask: 'api', at: 5, root: '/r/x', sha: 'f'.repeat(40) })
+  })
+})
+
+describe('MOD-556: ageText and waitingLine', () => {
+  test('ageText at 59 minutes, 23 hours and 3 days', async () => {
+    const { ageText } = await lib()
+    expect(ageText(59 * MIN)).toBe('59 min')
+    expect(ageText(23 * HOUR)).toBe('23 h')
+    expect(ageText(3 * DAY)).toBe('3 d')
+  })
+  test('ageText rounds down and a negative value reads 0 min', async () => {
+    const { ageText } = await lib()
+    expect(ageText(59 * MIN + 59_000)).toBe('59 min')
+    expect(ageText(HOUR)).toBe('1 h')
+    expect(ageText(DAY + 5 * HOUR)).toBe('1 d')
+    expect(ageText(-5000)).toBe('0 min')
+  })
+  test('waitingLine for an empty list is undefined', async () => {
+    const { waitingLine } = await lib()
+    expect(waitingLine([], 1000)).toBe(undefined)
+  })
+  test('waitingLine for two rows names the count and the oldest age', async () => {
+    const { waitingLine } = await lib()
+    const now = 10 * DAY
+    const list = [{ task: 'A', subtask: 'main', at: now - 3 * DAY }, { task: 'B', subtask: 'main', at: now - 10 * MIN }]
+    expect(waitingLine(list, now)).toBe('waiting: 2 passed with no closing record, oldest 3 d')
+  })
+  test('waitingLine for rows with no time reads oldest ?', async () => {
+    const { waitingLine } = await lib()
+    expect(waitingLine([{ task: 'A', subtask: 'main' }], 1000)).toBe('waiting: 1 passed with no closing record, oldest ?')
+  })
+})
+
+describe('MOD-556: waitingText', () => {
+  const NOW = 50 * DAY
+  const sha7 = 'abcdef0123456789'
+  const o = (extra = {}) => ({ now: NOW, here: '/r/here', looked: {}, owed: new Set(), ...extra })
+  test('an empty list is the one line waiting: none', async () => {
+    const { waitingText } = await lib()
+    expect(waitingText([], o())).toBe('waiting: none')
+  })
+  test('a row of another repo with a sha', async () => {
+    const { waitingText } = await lib()
+    const text = waitingText([{ task: 'T-1', subtask: 'main', at: NOW - 2 * HOUR, root: '/r/other/', sha: sha7 }], o())
+    expect(text.split('\n')).toEqual(['waiting: 1 passed with no closing record', 'T-1 · 2 h · other · abcdef0 · not this session'])
+  })
+  test('a row of this repo, with a subtask other than main and no sha', async () => {
+    const { waitingText } = await lib()
+    const text = waitingText([{ task: 'T-1', subtask: 'api', at: NOW - 5 * MIN, root: '/r/here/' }, { task: 'T-2', subtask: 'main' }], o())
+    expect(text.split('\n')).toEqual(['waiting: 2 passed with no closing record', 'T-1/api · 5 min · here · no sha · not this session', 'T-2 · ? · here · no sha · not this session'])
+  })
+  test('a task this session owes is marked owed here', async () => {
+    const { waitingText } = await lib()
+    const text = waitingText([{ task: 'T-1', subtask: 'main', at: NOW - MIN, sha: sha7 }], o({ owed: new Set(['T-1']) }))
+    expect(text.split('\n')[1]).toBe('T-1 · 1 min · here · abcdef0 · owed here')
+  })
+  test('a looked time reads looked <ago>', async () => {
+    const { waitingText } = await lib()
+    const text = waitingText([{ task: 'T-1', subtask: 'main', at: NOW - DAY, sha: sha7 }], o({ looked: { 'T-1': NOW - 20 * MIN } }))
+    expect(text.split('\n')[1]).toBe('T-1 · 1 d · here · abcdef0 · looked 20 min ago')
+  })
+  test('51 rows give 50 lines and … 1 more', async () => {
+    const { waitingText } = await lib()
+    const list = Array.from({ length: 51 }, (_, i) => ({ task: `T-${i}`, subtask: 'main', at: NOW - (100 - i) * MIN }))
+    const lines = waitingText(list, o()).split('\n')
+    expect(lines[0]).toBe('waiting: 51 passed with no closing record')
+    expect(lines.length).toBe(52)
+    expect(lines[50]).toContain('T-49')
+    expect(lines[51]).toBe('… 1 more')
+  })
+})

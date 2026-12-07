@@ -134,6 +134,19 @@ describe('MOD-4: the block keeps the live rows in full and counts the rest', () 
   })
 })
 
+describe('MOD-556 (#825): the waiting line of the state', () => {
+  const LINE = 'waiting: 3 passed with no closing record, oldest 2 d'
+  test('renderState prints the waiting line after the older-owed line and before the proposals line', () => {
+    const s = { ...emptySnapshot(), owed: ['A-1: resume'], owedOlder: ['A-3', 'A-4'], waiting: LINE, proposalsOpen: 2 }
+    expect(renderState(s)).toEqual(['Delegation state (chassis-delegation):', '- owed: A-1: resume', '- 2 older owed rows: A-3, A-4', `- ${LINE}`, '- 2 debrief proposals open \u2014 /delegation debrief apply'])
+    expect(renderState({ ...emptySnapshot(), waiting: LINE })).toEqual(['Delegation state (chassis-delegation):', `- ${LINE}`])
+  })
+  test('isEmptyState is false for a snapshot with a waiting line', () => {
+    expect(isEmptyState(emptySnapshot())).toBe(true)
+    expect(isEmptyState({ ...emptySnapshot(), waiting: LINE })).toBe(false)
+  })
+})
+
 describe('MOD-15: the posture line for a brain that has a call to make', () => {
   const READY = 'ready: BE-9 — run its spawn block (/dispatch BE-9 prints it again)'
   const RESPAWN = 'T-4: respawn at frontier — same brief /s/briefs/T-4.brief.md, make the spawn block below (it names the model)'
