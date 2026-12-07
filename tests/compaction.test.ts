@@ -205,3 +205,12 @@ describe('MOD-344: the brain record counts the compactions', () => {
     expect((w.store.get(BRAIN_KEY) as { compactions?: number }).compactions ?? 0).toBe(0)
   })
 })
+
+describe('MOD-543: the step on a running worker line of the state (pure)', () => {
+  test('the line ends with the step when given, and is as before without one', () => {
+    const base = { ...emptySnapshot(), running: [{ task: 'BE-1', tier: 'standard', agentId: 'agent-1', at: Date.UTC(2026, 9, 3, 14, 0) }] }
+    expect(renderState(base)).toContain('- running: BE-1 standard agent agent-1 since 2026-10-03 14:00Z')
+    const stepped = { ...base, running: [{ ...base.running[0]!, step: 'gate run 2' }] }
+    expect(renderState(stepped)).toContain('- running: BE-1 standard agent agent-1 since 2026-10-03 14:00Z · gate run 2')
+  })
+})

@@ -351,6 +351,7 @@ import {
 } from './lib/verify'
 import { briefHasEngineGate, engineLanesLine, heldLoadLine, isLoaded, loadedWords, throttledSlots, NPROC_ARGV, parseProcLoad, parseSysctlLoad, PROC_LOADAVG, SYSCTL_LOAD_ARGV, type LoadReading } from './lib/load'
 import { listRoot, tmpDirOf, outsideFor, dropOutsideFile, recordOutside, type OutsideDeps } from './lib/outside'
+import { isGateRun, newStepRecord, outsideTargets, seenOf, stepAfter, stepOf, type StepRecord } from './lib/steps'
 import { BASE_REFS, briefContract, newestBase, briefWantsRed, isMalformedReport, porcelainPaths, STATUS_ARGS, verifyCardless, verifyNative, type RedEvidence } from './lib/verify-native'
 import { aliasLines, driftMessage, newAgentTypes, nextSighting, parseSighting } from './lib/watch'
 import { MOD_VERSION } from './lib/version'
@@ -627,6 +628,12 @@ const resumeCalls = new Map<string, string>() // MOD-97 (#155): an ad hoc Agent 
 /** MOD-248: bounded at MAP_CAPS.handbacks (200), oldest-inserted dropped. */
 const seatWarnedAt = new Map<string, number>() // MOD-444: when this session last warned about each other session's brain seat; cleared at session start
 const handbacks = new Map<string, string>() // agentId → a SubagentHandback message a tool.call hook saw (the transcript is the live source: GH-2)
+const steps = new Map<string, StepRecord>() // MOD-543: agentId → a briefed worker's step record, in memory only, bounded at MAP_CAPS.handbacks; dropped at its verdict row
+const stepField = (id: string | undefined): { step?: string } => {
+  const step = id ? stepOf(steps.get(id), waitStates.has(id)) : undefined
+  return step ? { step } : {}
+}
+let stepsLoadedAt = 0 // MOD-543: the clock at this load's session start; a worker spawned before it has a partial `seen`
 const verifying = new Map<string, SpawnRecord>() // MOD-74: the spawn behind each attempt key in `finalizing`, for the status section
 const finalizing = new Map<string, Promise<Rendered>>() // attempt key → its verify, so a second fire waits on the first
 const posted = new Set<string>() // attempt keys whose verdict row went to the conversation
@@ -1832,12 +1839,12 @@ const BOTH_LOG_CAP = 200
  * when the command names that root; otherwise it goes under K.foreign, never K.writes. Paths under `scope.here`
  * (the checkout's own dirty paths) are charged as before.
  */
-async function noteWrites($: Host, e: { tool: unknown; agentId?: string }, extra: readonly string[] = [], scope: { here?: string; roots: readonly string[] } = { roots: [] }): Promise<void> {
+async function noteWrites($: Host, e: { tool: unknown; agentId?: string }, extra: readonly string[] = [], scope: { here?: string; roots: readonly string[] } = { roots: [] }): Promise<string[]> {
   const tool = String(e.tool)
-  if (!e.agentId || !(WRITE_TOOLS.includes(tool) || tool === 'Bash')) return
+  if (!e.agentId || !(WRITE_TOOLS.includes(tool) || tool === 'Bash')) return []
   try {
     const spawn = await spawnByAgent($, e.agentId)
-    if (!spawn || spawn.adhoc || spawn.review) return
+    if (!spawn || spawn.adhoc || spawn.review) return []
     const input = e as unknown as Record<string, unknown>
     const cwd = await bashCwd($, e.agentId)
     const home = (await $.env.get('HOME')) || undefined
@@ -1863,14 +1870,34 @@ async function noteWrites($: Host, e: { tool: unknown; agentId?: string }, extra
       if (pathsChanged(flog, fhad)) await storeSet($, fkey, flog)
     }
     const paths = [...raw.flatMap(norm), ...charged]
-    if (paths.length === 0) return
+    if (paths.length === 0) return []
     for (const path of paths) noteWriteEvent(e.agentId, path)
     const key = K.writes(e.agentId)
     const had = (await storeGet<string[]>($, key)) ?? []
     const log = foldPaths([...new Set([...had, ...paths])], WRITE_LOG_CAP)
     if (pathsChanged(log, had)) await storeSet($, key, log)
+    return paths
   } catch (err) {
     debug($, `write log not kept: ${String(err)}`)
+    return []
+  }
+}
+
+/** MOD-543: a briefed worker's call (not its hand-back) moves its in-memory step record: the marks and counts of lib/steps. Never throws. */
+async function noteStep($: Host, e: { tool: unknown; agentId?: string }, out: { isError?: unknown }, wrote: readonly string[]): Promise<void> {
+  const tool = String(e.tool)
+  if (!e.agentId || tool === 'SubagentHandback') return
+  try {
+    const spawn = await spawnByAgent($, e.agentId)
+    if (!spawn || spawn.adhoc || spawn.review) return
+    const dir = await bashCwd($, e.agentId)
+    const command = tool === 'Bash' && typeof (e as unknown as Record<string, unknown>).command === 'string' ? ((e as unknown as Record<string, unknown>).command as string) : ''
+    const scan = tool === 'Bash' ? bashWrites(command, dir, (await $.env.get('HOME')) || undefined, await tmpDirOf($)) : undefined
+    const rec = steps.get(e.agentId) ?? newStepRecord(spawn.briefPath ? await readText($, spawn.briefPath) : undefined, dir, (spawn.at ?? stepsLoadedAt) < stepsLoadedAt)
+    const gate = tool === 'Bash' && isGateRun(command, taskRepos.get(spawn.task)?.gateTemplates ?? cfg.gateTemplates)
+    setBounded(steps, e.agentId, stepAfter(rec, { tool, paths: wrote, command, gate, commit: scan?.commit === true && out.isError !== true, outside: scan ? outsideTargets(scan.outside, dir, await tmpDirOf($)).length : 0 }), MAP_CAPS.handbacks)
+  } catch (err) {
+    debug($, `step not kept: ${String(err)}`)
   }
 }
 
@@ -3326,7 +3353,7 @@ async function snapshot($: Host, opts: { retire?: boolean } = {}): Promise<State
   // MOD-44: a task for another local repo shows that repo's folder name beside it
   const here0 = await sessionRootOf($)
   const tag = (label: string, repo: string | undefined): string => withRepoName(label, repo, here0)
-  s.running = live.workers.map(w => ({ task: tag(w.label, w.spawn.repo), tier: w.spawn.tier, agentId: w.agentId, ...(w.spawn.at !== undefined ? { at: w.spawn.at } : {}) }))
+  s.running = live.workers.map(w => ({ task: tag(w.label, w.spawn.repo), tier: w.spawn.tier, agentId: w.agentId, ...(w.spawn.at !== undefined ? { at: w.spawn.at } : {}), ...stepField(w.agentId) }))
   s.pending = live.pending.map(p => ({ task: tag(p.task, p.repo), ...(p.agentId ? { agentId: p.agentId } : {}) }))
   // MOD-12: the rows a free slot waits for read `ready:`; the brain makes their spawn. MOD-23: not a row whose resource is held
   const queue = await readQueue($)
@@ -7904,7 +7931,8 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
     if (verdict === 'refuted') void noteFriction($, { kind: 'refuted', detail: line, at: t })
     const verdictBrief = spawn.briefPath !== undefined ? await readText($, spawn.briefPath) : undefined
     const brainAt = await brainStampNow($)
-    await appendLedger($, { ...(judged ?? { task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt }), ...(brainAt ? { brain: brainAt } : {}), verdict, ...askedField(spawn), noRepo: noRepo || undefined, ...(gateTree ? { gateTree } : {}), ...(gates && gates.length > 0 ? { gates } : {}), ...(choiceRead && choiceRead.count > 0 ? { choiceLines: choiceRead.lines } : {}), ...(triedRead && triedRead.count > 0 ? { tried: triedRead.count } : {}), ...(testedRead && testedRead.count > 0 ? { testedLines: testedRead.lines } : {}), next: shortNext(next), sessionId: await sessionIdOf($), ...(verdictBrief !== undefined ? { briefHash: briefHash(verdictBrief) } : {}) })
+    await appendLedger($, { ...(judged ?? { task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt }), ...(brainAt ? { brain: brainAt } : {}), verdict, ...askedField(spawn), noRepo: noRepo || undefined, ...(gateTree ? { gateTree } : {}), ...(gates && gates.length > 0 ? { gates } : {}), ...(choiceRead && choiceRead.count > 0 ? { choiceLines: choiceRead.lines } : {}), ...(triedRead && triedRead.count > 0 ? { tried: triedRead.count } : {}), ...(testedRead && testedRead.count > 0 ? { testedLines: testedRead.lines } : {}), next: shortNext(next), sessionId: await sessionIdOf($), ...(verdictBrief !== undefined ? { briefHash: briefHash(verdictBrief) } : {}), ...(spawn.agentId && steps.has(spawn.agentId) ? { seen: seenOf(steps.get(spawn.agentId) as StepRecord) } : {}) })
+    if (spawn.agentId) steps.delete(spawn.agentId) // MOD-543
   }
   return { full, line }
 }
@@ -10270,7 +10298,7 @@ async function runningWorkers($: Host): Promise<RunningWorker[]> {
     if (seen.has(label) || spawn.adhoc || spawn.review) return
     seen.add(label)
     const usd = await attemptUsd($, spawn)
-    out.push({ label, alias: spawn.alias, tier: spawn.tier, state, minutes: waitedMinutes(spawn.at ?? t, t), ...(usd !== undefined ? { usd } : {}) })
+    out.push({ label, alias: spawn.alias, tier: spawn.tier, state, minutes: waitedMinutes(spawn.at ?? t, t), ...(usd !== undefined ? { usd } : {}), ...stepField(spawn.agentId), ...(spawn.spend !== undefined ? { ceiling: spawn.spend } : {}) })
   }
   const live = await liveState($)
   for (const w of live.workers) await add(w.spawn, 'running')
@@ -11452,7 +11480,7 @@ export const register: Register = (on, opts) => {
     const out = await next(e)
     if (!e.agentId && out.deny === undefined && out.isError !== true) await reached($, e) // MOD-530
     // MOD-217: what a recorded worker writes is logged against its spawn
-    if (e.agentId && out.deny === undefined) await noteWrites($, e, snap ? await chargedDelta($, snap, await bashDelta($, snap)) : [], snap ? { ...(snap.here ? { here: snap.here.dir } : {}), roots: [...snap.roots.keys()] } : undefined)
+    if (e.agentId && out.deny === undefined) await noteStep($, e, out, await noteWrites($, e, snap ? await chargedDelta($, snap, await bashDelta($, snap)) : [], snap ? { ...(snap.here ? { here: snap.here.dir } : {}), roots: [...snap.roots.keys()] } : undefined))
     else if (snap?.win) snap.win.end = ++deltaSeq
     // MOD-119: a Bash call's output tells a command that repeats from one that makes progress
     if (!e.agentId && String(e.tool) === 'Bash' && out.deny === undefined && 'command' in e && typeof e.command === 'string') {
@@ -11934,6 +11962,7 @@ export const register: Register = (on, opts) => {
   on('session.start', async ($, e, next) => {
     await readLandRepoAtStart($) // MOD-454 item 5: before the restore, which may flush a held wake
     await restoreReloadState($) // MOD-454 item 4: before any other code here reads the held state
+    stepsLoadedAt = await now($) // MOD-543
     // MOD-239: the brain key is read once here; counts held from an earlier start are dropped (the store keeps its own)
     drivePending = undefined
     issueStates.clear() // MOD-350

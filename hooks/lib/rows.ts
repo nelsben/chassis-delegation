@@ -27,12 +27,13 @@ export function handedBackRow(i: { label: string; alias: string; minutes: number
 /** silent suppresses the started and handed-back rows; line and full post them. */
 export const postsRows = (verbosity: string): boolean => verbosity !== 'silent'
 
-export type RunningWorker = { label: string; alias: string; tier: string; state: 'running' | 'verifying' | 'queued'; minutes: number; usd?: number; glyph?: string }
+export type RunningWorker = { label: string; alias: string; tier: string; state: 'running' | 'verifying' | 'queued'; minutes: number; usd?: number; glyph?: string; step?: string; ceiling?: number }
 
-/** `T-1 · sonnet (standard) · running · 12 min · $1.40` */
+/** `T-1 · sonnet (standard) · running · 12 min · $1.40`. MOD-543: a running worker with a step shows it for `running`, and its ceiling follows the dollars (`gate run 2 · 14 min · $0.42 of $10.00`). */
 export function runningLine(w: RunningWorker): string {
   const usd = w.usd !== undefined && Number.isFinite(w.usd) ? `$${w.usd.toFixed(2)}` : '$?'
-  return `${w.label} · ${glyphBefore(w.glyph)}${aliasLabel(w.alias)} (${w.tier}) · ${w.state} · ${w.minutes} min · ${usd}`
+  const run = w.state === 'running'
+  return `${w.label} · ${glyphBefore(w.glyph)}${aliasLabel(w.alias)} (${w.tier}) · ${run && w.step ? w.step : w.state} · ${w.minutes} min · ${usd}${run && w.ceiling !== undefined && w.ceiling > 0 ? ` of $${w.ceiling.toFixed(2)}` : ''}`
 }
 
 /** The first lines of /delegation status: one per live, verifying or queued worker, then `brain: <model>`; `running: none · brain: <model>` when none. */

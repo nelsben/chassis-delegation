@@ -277,3 +277,18 @@ describe('MOD-114: the nudge on the rows (engine)', () => {
     expect(String((await $.command.run(status)).text)).toContain('effort nudge: off')
   })
 })
+
+describe('MOD-543: the step and the ceiling on a running worker line (pure)', () => {
+  const base = { label: 'T-1', alias: 'sonnet', tier: 'standard', minutes: 14, usd: 0.42, glyph: '🔵' }
+  test('a running worker with a step shows it for running, and its ceiling follows the dollars', () => {
+    expect(runningSection([{ ...base, state: 'running', step: 'gate run 2', ceiling: 10 }], undefined)[1]).toBe('T-1 · 🔵 sonnet (standard) · gate run 2 · 14 min · $0.42 of $10.00')
+  })
+  test('no step: running stays; no ceiling or a ceiling of 0: no "of"', () => {
+    expect(runningSection([{ ...base, state: 'running', ceiling: 10 }], undefined)[1]).toBe('T-1 · 🔵 sonnet (standard) · running · 14 min · $0.42 of $10.00')
+    expect(runningSection([{ ...base, state: 'running', step: 'building' }], undefined)[1]).toBe('T-1 · 🔵 sonnet (standard) · building · 14 min · $0.42')
+    expect(runningSection([{ ...base, state: 'running', ceiling: 0 }], undefined)[1]).toBe('T-1 · 🔵 sonnet (standard) · running · 14 min · $0.42')
+  })
+  test('a verifying or queued worker shows neither the step nor the ceiling', () => {
+    expect(runningSection([{ ...base, state: 'verifying', step: 'committed', ceiling: 10 }], undefined)[1]).toBe('T-1 · 🔵 sonnet (standard) · verifying · 14 min · $0.42')
+  })
+})
