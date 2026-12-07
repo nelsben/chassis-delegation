@@ -133,13 +133,14 @@ describe('MOD-215: tree import', () => {
     expect(out).toContain('already filed #50')
   })
 
-  test('the batch option stops the run and says how to continue', { options: { treeImportBatch: 2 } }, async ($, on) => {
+  test('the batch of 20 stops the run and says how to continue', async ($, on) => {
     const g = sim()
-    const w = setup(on, g.run)
+    const many = planJson({ items: Array.from({ length: 22 }, (_, i) => ({ type: 'epic', title: `Epic ${i + 1}` })) })
+    const w = setup(on, g.run, many)
     await $.session.start(sessionStart)
     const out = text(await importTool($, { file: rel, confirm: true }))
-    expect(creates(w)).toHaveLength(2)
-    expect(out.split('\n').pop()).toBe('filed 2 of 4; run again to continue')
+    expect(creates(w)).toHaveLength(20)
+    expect(out.split('\n').pop()).toBe('filed 20 of 22; run again to continue')
     w.runs.length = 0
     const out2 = text(await importTool($, { file: rel, confirm: true }))
     expect(creates(w)).toHaveLength(2)

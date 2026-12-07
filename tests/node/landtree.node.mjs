@@ -80,11 +80,6 @@ describe('MOD-215: counts, lines and the folder rule', () => {
     expect(planFileOf('/r', '/r/.delegation/plans/sub/a.json')).toBe('/r/.delegation/plans/sub/a.json')
     for (const bad of ['plans/a.json', '.delegation/plans/../a.json', '/etc/a.json', '.delegation/plans/a.txt', '.delegation/landed/a.json', '/r/.delegation/plans-x/a.json', '']) expect(planFileOf('/r', bad)).toBe(undefined)
   })
-  test('the batch option is 1 to 100, default 20', async () => {
-    const { treeBatch } = await lib()
-    expect([undefined, 0, 101, 'x', 2.5, -1].map(treeBatch)).toEqual([20, 20, 20, 20, 20, 20])
-    expect([1, 7, 100].map(treeBatch)).toEqual([1, 7, 100])
-  })
   test('the issue number is written into the raw file at the item', async () => {
     const { setIssueAt } = await lib()
     const raw = { version: 1, items: [{ type: 'epic', title: 'A', children: [{ type: 'task', title: 'T', paths: ['a'] }] }] }

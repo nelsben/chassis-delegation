@@ -24,7 +24,7 @@ Shows the options in force and where each value came from; works in VS Code.
 
 | Command | What it does |
 | --- | --- |
-| `/delegation config` | Short view: `chassis-delegation: 61 options, <k> set (<a> repo, <b> yours, <c> host, <d> locked)`, then only non-default options by group. Nothing set: `all 61 at their defaults`. |
+| `/delegation config` | Short view: `chassis-delegation: 60 options, <k> set (<a> repo, <b> yours, <c> host, <d> locked)`, then only non-default options by group. Nothing set: `all 60 at their defaults`. |
 | `/delegation config all` | Every option, grouped: `<field> = <value> (<source>)`. |
 | `/delegation config <group>` | One group: `workers`, `checking`, `where`, `debriefs`, `guards`, `display`. |
 | `/delegation config <field>` | One option in full, with an `in effect:` line when the mod acts differently (`maxWorkers` 0: `in effect: 2`). |
@@ -85,7 +85,6 @@ Shows the options in force and where each value came from; works in VS Code.
 | `waitStallMin` | user | `20` | minutes without a hand-back before `<id> stalled <n> min; resume or stop it`. `0` = off. |
 | `applyAmends` | user | `true` | append `scope+=` / `forbid+=` blocks to the brief before verifying. Off lists every block and applies none, whatever `scopeAmends` says. |
 | `landAuto` | user | `false` | off (the default, MOD-208): `/delegation land` and the `land` tool write the body, show the issue (title, type, parent, the `gh` line) and file nothing until the `land` tool is called again with `confirm: true` (`--confirm` for the command) after your yes; the land nudge says propose. On (`/delegation config landAuto on`): they file the issue at once. |
-| `treeImportBatch` | user | `20` | the most issues one `/delegation tree import` (or `tree_import` call) creates in a run, `1` to `100`; a value outside that means `20`. The run then stops with `filed k of n; run again to continue`. See [Tree import](guide.md#tree-import). |
 | `project` | repo | empty | the GitHub Project `/delegation land` and the `land` tool add a newly filed issue to, written `<owner>/<number>` (for example `acme/3`). Empty adds it to none; a value not shaped `<owner>/<number>` is ignored. A `project` in the repo file wins over this option, and `none` there adds nothing; `project: false` on `land` and `land_plan` (`--no-project` on `/delegation land`) skips the add for that call only. |
 | `scopeAmends` | repo | `apply` | `apply`: a worker's `scope+=` applies on its word; `new-files`: only when every path is new at the base and sits in a folder a scope entry names; `ask`: every one waits for you to append it to the brief and `dispatch verify=<sha>`; `within-parent`: applies only when every path sits inside the brief's `parent_scope=` (set from a card cut under a parent), otherwise it waits as under `ask`; with no `parent_scope=`, it applies when every path sits in a folder the card's scope already names, and waits otherwise. Use it with parents. `forbid+=` always applies. |
 | `defaultBudget` | user | `3` | attempts when the brief names no budget. |

@@ -211,8 +211,6 @@ export type Config = {
   landAuto: boolean
   /** MOD-269: a card or reviewer that asks for fable runs on fable instead of opus. */
   allowFable: boolean
-  /** MOD-215: the most creates one tree import makes in a run, 1 to 100. */
-  treeImportBatch: number
   /** MOD-31: ask | auto | off; /config only, never the (public, shared) repo file. */
   postFindings: PostMode
   /** MOD-15: how long a ready worktree row waits for the brain before the mod starts it itself; 0 = never. */
