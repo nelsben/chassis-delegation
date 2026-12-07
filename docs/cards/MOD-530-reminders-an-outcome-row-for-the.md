@@ -65,6 +65,16 @@ Four reminders ask the brain to change what it does next, and whether it did can
 - No existing test is deleted, weakened or inverted, except one: in `tests/node/reminders.node.mjs`, the test `a reminder with no outcome never joins the list` named the four reminders this card gives an outcome, so its name list is cut to `freshSession` and `advisorCue` (new tests cover the four joining the list). `tests/reminders.test.ts` changes only by additions.
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 4,000 bytes; the hand-back says what the added bytes are.
 
+## Testing
+
+- Planned: tests/reminders.test.ts: a drive warning whose command is run again in the same turn writes an outcome row with followed false and the raise's rid
+- Red test: failed before the change (.delegation/MOD-530/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2578 pass, 0 fail, 1346 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2459 pass, 0 fail, Ran 2459 tests across 132 files. [89.45s] · 90 s · verify pass reused at merge
+- Test files changed: 2 (tests/node/reminders.node.mjs, tests/reminders.test.ts); tests added: 26
+
 ## Review
 
 Brain review (Fable 5.2): read every added line of hooks/register.ts and hooks/lib/reminders.ts. The four names join the waiting list; each false known at a call is written at that call, each true at the end of the turn that counts; a stalled worker that hands back, or is no longer stalled, drops its raise with no row. The stop-task call's input carries task_id in the engine's tool types, so a stop counts. The first review refuted one line that was the card's fault: the Done-when said the node test file changes only by additions, while the earlier card's test `a reminder with no outcome never joins the list` named the four reminders this card gives an outcome. The Done-when was corrected to name that test and the same commit was judged again: 23 confirmed, 0 refuted. One misreported row stands (the hand-back says 10 new engine tests, the diff adds 14; five passed in the red run, not one); no code follows from it. hooks/register.ts 670,187 to 671,859 bytes.
