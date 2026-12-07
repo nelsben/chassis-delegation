@@ -79,6 +79,16 @@ No other doc changes.
 
 - See the card body.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs tests/node/repoview.node.mjs
+- Red test: failed before the change (.delegation/MOD-577/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 16 s · verify pass reused at merge
+- Gate node: pass · 2837 pass, 0 fail, 1561 skipped (engine tests: claude plugin test runs them) · 31 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 11 s · verify pass reused at merge
+- Gate test: pass · 2677 pass, 0 fail, Ran 2677 tests across 150 files. [142.81s] · 3.9 min · verify pass reused at merge
+- Test files changed: 2 (tests/harness.ts, tests/node/repoview.node.mjs); tests added: 9
+
 ## Review
 
 Brain review (Opus 5.5): the diff matches the card. repoViewOk takes exactly view <repo> --json visibility,defaultBranchRef with the repo of owner/name shape and equal to landRepo or issueRepo; checkGh sends gh repo to it with the card's refusal line; the merge-time branch accepts it ahead of the remote refusal; header line added. hooks/lib/repoview.ts is pure: parseRepoView maps PUBLIC, PRIVATE/INTERNAL, else unknown, defaultBranch from defaultBranchRef.name; readRepoView uses the caller's map with the ten-minute TTL, caches only known answers, a failed or throwing run is unknown. The harness default answers the exact six-word form as PRIVATE with default branch main, after a test's own answer. No register.ts change, no existing test changed. Review 21 confirmed, 2 unverifiable. Hygiene scan clean.
