@@ -81,7 +81,7 @@ describe('MOD-74: a row when a worker hands back', () => {
     await $.agent.spawn(spawnInput({ prompt: brief('T-4') }))
     await $.turn.complete(turnInput('agent-1', REPORT('T-4')))
     await $.turn.complete(turnInput('agent-1', REPORT('T-4'), undefined, 'turn-again'))
-    expect(delivered(w).split('T-4 handed back').length).toBe(2)
+    expect(delivered(w).split('T-4 handed back ·').length).toBe(2)
   })
 
   test('the pure rows: `$?` while the spend is unknown', () => {

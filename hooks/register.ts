@@ -686,6 +686,8 @@ let heldWakes: { text: string; ready: string; spawn?: SpawnRecord; seq: number; 
 /** MOD-57: a counter ordering held wakes against delivered messages (the clock can tie); the last delivered message per agent id. */
 let wakeSeq = 0
 let messaged = new Map<string, { seq: number; at: number }>()
+/** MOD-554: when each worker was last messaged; flushWakes leaves it, a reload forgets it. */
+const deliveredAt = new Map<string, number>()
 let idleTimer: { cancel: () => void } | undefined
 let debriefBusy = false
 let slotSeq = 0
@@ -2812,7 +2814,7 @@ async function noteLate($: Host, spawn: SpawnRecord | undefined, agentId: string
   const lane = laneOf(spawn)
   const all = await loadAttemptsRaw($, spawn)
   const rec = attemptsFor(all, spawn.subtask, lane).at(-1)
-  const got = lateHandback({ last: rec, attempt: spawn.attempt, agentId, verdictTurn: spawn.verdictTurn, turnId, hasReport: report, messagedAt: messaged.get(agentId)?.at })
+  const got = lateHandback({ last: rec, attempt: spawn.attempt, agentId, verdictTurn: spawn.verdictTurn, turnId, hasReport: report, messagedAt: deliveredAt.get(agentId) })
   if (!got || !rec?.sha) return
   const at = await now($)
   await saveAttempts($, spawn, patchRecord(all, spawn.subtask, spawn.attempt, { late: got.late, lateAt: at }, lane))
@@ -11866,7 +11868,9 @@ export const register: Register = (on, opts) => {
     const nx = async (x: typeof e) => {
       const out = await next(x)
       if (out.isDelivered) {
-        messaged.set(agentId ?? address, { seq: ++wakeSeq, at: await now($) })
+        const at = await now($)
+        messaged.set(agentId ?? address, { seq: ++wakeSeq, at })
+        deliveredAt.set(agentId ?? address, at)
         saveReload($)
         clearWait($, agentId ?? address) // MOD-99: a resumed worker's next wait speaks again
       }
