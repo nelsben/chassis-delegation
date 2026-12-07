@@ -60,6 +60,8 @@ It refuses in one line, running nothing, when:
 
 The target branch is the one `baseRef` names (`work` or `origin/work`, when origin has that branch), else the default branch (`main`). A `baseRef` that is a sha or a tag is not a branch: merge targets the default branch and prints one line saying so. Below, `origin/main` and `main` mean that target.
 
+When the target branch has no copy on origin, merge works on the local branch. It fetches nothing, rebases onto the local branch, and its block is one line, `git -C <root> merge --ff-only agent/<domain>/<ID>`, then the finish line. `--finish` checks the landing against the local branch, pulls nothing, writes the `merged` row with `local: true`, and ends with `publish: git push -u origin <name>`. Nothing is pushed or forced. If the fast-forward refuses, the target has moved: run merge again.
+
 A task dispatched into another repo is prepared and finished there, with that repo's own config; see [Delegating into another repo](contracts.md#delegating-into-another-repo).
 
 Checklist, in print order:
