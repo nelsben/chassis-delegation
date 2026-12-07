@@ -1604,6 +1604,12 @@ async function showReminder($: Host, name: string, text: string, opts: { idle?: 
   return true
 }
 
+/** MOD-528: the raised row of a reminder that is not limited (counted, never held); `fields` are the worker's, when it has one. */
+async function raiseReminder($: Host, name: string, fields: { task?: string; subtask?: string; attempt?: number; agentId?: string } = {}): Promise<void> {
+  const at = await now($)
+  await appendLedger($, raisedRow({ name, rid: reminderRid(name, at, ++reminderSeq), at, sessionId: await sessionIdOf($), ...fields }))
+}
+
 // ---- MOD-48: what the brain's driving costs it ------------------------------------------
 /** The drive counts ride in the brain record (the manifest declares no state key of their own). */
 type WithDrive = BrainRecord & { drive?: DriveRecord }
@@ -2436,6 +2442,7 @@ async function readyRows($: Host, exclude?: string): Promise<string[]> {
     for (const r of fresh) if ((await queuedKind($, r.q)) === 'worktree') byMod.add(r.label)
   }
   if (byMod.size > 0) armModStart($)
+  for (const r of fresh) if (!byMod.has(r.label)) await raiseReminder($, 'readyFallback', { task: r.task, ...(r.q.subtask && r.q.subtask !== 'main' ? { subtask: r.q.subtask } : {}) })
   return fresh.map(r => (byMod.has(r.label) ? modReadyLine(r.label) : readyLine(r.label, r.task)))
 }
 
@@ -2720,6 +2727,7 @@ async function noteWait($: Host, spawn: SpawnRecord, agentId: string): Promise<v
   }
   const row = `${PLUGIN}: ${step.say}`
   await appendRow($, row)
+  if (step.state.stalled && !prev?.stalled) await raiseReminder($, 'stall', { task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt, agentId })
   await wakeBrain($, row)
   if (!prev && cfg.waitStallMs > 0) {
     try {
@@ -2860,6 +2868,7 @@ async function trackSpend($: Host, spawn: SpawnRecord, e: { agentId: string; usa
   } else if (state === 'warn' && !next.warned) {
     await storeSet($, K.cost(e.agentId), { ...next, warned: true })
     await appendRow($, spendWarnRow(taskLabel(spawn.task, spawn.subtask), spend.usd, ceiling))
+    await raiseReminder($, 'spendWarn', { task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt, agentId: e.agentId })
     try {
       const sent = await $.session.send({ to: { agentId: e.agentId }, text: warnText(spend.usd, ceiling) })
       if (!sent.isDelivered) debug($, `${taskLabel(spawn.task, spawn.subtask)}: spend warning not delivered: ${sent.reason}`)
@@ -4224,6 +4233,7 @@ async function finishRecord($: Host, o: { root: string; id: string; def: string;
   if (cfg.landNudge && cardIssue !== undefined && cardParent !== undefined) {
     const left = parentNudge(cardParent, cardIssue, siblings, above)
     parentLine = left ? nudgeLine('parent', left) : undefined
+    if (left) await raiseReminder($, 'parentNudge', { task: id })
     redraw($)
   }
   // MOD-200: the mod runs the task close itself, then each ancestor close while every sub-issue of it is closed
@@ -11352,6 +11362,7 @@ export const register: Register = (on, opts) => {
       if (landPending && cfg.landNudge) {
         landPending = undefined
         landLine = nudgeLine('prompt', cfg.landAuto)
+        await raiseReminder($, 'landNudge')
         redraw($)
       }
       await freshSessionGuard($)
