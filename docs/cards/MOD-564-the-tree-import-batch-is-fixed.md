@@ -104,6 +104,18 @@ Nothing needs changing; a repo file that still sets the option gets no error lin
 - The hand-back states the size of `hooks/register.ts` in bytes before and after.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/configtable.node.mjs: with the manifest entry deleted first, the table and the option cases name a field the manifest lacks
+- Red test: failed before the change (.delegation/MOD-564/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2805 pass, 0 fail, 1556 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2678 pass, 0 fail, Ran 2678 tests across 149 files. [117.70s] · 2 min · verify pass reused at merge
+- Test files changed: 5 (tests/configcmd.test.ts, tests/landtree.test.ts, tests/node/landtree.node.mjs, tests/options.test.ts, tests/reconcileall.test.ts); tests added: 3
+- Worker ran:
+  - the node suite with only the manifest entry deleted (red run) -> 3 fail, as the card predicted
+
 ## Review
 
 Brain review (Fable 5.2): one Sonnet attempt ($0.45), review 23 confirmed, 0 refuted, 1 unverifiable (that the engine suite ran in the foreground). Gates at af7acc7: validate 0, node 2805, typecheck 0, engine 2678. The option is gone from the manifest, the table, the type and the config read; the five reads use TREE_BATCH_DEFAULT (20); the reconcile cap line and the tool description say 20. The two reworked engine tests show the batch of 20 with no option set. The changelog also corrects the effortNudge entry: a name still set in the user options file is named there as no such option. hooks/register.ts 707,004 to 706,942 bytes.
