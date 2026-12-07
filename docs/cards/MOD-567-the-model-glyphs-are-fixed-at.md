@@ -110,6 +110,18 @@ The red run is the node suite through its runner (the one file run alone does no
 - The hand-back states the size of `hooks/register.ts` in bytes before and after, and which Left-to-you choices were taken.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs (the configtable test fails once the manifest entry is deleted and the table row is still there)
+- Red test: failed before the change (.delegation/MOD-567/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2801 pass, 0 fail, 1550 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2669 pass, 0 fail, Ran 2669 tests across 150 files. [116.28s] · 1.9 min · verify pass reused at merge
+- Test files changed: 7 (tests/configcmd.test.ts, tests/glyph.test.ts, tests/glyphrows.test.ts, tests/hooks4-store.test.ts, tests/node/cut.node.mjs, tests/options.test.ts, tests/workpane.test.ts); tests added: 3
+- Worker ran:
+  - `grep -rn modelGlyphs` over `hooks/`, `tests/`, `plugin.json`, `docs/configuration.md` and `docs/guide.md` -> only the replaced `configcmd.test.ts` test
+
 ## Review
 
 Brain review (Fable 5.2): the diff is the card's removal and nothing more. The option leaves the manifest, the table, regtypes and configcmd; glyph.ts keeps the built-in map and the two functions the rows use; register.ts reads the built-in map directly and the bounded glyph log set is gone with its cap. Tests changed are exactly the ones the card names. Gates: validate pass, node 2801, typecheck 0, engine 2669. register.ts 706,461 to 705,850 bytes. Review: 15 confirmed, 0 refuted, 2 unverifiable (how the runs were made), 1 misreported (the hand-back wrote `choice: none` while listing its two Left-to-you choices in prose: the GlyphMap import removed, the 'text' render kind kept; nothing in the work changes).
