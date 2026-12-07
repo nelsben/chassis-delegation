@@ -80,13 +80,6 @@ export function tierMixLine(tiers: readonly Tier[]): string | undefined {
   return `plan tiers: ${parts.join(' · ')} (${n('premium') > 0 ? 'frontier+premium' : 'frontier'} ${top}/${tiers.length})`
 }
 
-/** MOD-276: 'frontier share 0.73 is above maxFrontierShare 0.3' when maxFrontierShare is above 0 and the share of frontier and premium is greater than it; else undefined. */
-export function frontierShareWarning(tiers: readonly Tier[], max: number): string | undefined {
-  if (!(max > 0) || tiers.length === 0) return undefined
-  const share = tiers.filter(t => TOP_TIERS.includes(t)).length / tiers.length
-  return share > max ? `frontier share ${share.toFixed(2)} is above maxFrontierShare ${max}` : undefined
-}
-
 /** GH-108: the line for a tier written but unknown, which the mod runs at standard; undefined when absent or known. */
 export function tierWarning(value: string | undefined): string | undefined {
   const v = (value ?? '').trim()

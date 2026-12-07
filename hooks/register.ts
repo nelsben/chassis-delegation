@@ -305,7 +305,6 @@ import {
   tierOf,
   topTierNeedsReason,
   tierMixLine,
-  frontierShareWarning,
   tierWarning,
   needsClassifier,
   noticeText,
@@ -586,7 +585,6 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       reviewEffort: eff.reviewEffort,
       maxEffort: isEffort(o.maxEffort) ? o.maxEffort : DEFAULT_MAX_EFFORT,
       explore: clampExplore(eff.explore),
-      maxFrontierShare: eff.maxFrontierShare,
       adaptive: eff.adaptive,
     },
   }
@@ -9602,7 +9600,7 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
     })
     if (exploring) out.push(`   ${exploresLine(exploring)}`)
   }
-  // MOD-276: the tier mix of the open cards in this card folder, this card counted once; a share above maxFrontierShare warns
+  // MOD-276: the tier mix of the open cards in this card folder, this card counted once
   const mixTiers: Tier[] = [tier]
   try {
     for (const { card: c } of await indexedCards($, tasksDir)) {
@@ -9613,8 +9611,6 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
   }
   const mixLine = tierMixLine(mixTiers)
   if (mixLine) out.push(`   ${mixLine}`)
-  const shareWarn = frontierShareWarning(mixTiers, cfg.maxFrontierShare)
-  if (shareWarn) out.push(`   warning: ${shareWarn}`)
   // MOD-374: a spike: the card writes that is not a task id is said and not recorded
   if (card.fields.spike !== undefined && spikeLinkOf(card.fields.spike) === undefined) out.push(`   warning: spike: ${String(card.fields.spike).slice(0, 40)} is not a task id; not recorded`)
   const shownForbid = (shownHeader?.fields.forbid ?? '').split(',').filter(Boolean)

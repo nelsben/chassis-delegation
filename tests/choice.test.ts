@@ -220,24 +220,12 @@ describe('MOD-276: a frontier or premium card needs a tier_reason', () => {
     expect(String((await $.command.run(commandInput('OPS-40'))).text)).toContain('   plan tiers: standard 5 · frontier 2 · economy 1 (frontier 2/8)')
   })
 
-  test('maxFrontierShare 0 never warns; 0.3 warns at 16/22 and not at 6/22', { options: OPTIONS }, async ($, on) => {
-    setup(on, mixFiles(15, 5))
-    await $.session.start(sessionStart)
-    expect(String((await $.command.run(commandInput('OPS-40 --dry-run'))).text)).not.toContain('maxFrontierShare')
-  })
-
-  test('maxFrontierShare 0.3 warns when the share is above it and does not refuse', { options: { ...OPTIONS, maxFrontierShare: 0.3 } }, async ($, on) => {
+  test('a high frontier share prints the mix line and no share warning', { options: OPTIONS }, async ($, on) => {
     setup(on, mixFiles(15, 5))
     await $.session.start(sessionStart)
     const out = String((await $.command.run(commandInput('OPS-40'))).text)
     expect(out).toContain('   plan tiers: standard 6 · frontier 15 (frontier 15/21)')
-    expect(out).toContain('warning: frontier share 0.71 is above maxFrontierShare 0.3')
     expect(out).toContain('spawn: Agent')
-  })
-
-  test('maxFrontierShare 0.3 stays quiet at a low share', { options: { ...OPTIONS, maxFrontierShare: 0.3 } }, async ($, on) => {
-    setup(on, mixFiles(1, 5))
-    await $.session.start(sessionStart)
-    expect(String((await $.command.run(commandInput('OPS-40 --dry-run'))).text)).not.toContain('maxFrontierShare')
+    expect(out).not.toContain('frontier share')
   })
 })

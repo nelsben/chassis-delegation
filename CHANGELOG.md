@@ -20,6 +20,7 @@
 ### Removed
 
 - **The `loadThrottle` option is removed.** It was off by default; the slot count is `maxWorkers` whatever the machine load. Nothing needs changing; a value still set for it is ignored. (MOD-561, #834)
+- **The `maxFrontierShare` option is removed.** It was off by default; the `plan tiers` line at dispatch still shows the share of frontier and premium cards. Nothing needs changing; a repo file that still sets the key gets no error line and the value is ignored. (MOD-562, #835)
 
 ## 0.9.81 — 2026-12-07
 

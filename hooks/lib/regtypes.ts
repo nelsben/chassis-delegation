@@ -244,8 +244,6 @@ export type Config = {
   maxEffort: Effort
   /** MOD-274: the share (0 to 0.5) of eligible first attempts that run one step below the default. */
   explore: number
-  /** MOD-276 */
-  maxFrontierShare: number
 }
 
 /**

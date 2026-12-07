@@ -185,23 +185,6 @@ describe('MOD-276: top tiers need a reason, the tier mix and the frontier share'
     expect(tierMixLine(tiers(1, 0))).toBeUndefined()
     expect(tierMixLine([])).toBeUndefined()
   })
-
-  test('maxFrontierShare 0 never warns, 0.3 warns at 16/22 and not at 6/22; premium counts', async () => {
-    const { frontierShareWarning } = await T()
-    expect(frontierShareWarning(tiers(6, 16), 0)).toBeUndefined()
-    expect(frontierShareWarning(tiers(6, 16), 0.3)).toBe('frontier share 0.73 is above maxFrontierShare 0.3')
-    expect(frontierShareWarning(tiers(16, 6), 0.3)).toBeUndefined()
-    expect(frontierShareWarning(tiers(1, 0, 0, 1), 0.3)).toBe('frontier share 0.50 is above maxFrontierShare 0.3')
-    expect(frontierShareWarning(tiers(7, 3), 0.3)).toBeUndefined()
-  })
-
-  test('maxFrontierShare is a repo key from 0 to 1; 0 is the default, kept only in /config', async () => {
-    const { parseRepoConfig, mergeConfig } = await import('../../hooks/lib/repoconfig.ts')
-    expect(parseRepoConfig('{"maxFrontierShare":0.3}').config.maxFrontierShare).toBe(0.3)
-    expect(parseRepoConfig('{"maxFrontierShare":1.5}').errors.join()).toContain('maxFrontierShare')
-    expect(mergeConfig({}, {}).maxFrontierShare).toBe(0)
-    expect(mergeConfig({ maxFrontierShare: 0.3 }, {}).maxFrontierShare).toBe(0.3)
-  })
 })
 
 describe('MOD-277: both arms are counted the same way', () => {
