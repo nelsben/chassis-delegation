@@ -114,6 +114,20 @@ Every test that names either option is listed here with what becomes of it. No o
 - The hand-back states the size of `hooks/register.ts` in bytes before and after, which of the Left-to-you choices were taken, and whether the `allowFable` case kept its reviewer expectations.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: node --test tests/node/configtable.node.mjs (fails once the two manifest entries are deleted and the table rows are still there)
+- Red test: failed before the change (.delegation/MOD-566/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2804 pass, 0 fail, 1553 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2674 pass, 0 fail, Ran 2674 tests across 150 files. [126.84s] · 2.1 min · verify pass reused at merge
+- Test files changed: 6 (tests/configcmd.test.ts, tests/effortcap.test.ts, tests/hooks4-review.test.ts, tests/options.test.ts, tests/repoconfig.test.ts, tests/review.test.ts); tests added: 9
+- Worker ran:
+  - node suite -> 2804 pass, 0 fail
+  - engine suite, first run -> 1 fail (the `allowFable` case above); after the fix, 2674 pass, 0 fail
+  - the gate was not re-run for timeouts, since nothing timed out
+
 ## Review
 
 Brain review (Fable 5.2): read the whole diff against the card. Both options are gone from the manifest, the table, the types, the config command and the repo-file parser; the two names join the retired repo keys; the tier and effort functions have the signatures the card gives; the three manifest descriptions, the docs sentences and the changelog entry are word for word. The worker took the card's named fallback in the allowFable options case (the reviewer spawns and their expectations are deleted, the title says card and caller): the engine-level route to a fable reviewer is now covered only by the pure plan test in tests/review.test.ts. The tier render kind was removed (no user left). Reviewer: 23 confirmed, 0 refuted, 3 unverifiable (runs that left no record). Gates pass at 640a69a; hooks/register.ts 706,782 to 706,461 bytes.
