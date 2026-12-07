@@ -73,6 +73,19 @@ Under `### Changed`:
 - No file under `tests/` changes except the two new test files and the two assertions of `tests/landtarget.test.ts` named under Decided (see Left to you for the one other exception and its amend line). `tests/owed.test.ts`, `tests/hooks4-store.test.ts`, `tests/patchid.test.ts` and `tests/verify.test.ts` pass unchanged. No existing test is deleted, weakened or inverted except those two assertions, which gain an entry.
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 4,000 bytes; the added bytes are the second part of the sweep, the route and sha on each row written, and the in-memory cursor and last-looked times.
 
+## Testing
+
+- Planned: tests/landsweep.test.ts: a passing verdict from an ended session whose commit is on the target gains an accept row with route ancestor after one sweep
+- Red test: failed before the change (.delegation/MOD-535/red-4.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2613 pass, 0 fail, 1390 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2504 pass, 0 fail, Ran 2504 tests across 135 files. [99.24s] · 1.7 min · verify pass reused at merge
+- Test files changed: 3 (tests/landsweep.test.ts, tests/landtarget.test.ts, tests/node/landsweep.node.mjs); tests added: 26
+- Worker ran:
+  - validate, the node suite, typecheck and the full engine suite on the committed tree; red-4 on the exported tree before the source change.
+- Attempts: 4
+
 ## Review
 
 Brain review (Fable 5.2): read every added line of hooks/register.ts, hooks/lib/attempts.ts, hooks/lib/landsweep.ts and the three docs changes at a570c68. The build matches the card: the set and the batch are pure in landsweep.ts; retireProbe returns landedSha and root on each route (ancestor: the judged sha; patch: the first = line of the --left-only log, run only after a landing is found; card: the log of the card file, only when that card reads merged); acceptRow adds route, landedSha and root only when given; the merge tool's merged row carries route tool and root. Four attempts: attempts 2 and 3 fixed one docs sentence each (worker misses against Done-when lines), attempt 4 fixed a real defect the reviewer found (the fallback card read reported the other repo as root) and added a test for it. One thing let stand: the set is keyed by task alone; every brief writes subtask main, so the result is the same today. The new test names a made-up home path for the other repo, as other tests in the repo do. Gates: validate, node 2613, typecheck, engine 2504. hooks/register.ts 678,086 to 681,569 bytes.
