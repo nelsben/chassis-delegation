@@ -487,6 +487,15 @@ export function cardDiff(origin: string, root: string): string[] {
 /** MOD-86: the first-line clause when the card is git-ignored: the root card is the only copy, marked merged in place. */
 export const cardKeptLocalClause = (rootCardPath: string): string => `card kept local (git-ignored): ${rootCardPath} marked merged`
 
+/** MOD-545: the answer's clause for a card that stays in the session's folder (the other repo has no config). */
+export const cardKeptSessionClause = (path: string): string => `card kept in the session's folder: ${path} marked merged`
+
+/** MOD-545: which card case applies. `session`: the session's own repo; `repo`: another repo with its own config (its card folder); `kept`: another repo with no config (the session's folder). */
+export const cardCase = (o: { other: boolean; hasConfig: boolean }): 'session' | 'repo' | 'kept' => (!o.other ? 'session' : o.hasConfig ? 'repo' : 'kept')
+
+/** MOD-545: whether the issue steps run: the session's own repo (`sameClone`) always; another clone only when both origins name the same owner and repo (non-empty). */
+export const issueStepsRun = (sameClone: boolean, sessionRepo: string | undefined, taskRepo: string | undefined): boolean => sameClone || (sessionRepo !== undefined && sessionRepo !== '' && sessionRepo === taskRepo)
+
 /** MOD-86: --finish for an ignored card cannot find the head on origin: the line names the head. */
 export const notLandedIgnoredLine = (id: string, branch: string, head: string, def: string): string => `${id}: ${branch} (head ${head.slice(0, 10)}) is not in origin/${def} yet; nothing was removed`
 
