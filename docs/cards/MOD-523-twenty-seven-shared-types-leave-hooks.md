@@ -50,6 +50,20 @@ hooks/register.ts is the mod's one large module and must shrink (a node test cap
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. The expected fall is about 18,000 bytes.
 - There is no CHANGELOG line: nothing a user can see changes.
 
+## Testing
+
+- Planned: tests/node/regtypes.node.mjs: hooks/lib/regtypes.ts exists and its text exports each of the 27 type names
+- Red test: failed before the change (.delegation/MOD-523/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2503 pass, 0 fail, 1290 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2403 pass, 0 fail, Ran 2403 tests across 131 files. [92.04s] · 1.5 min · verify pass reused at merge
+- Test files changed: 1 (tests/node/regtypes.node.mjs); tests added: 2
+- Worker ran:
+  - node suite before any source change (red run) -> 2 fail (the two new regtypes tests), all others pass
+  - node suite after the change -> 2503 pass, 0 fail
+  - identifier usage checked with the TypeScript compiler API (not regex) before pruning imports -> 19 import names dropped from register.ts, all unused there; no c
+
 ## Review
 
 Brain review (Fable 5.2): read the diff at 7a77914. Three files. The 27 types moved word for word to hooks/lib/regtypes.ts with `export`; every import there is `import type`; the file does not import the main file. hooks/register.ts imports the 27 names in one statement and keeps `LiveModel`. Size 698,849 to 680,871 bytes (17,978 down, as expected). The reviewer's one `misreported` row is a count in the hand-back (20 import names pruned, not 19; four of them were unused before this card): the removals are right and nothing has to change. Gates green: validate, node 2503, typecheck, engine 2403.
