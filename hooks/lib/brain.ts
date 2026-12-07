@@ -100,18 +100,24 @@ export type BrainStamp = {
   calls?: { run: number; read: number; edit: number; spawn: number; mod: number; vcs: number; other: number }
 }
 
-/** MOD-342: the brain's running total for a ledger row; undefined before its first turn. MOD-413: a drive record (the stored counts plus the unflushed ones) adds `calls`. */
-export function brainStamp(rec: BrainRecord | undefined, since: number, drive?: DriveRecord): BrainStamp | undefined {
+/** MOD-342: the brain's running total for a ledger row; undefined before its first turn. MOD-413: a drive record (the stored counts plus the unflushed ones) adds `calls`. MOD-555: a pending record (the requests of the turn in progress) adds its dollars, and its pairs' dollars, steps and context; `turns` stay the stored record's. */
+export function brainStamp(rec: BrainRecord | undefined, since: number, drive?: DriveRecord, pending?: BrainRecord): BrainStamp | undefined {
   if (!rec || !(rec.turns > 0)) return undefined
-  const pairs = Object.entries(rec.byPair ?? {})
-  const top = pairs.sort((a, b) => b[1].usd - a[1].usd || b[1].turns - a[1].turns || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))[0]
+  const sum = new Map<string, { usd: number; turns: number; steps: number; ctx: number }>()
+  for (const [k, v] of Object.entries(rec.byPair ?? {})) sum.set(k, { usd: v.usd, turns: v.turns, steps: v.steps ?? 0, ctx: v.ctx ?? 0 })
+  for (const [k, v] of Object.entries(pending?.byPair ?? {})) {
+    const w = sum.get(k) ?? { usd: 0, turns: 0, steps: 0, ctx: 0 }
+    sum.set(k, { usd: round4(w.usd + v.usd), turns: w.turns, steps: w.steps + (v.steps ?? 0), ctx: w.ctx + (v.ctx ?? 0) })
+  }
+  const pairs = [...sum.entries()]
+  const top = [...pairs].sort((a, b) => b[1].usd - a[1].usd || b[1].turns - a[1].turns || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))[0]
   return {
     since: Number.isFinite(since) ? since : 0,
-    usd: round4(rec.usd),
+    usd: round4(rec.usd + (pending?.usd ?? 0)),
     turns: rec.turns,
     edits: rec.edits,
     ...(top ? { pair: top[0] } : {}),
-    ...(pairs.length > 0 ? { pairs: Object.fromEntries(pairs.map(([k, v]) => [k, { usd: round4(v.usd), turns: v.turns, steps: v.steps ?? 0, ctx: v.ctx ?? 0 }])) } : {}),
+    ...(pairs.length > 0 ? { pairs: Object.fromEntries(pairs.map(([k, v]) => [k, { usd: round4(v.usd), turns: v.turns, steps: v.steps, ctx: v.ctx }])) } : {}),
     ...(rec.window !== undefined ? { window: rec.window } : {}),
     compactions: rec.compactions ?? 0,
     ...(rec.compactTokens !== undefined ? { compactTokens: rec.compactTokens } : {}),

@@ -1488,6 +1488,8 @@ let brainWindowCache: number | undefined
 let brainEffort: string | number | undefined
 /** MOD-348: main-loop steps since the last main-loop turn.complete. */
 let brainSteps = 0
+/** MOD-555: the main-loop requests of the turn in progress, priced one by one; never stored; cleared at a main-loop turn end and at session.start. */
+let brainPending: BrainRecord | undefined
 /** MOD-239: the key is read from session.usage at session.start and at a main-loop turn.start, not on every call. */
 async function refreshBrainKey($: Host): Promise<string> {
   brainKeyCache = undefined
@@ -1526,7 +1528,7 @@ async function brainStampNow($: Host): Promise<BrainStamp | undefined> {
   try {
     const rec = await readBrain($)
     // MOD-413: the stored drive counts plus the unflushed ones, so every stamp carries the brain's calls by kind
-  return brainStamp(rec, brainSinceCache ?? 0, (await readDrive($)) ?? emptyDrive())
+  return brainStamp(rec, brainSinceCache ?? 0, (await readDrive($)) ?? emptyDrive(), brainPending)
   } catch {
     return undefined
   }
@@ -11847,6 +11849,7 @@ export const register: Register = (on, opts) => {
       const u = e.usage
       const steps = brainSteps
       brainSteps = 0
+      brainPending = undefined // MOD-555
       // the update runs after readBrain has built the key, so the window cache is read after it is set
       await flushDrive($, u ? r => brainWindow(brainTurn(r, u, brainEffort, steps), brainWindowCache) : undefined)
       armIdle($)
@@ -11868,7 +11871,9 @@ export const register: Register = (on, opts) => {
     if (!e.agentId) brainEffort = e.effort
     if (!e.agentId) brainSteps++
     const effort = e.agentId ? await stepEffort($, e.agentId) : undefined
-    return yield* next(effort !== undefined ? { ...e, effort } : e)
+    const res = yield* next(effort !== undefined ? { ...e, effort } : e)
+    if (!e.agentId && res.usage) brainPending = brainTurn(brainPending, res.usage, e.effort, 1) // MOD-555
+    return res
   })
 
   // ---- turn.start: the main loop is busy; nothing runs in the background meanwhile ---
@@ -11968,6 +11973,7 @@ export const register: Register = (on, opts) => {
     stepsLoadedAt = await now($) // MOD-543
     // MOD-239: the brain key is read once here; counts held from an earlier start are dropped (the store keeps its own)
     drivePending = undefined
+    brainPending = undefined // MOD-555
     issueStates.clear() // MOD-350
     seatWarnedAt.clear() // MOD-444
     await hostPlatformOnce($) // MOD-445: before this hook's first config load

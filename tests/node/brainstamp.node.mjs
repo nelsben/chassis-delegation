@@ -167,3 +167,49 @@ describe('MOD-348: brainLabel, prices, 1-hour writes, pairs, spawn stamp', () =>
     expect('brain' in spawnRow(f)).toBe(false)
   })
 })
+
+describe('MOD-555: brainStamp with a pending record', () => {
+  const stored = () => ({ tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 1.00004, unpriced: false, turns: 2, edits: 3, byModel: {}, byPair: { 'fable/medium': { usd: 1, turns: 2, steps: 4, ctx: 1000 } }, window: 500000, compactions: 1, compactTokens: 90000 })
+  const pending = () => ({ tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0.25, unpriced: false, turns: 2, edits: 0, byModel: {}, byPair: { 'fable/medium': { usd: 0.1, turns: 2, steps: 2, ctx: 300 }, 'opus/high': { usd: 0.15, turns: 1, steps: 1, ctx: 200 } } })
+  test('a pending record adds its usd to usd and to the pair; turns stay as stored', async () => {
+    const { brainStamp } = await B()
+    const s = brainStamp(stored(), 7, undefined, pending())
+    expect(s.usd).toBe(1.25)
+    expect(s.turns).toBe(2)
+    expect(s.edits).toBe(3)
+    expect(s.window).toBe(500000)
+    expect(s.compactions).toBe(1)
+    expect(s.compactTokens).toBe(90000)
+    expect(s.since).toBe(7)
+    expect(s.pairs['fable/medium']).toEqual({ usd: 1.1, turns: 2, steps: 6, ctx: 1300 })
+  })
+  test('a pair only in the pending record appears with turns 0', async () => {
+    const { brainStamp } = await B()
+    const s = brainStamp(stored(), 7, undefined, pending())
+    expect(s.pairs['opus/high']).toEqual({ usd: 0.15, turns: 0, steps: 1, ctx: 200 })
+  })
+  test('the top pair is chosen after the adding', async () => {
+    const { brainStamp } = await B()
+    expect(brainStamp(stored(), 7)?.pair).toBe('fable/medium')
+    const p = { ...pending(), byPair: { 'opus/high': { usd: 5, turns: 1, steps: 1, ctx: 1 } } }
+    expect(brainStamp(stored(), 7, undefined, p)?.pair).toBe('opus/high')
+  })
+  test('no pending record, or undefined, is exactly today\'s stamp', async () => {
+    const { brainStamp } = await B()
+    const a = brainStamp(stored(), 7)
+    expect(brainStamp(stored(), 7, undefined, undefined)).toEqual(a)
+    expect(a.usd).toBe(1)
+    expect(a.pairs).toEqual({ 'fable/medium': { usd: 1, turns: 2, steps: 4, ctx: 1000 } })
+  })
+  test('a stored record with no turn, or none, gives no stamp whatever the pending record holds', async () => {
+    const { brainStamp, emptyBrain } = await B()
+    expect(brainStamp(undefined, 7, undefined, pending())).toBe(undefined)
+    expect(brainStamp(emptyBrain(), 7, undefined, pending())).toBe(undefined)
+  })
+  test('a pending record without byPair adds only its usd', async () => {
+    const { brainStamp, emptyBrain } = await B()
+    const s = brainStamp(stored(), 7, undefined, { ...emptyBrain(), usd: 0.5 })
+    expect(s.usd).toBe(1.5)
+    expect(s.pairs).toEqual({ 'fable/medium': { usd: 1, turns: 2, steps: 4, ctx: 1000 } })
+  })
+})
