@@ -1,7 +1,7 @@
 // MOD-554: a judged worker that hands back again at the commit already judged leaves one row and a `late` mark; no verdict changes. Engine tests; the pure parts are in tests/node/latehandback.node.mjs.
 import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
-import { world, sessionStart, spawnInput, turnInput, ROOT, SCRATCH, type RunAnswer } from './harness'
+import { world, sessionStart, spawnInput, turnInput, mainTurn, ROOT, SCRATCH, type RunAnswer } from './harness'
 import { delivered, records, isVerifyStart, nativeRun, MB } from './hookskit'
 import { reportAskText } from '../hooks/lib/reportask'
 
@@ -139,6 +139,20 @@ describe('MOD-554: a judged worker hands back again at the judged commit', () =>
     expect(records(w, 'T-4')[0]).toMatchObject({ verdict: 'consistent', sha: SHA, late: 'none' })
     expect(lateRows(w)).toHaveLength(1)
     expect(lateRows(w)[0]).toMatchObject({ late: 'none' })
+    expect(w.submitted.length).toBe(submitted + 1)
+    expect(w.submitted.at(-1)?.text).toContain(ROW(SHA, false))
+  })
+
+  test('a message delivered to the worker, then the main assistant\'s turn ends, then the worker ends with no report line and a new turn id: the row, late is none, and the main assistant is woken', OPTS, async ($, on) => {
+    const w = await judged($, on)
+    const submitted = w.submitted.length
+    await $.session.send({ to: 'agent-4', text: 'status?', origin: { kind: 'model' } } as never)
+    await w.clock.advance(1000)
+    await $.turn.complete(mainTurn())
+    await w.clock.advance(1000)
+    await again($, 'Noted, I changed nothing.', 'turn-2')
+    expect(appendedLate(w)).toEqual([ROW(SHA, false)])
+    expect(records(w, 'T-4')[0]).toMatchObject({ verdict: 'consistent', late: 'none' })
     expect(w.submitted.length).toBe(submitted + 1)
     expect(w.submitted.at(-1)?.text).toContain(ROW(SHA, false))
   })
