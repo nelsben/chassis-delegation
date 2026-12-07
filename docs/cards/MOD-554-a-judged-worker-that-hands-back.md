@@ -108,6 +108,19 @@ The texts:
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 2,200 bytes; the hand-back says what the added bytes are.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/latehandback.test.ts: a background worker judged consistent whose later turn, with a new turn id, ends with a report line naming the judged sha leaves one row that says handed back again at the judged commit, and its record carries late
+- Red test: failed before the change (.delegation/MOD-554/red-3.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2694 pass, 0 fail, 1527 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2644 pass, 0 fail, Ran 2644 tests across 145 files. [103.20s] · 1.7 min · verify pass reused at merge
+- Test files changed: 3 (tests/latehandback.test.ts, tests/node/latehandback.node.mjs, tests/rows.test.ts); tests added: 20
+- Worker ran:
+  - nothing beyond the gate and the red run.
+- Attempts: 3
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line of hooks/, docs/ and tests/rows.test.ts at fda3073. lateHandback, lateText and lateRow in hooks/lib/attempts.ts are pure and match the card; noteLate runs in the worker branch of the turn-end handler only for a judged, briefed background worker, writes the late mark, one ledger row of kind late and one row, and wakes the main assistant only after a delivery later than the verdict. Two corrections came out of the run and are in the card: the delivery time is kept in a second map that the end of a main-assistant turn does not empty (the first design would almost never have fired the no-report row), and verdictTurn is dropped by the over-spend, verify-mirror and after-close writes as well as finalizeOnce, while the review's write keeps it so a reviewed attempt can still hand back late (a test shows it). tests/rows.test.ts changes only its split pattern. Three Sonnet attempts (the first stopped on that test, the second on the review's refute of the verdictTurn rule); last review 14 confirmed, none refuted. Gates: validate 0, node 2694, typecheck 0, engine 2644. hooks/register.ts 696,381 to 698,423 bytes.
