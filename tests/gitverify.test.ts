@@ -161,15 +161,13 @@ describe('MOD-548: silent work is judged from git', () => {
     expect(statuses(b)).toHaveLength(1)
   })
 
-  test('a verdict judged from git that is refuted on the gate is resumed as any refuted attempt, and counted', { options: { verdictVerbosity: 'full', autoEscalate: true } }, async ($, on) => {
+  test('a verdict judged from git that is refuted on the gate is resumed as any refuted attempt, and counted', FULL, async ($, on) => {
     const w = await silent($, on, { run: worker({ gate: 1 }) })
     expect(rows(w)[0]?.split('\n')[0]).toContain(`verdict=refuted task=T-4 attempt=1/2 (${GIT_WORDS})`)
-    expect(rows(w)[0]).toContain('next=resumed agent=agent-4')
-    expect(w.sent.filter(m => m.text !== ASK)).toHaveLength(1)
-    expect(records(w, 'T-4').map(r => [r.attempt, r.kind, r.verdict])).toEqual([
-      [1, 'spawn', 'refuted'],
-      [2, 'resume', 'pending'],
-    ])
+    expect(rows(w)[0]).toContain('next=resume agent=agent-4')
+    expect(w.sent.filter(m => m.text !== ASK)).toHaveLength(0)
+    expect(records(w, 'T-4').map(r => [r.attempt, r.kind, r.verdict])).toEqual([[1, 'spawn', 'refuted']])
+    expect(records(w, 'T-4').filter(r => r.kind === 'spawn' || r.kind === 'resume')).toHaveLength(1)
     expect(records(w, 'T-4').some(r => r.verdict === 'work-present' || r.kind === 'verify')).toBe(false)
   })
 
@@ -215,6 +213,16 @@ describe('MOD-548: a consistent verdict judged from git is reviewed', () => {
     expect(rows(w)[0]).toContain(`(${GIT_WORDS})`)
     expect(rows(w)[0]).toContain('next=accept')
     expect(rows(w)[0]).not.toContain('next=review')
+  })
+
+  test('review off (the repo file) and the same standard worker hands back a report line: next=accept, no review, no judged-from-git words', FULLV, async ($, on) => {
+    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody', [REPO_FILE]: repoFile(BOTH, 'off') }, dirs: { [WT]: [] }, run: worker(), agentId: 'agent-4' })
+    await $.session.start(sessionStart)
+    await $.agent.spawn(spawnInput({ prompt: PROMPT, cwd: WT }))
+    await $.turn.complete(turnInput('agent-4', `Done.\n${REPORT(SHORT)}`))
+    expect(rows(w)[0]).toContain('next=accept')
+    expect(rows(w)[0]).not.toContain('next=review')
+    expect(rows(w)[0]).not.toContain('judged from git')
   })
 
   test('the reviewer\'s prompt holds the note directly above the worker\'s text', REVIEW('on-frontier'), async ($, on) => {
