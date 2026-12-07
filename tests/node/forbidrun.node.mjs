@@ -24,3 +24,51 @@ describe('MOD-450: a run-only mention gets no forbid warning', () => {
     expect(forbidFix(['tests/**'], ['tests/gate_any.sh runs and passes'])).toBe('fix: forbid= (none left)')
   })
 })
+
+// MOD-532: a done-when line that says a forbidden path stays as it is is a mention of a path not written, so no forbid warning. Pure.
+describe('MOD-532: a done-when that says a forbidden path stays as it is gets no forbid warning', () => {
+  test('the past steps stay as they are', async () => {
+    const { forbidCollisions } = await lib()
+    expect(forbidCollisions([], ['docs/upgrading.md'], ['Past upgrade steps in `docs/upgrading.md` are history and stay as they are.'])).toEqual([])
+  })
+  test('stay (singular) says the path is not written', async () => {
+    const { forbidCollisions } = await lib()
+    expect(forbidCollisions([], ['docs/upgrading.md'], ['`docs/upgrading.md` stay as it is.'])).toEqual([])
+  })
+  test('stayed says the path is not written', async () => {
+    const { forbidCollisions } = await lib()
+    expect(forbidCollisions([], ['docs/upgrading.md'], ['`docs/upgrading.md` stayed frozen as the first release wrote it.'])).toEqual([])
+  })
+  test('kept says the path is not written', async () => {
+    const { forbidCollisions } = await lib()
+    expect(forbidCollisions([], ['docs/upgrading.md'], ['`docs/upgrading.md` is kept as history.'])).toEqual([])
+  })
+  test('keeps says the path is not written', async () => {
+    const { forbidCollisions } = await lib()
+    expect(forbidCollisions([], ['docs/upgrading.md'], ['The guide `docs/upgrading.md` keeps its old steps.'])).toEqual([])
+  })
+  test('as it is says the path is not written', async () => {
+    const { forbidCollisions } = await lib()
+    expect(forbidCollisions([], ['docs/upgrading.md'], ['`docs/upgrading.md` remains as it is.'])).toEqual([])
+  })
+  test('not edited says the path is not written', async () => {
+    const { forbidCollisions } = await lib()
+    expect(forbidCollisions([], ['docs/upgrading.md'], ['`docs/upgrading.md` is not edited.'])).toEqual([])
+  })
+  test('never edited says the path is not written', async () => {
+    const { forbidCollisions } = await lib()
+    expect(forbidCollisions([], ['docs/upgrading.md'], ['`docs/upgrading.md` is never edited.'])).toEqual([])
+  })
+  test('not modified says the path is not written', async () => {
+    const { forbidCollisions } = await lib()
+    expect(forbidCollisions([], ['docs/upgrading.md'], ['`docs/upgrading.md` is not modified.'])).toEqual([])
+  })
+  test('a write mention with none of these words keeps its own line (existing test: a write mention keeps its own line)', async () => {
+    const { forbidCollisions } = await lib()
+    expect(forbidCollisions([], ['docs/**'], ['docs/notes.md is written.'])).toEqual(['warning: forbid docs/** matches docs/notes.md named in done-when'])
+  })
+  test('a bare mention with neither word keeps the shared line (existing test: a bare mention with no verb keeps the shared covers line)', async () => {
+    const { forbidCollisions } = await lib()
+    expect(forbidCollisions([], ['docs/**'], ['docs/notes.md'])).toEqual(['warning: forbid covers paths done-when names: docs/notes.md (docs/**)'])
+  })
+})
