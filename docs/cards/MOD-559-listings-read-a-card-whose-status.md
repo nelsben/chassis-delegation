@@ -88,6 +88,18 @@ All additions; no existing expectation changes.
 - The hand-back states the size of hooks/register.ts in bytes before and after.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/statusmap.node.mjs: closedByHand is true for accepted and set-aside and false for merged, queued and no status
+- Red test: failed before the change (.delegation/MOD-559/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2801 pass, 0 fail, 1567 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2694 pass, 0 fail, Ran 2694 tests across 149 files. [113.61s] · 1.9 min · verify pass reused at merge
+- Test files changed: 9 (tests/node/blocked.node.mjs, tests/node/land.node.mjs, tests/node/release.node.mjs, tests/node/scopetree.node.mjs, tests/node/statusmap.node.mjs, tests/node/tree.node.mjs, tests/node/work.node.mjs, tests/node/workdetail.node.mjs, +1 more); tests added: 10
+- Worker ran:
+  - `grep -c "MOD-559"` on the engine suite output -> 1 match, the new reconcile test line
+
 ## Review
 
 Brain review (Fable 5.2): one Sonnet attempt ($0.65), review 15 confirmed, 0 refuted, 2 unverifiable (how many engine runs; a grep count on the suite output). Diff read in full: one shared test `closedByHand` in hooks/lib/statusmap.ts, called by resolveBlockedBy, releasePlan, openCards, openSiblings, treeOf, the Work view's isDone and the reconcile pass's open-card skip; timeline label `Set aside`. hooks/register.ts 707,130 to 707,170 bytes. Gates at 0ce093a: validate 0, node 2801, typecheck 0, engine 2694. Tests are additions only. Not in this card: a card blocked on a card later accepted or set aside is not released automatically.
