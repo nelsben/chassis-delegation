@@ -111,6 +111,19 @@ When the target branch has no copy on origin, merge works on the local branch. I
 - No existing test is deleted, weakened or inverted except the ones this card names.
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 2,000 bytes; the hand-back says what the added bytes are.
 
+## Testing
+
+- Planned: tests/merge.test.ts: a merge onto a target branch with no copy on the remote prints a local block with a fast-forward line and no push line
+- Red test: failed before the change (.delegation/MOD-546/red-2.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2636 pass, 0 fail, 1439 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2553 pass, 0 fail, Ran 2553 tests across 138 files. [105.75s] · 1.8 min · verify pass reused at merge
+- Test files changed: 3 (tests/merge.test.ts, tests/node/landingref.node.mjs, tests/node/localbase.node.mjs); tests added: 20
+- Worker ran:
+  - the gate and the tests above, nothing live.
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): two attempts on Sonnet. Attempt 1 built the local-target route as carded; its review refuted one finish line that still named origin and a pull. The worker also raised that the printed fast-forward line refuses in real use, because the task's card lies untracked in the main checkout and is committed on the branch; checked against real git and confirmed, a gap in the card. Decided: for a local target, prepare removes the untracked copy as its last step (a read of the committed card, then the clean finish already runs), with a note line when either fails. Attempt 2 built that and fixed the finish wording; review 17 confirmed, 0 refuted. Source diff read in full; allow.ts unchanged; register.ts +1,757 bytes (limit 2,000). No live run of a local-target merge yet: owed after the next release.
