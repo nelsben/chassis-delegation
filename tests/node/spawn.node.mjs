@@ -18,10 +18,10 @@ const callers = pattern => callersIn(source, pattern)
 const SPAWN_SELF = /(?<!function )\bspawnSelf\(\$/g
 // MOD-439: dispatchBody starts a dispatched worker under workerSpawn mod (the worktree card, on 2.1.332 or later)
 // MOD-440: modStartReady starts a ready worktree row under workerSpawn mod
-const NAMED = ['dispatchBody', 'modStartReady', 'selfSpawnReady', 'startDebrief', 'startEvalRunner']
+const NAMED = ['dispatchBody', 'modStartReady', 'selfSpawnReady', 'startDebrief']
 
 describe('MOD-12 + MOD-15: the mod spawns no worker but the fallback', () => {
-  test('spawnSelf is called only by the debrief and eval runners and the ready-row fallback', () => {
+  test('spawnSelf is called only by the debrief runner and the ready-row fallback', () => {
     expect([...new Set(callers(SPAWN_SELF))].sort()).toEqual(NAMED)
   })
 

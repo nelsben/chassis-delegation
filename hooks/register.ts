@@ -203,22 +203,6 @@ import {
   type DispatchArgs,
   type SpawnCall,
 } from './lib/dispatch'
-import {
-  DEFAULT_EVAL_IDLE_MINUTES,
-  DEFAULT_EVAL_LIVE_MAX_USD,
-  DEFAULT_SESSION_USD_CAP,
-  evalFailureRow,
-  evalRunnerPrompt,
-  evalToast,
-  extractEvalBlock,
-  failingLines,
-  liveEligible,
-  parseEvalBlock,
-  parseSha,
-  revParseArgv,
-  shouldEval,
-  type EvalTier,
-} from './lib/evaltrigger'
 import { EMPTY_GATE_KEY, engineLockDecision, gateCommandTemplates, gateForDelta, gateTemplatesOf, isEngineGate, readEngineLock, resolveGateRuns, runsEngineSuite, waitedLine, withTrailingLine, type EngineLock, type GateResolution } from './lib/gates'
 import { findingsCheck, FINDINGS_GATE, spikeQuestions } from './lib/spike'
 import { ghWrites } from './lib/ghguard'
@@ -502,8 +486,6 @@ const K = {
   lastSha: 'delegation.eval.lastSha',
   /** The eval runner that is out. */
   evalInflight: 'delegation.eval.inflight',
-  /** The T2 run of a session: once a session. */
-  live: (sessionId: string) => `delegation.eval.live.${sessionId}`,
   /** Every eval block the runners reported. */
   evals: 'delegation.evals',
   /** MOD-20: whose engine-suite gate (`claude plugin test`) is running; verifiers take turns on it. */
@@ -523,11 +505,8 @@ const HOUR_MS = 60 * MIN_MS
 const RECENT_CAP = 50
 /** MOD-233: merged.<sid> keeps its newest entries, like recent. */
 const MERGED_CAP = 50
-/** An eval runner out longer than this is taken as gone (a T1 run takes minutes). */
-const EVAL_STALE_MS = 3 * HOUR_MS
 /** MOD-6: a debrief whose agent never handed back is not holding the one slot past this. */
 const DEBRIEF_STALE_MS = HOUR_MS
-const EVALS_CAP = 100
 /** The longest timeoutMs the host takes for one process run (10 minutes). */
 const HOST_MAX_TIMEOUT_MS = 600_000
 /**
@@ -551,9 +530,9 @@ type DebriefRecord = { lastAt: number; watermark: number; lines: number; session
 /** `delegation.friction.<session>`: every friction event's count, and the last 100. */
 type FrictionRecord = { total: number; events: FrictionEvent[] }
 /** `delegation.eval.inflight`: the eval runner that is out (2D). */
-type EvalInflight = { agentId?: string; tier: EvalTier; sha: string; at: number; sessionId: string }
+type EvalInflight = { agentId?: string; tier: string; sha: string; at: number; sessionId: string }
 /** One `delegation.evals` row. */
-type EvalEntry = { tier: EvalTier; sha: string; total?: number; pass?: number; fail?: number; result?: string; failing: string[]; at: number; agentId: string; sessionId: string }
+type EvalEntry = { tier: string; sha: string; total?: number; pass?: number; fail?: number; result?: string; failing: string[]; at: number; agentId: string; sessionId: string }
 
 /**
  * GH-16: what a repo=here attempt record carries besides the attempt: `here`,
@@ -830,9 +809,9 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       redact: parseRedactList(str('redact')),
       autoEval: eff.autoEval && eff.evalCommand.trim() !== '',
       evalLive: o.evalLive === true,
-      evalLiveMaxUsd: num('evalLiveMaxUsd', DEFAULT_EVAL_LIVE_MAX_USD),
-      sessionUsdCap: num('sessionUsdCap', DEFAULT_SESSION_USD_CAP),
-      evalIdleMs: num('evalIdleMinutes', DEFAULT_EVAL_IDLE_MINUTES) * MIN_MS,
+      evalLiveMaxUsd: num('evalLiveMaxUsd', 1),
+      sessionUsdCap: num('sessionUsdCap', 50),
+      evalIdleMs: num('evalIdleMinutes', 10) * MIN_MS,
       evalAgent: str('evalAgent') || DEFAULT_DEBRIEF_AGENT,
       ledgerFile: o.ledgerFile !== false,
       gitGuard: o.gitGuard !== false,
@@ -995,9 +974,7 @@ let heldWakes: { text: string; ready: string; spawn?: SpawnRecord; seq: number; 
 let wakeSeq = 0
 let messaged = new Map<string, { seq: number; at: number }>()
 let idleTimer: { cancel: () => void } | undefined
-let evalTimer: { cancel: () => void } | undefined
 let debriefBusy = false
-let evalBusy = false
 let slotSeq = 0
 const starting = new Map<number, string>() // slot token → the task label of a spawn holding a slot before $.agent.list shows it
 /** MOD-23: slot token → the resources that spawn names, held from the claim until $.agent.list shows the worker. */
@@ -1023,7 +1000,7 @@ let reloadLoads = 1
 let fallbackBusy = false
 let modStartBusy = false // MOD-440: a mod start of ready rows is running
 let modStartAgain = false // MOD-440: rows turned ready while it ran: it looks again
-// promptKey → what to record once the spawn hook sees the agent id of a debrief or eval runner the mod started
+// promptKey → what to record once the spawn hook sees the agent id of a debrief runner the mod started
 const runnerStarted = new Map<string, (agentId: string) => Promise<void>>()
 const selfDecided = new Set<string>() // selfKeys (MOD-447: by prompt alone) of spawns spawnSelf has decided: the hook passes them through
 // MOD-447: the folder spawnSelf passed, by selfKey, while its turn runs; the hook names it in the debug line when the engine's folder differs or nothing matched
@@ -4842,20 +4819,17 @@ async function recipeDir($: Host): Promise<string | undefined> {
   return (await exists($, pad)) ? pad : undefined
 }
 
-// ---- part 2C/2D: idle timers --------------------------------------------------------
+// ---- part 2C: idle timers --------------------------------------------------------
 function cancelIdle() {
   idleTimer?.cancel()
-  evalTimer?.cancel()
   idleTimer = undefined
-  evalTimer = undefined
 }
 
-/** (Re)starts the idle timers: the debrief after debriefIdleMinutes, the eval after evalIdleMinutes. */
+/** (Re)starts the idle timer: the debrief after debriefIdleMinutes. */
 function armIdle($: Host) {
   cancelIdle()
   try {
     if (cfg.autoDebrief) idleTimer = $.clock.after(cfg.debriefIdleMs, () => void maybeDebrief($))
-    if (cfg.autoEval) evalTimer = $.clock.after(cfg.evalIdleMs, () => void maybeEval($))
   } catch (err) {
     debug($, `idle timers not armed: ${String(err)}`)
   }
@@ -6397,67 +6371,6 @@ async function afterFindings($: Host, findingsPath: string, modCount: number): P
   await wakeBrain($, question)
 }
 
-/** The eval runner of this session still out (its agent not listed as finished). */
-async function evalOut($: Host, sid: string): Promise<EvalInflight | undefined> {
-  const inflight = await storeGet<EvalInflight>($, K.evalInflight)
-  if (!inflight || inflight.sessionId !== sid) return undefined
-  if ((await now($)) - inflight.at > EVAL_STALE_MS) return undefined
-  const listed = (await agentList($)).find(a => a.id === inflight.agentId)
-  return listed && listed.status !== 'running' ? undefined : inflight
-}
-
-/** 2D: origin/main moved and the session is idle → one eval runner per sha (only with an evalCommand, 5E). */
-async function maybeEval($: Host) {
-  if (evalBusy || inTurn || !cfg.autoEval) return
-  evalBusy = true
-  try {
-    const sid = await sessionIdOf($)
-    const live = await liveState($)
-    const inFlight = (await evalOut($, sid)) !== undefined
-    const base = { autoEval: cfg.autoEval, inTurn, running: live.running, pending: live.pending.length, queued: live.queued, inFlight }
-    // the cheap checks first: a busy session never runs git
-    const busy = shouldEval({ ...base, sha: 'idle', lastSha: undefined })
-    if (!busy.ok) return debug($, `no eval: ${busy.why}`)
-    const root = await $.session.root()
-    const r = await run($, revParseArgv(root), { cwd: root, timeoutMs: 20000 })
-    const sha = r.ok && r.exitCode === 0 ? parseSha(r.stdout) : undefined
-    const lastSha = await storeGet<string>($, K.lastSha)
-    const verdict = shouldEval({ ...base, ...(sha ? { sha } : {}), ...(lastSha ? { lastSha } : {}) })
-    if (!verdict.ok || !sha) return debug($, `no eval: ${verdict.ok ? 'origin/main unknown' : verdict.why}`)
-    if (inTurn) return
-    await storeSet($, K.lastSha, sha) // never twice per sha, whatever the runner does
-    await startEvalRunner($, 'T1', sha, root, sid)
-  } finally {
-    evalBusy = false
-  }
-}
-
-async function startEvalRunner($: Host, tier: EvalTier, sha: string, root: string, sid: string) {
-  const command = tier === 'T1' ? cfg.evalCommand : cfg.evalLiveCommand
-  if (!command.trim()) return debug($, `eval ${tier}: no command configured`)
-  const prompt = evalRunnerPrompt({ tier, command, root, sha, ...(tier === 'T2' ? { maxUsd: cfg.evalLiveMaxUsd } : {}) })
-  const t = await now($)
-  const inflight: EvalInflight = { tier, sha, at: t, sessionId: sid }
-  // in flight from before the spawn, so a second trigger cannot slip in while it starts
-  await storeSet($, K.evalInflight, inflight)
-  const recordAgent = async (agentId: string) => storeSet($, K.evalInflight, { ...inflight, agentId })
-  runnerStarted.set(promptKey({ prompt, cwd: root }), recordAgent)
-  let res: { agentId?: string; deny?: string }
-  try {
-    res = await spawnSelf($, { subagentType: cfg.evalAgent, model: 'sonnet', description: `eval ${tier}`, prompt, cwd: root })
-  } catch (err) {
-    res = { deny: String(err) }
-  }
-  runnerStarted.delete(promptKey({ prompt, cwd: root }))
-  if (res.deny !== undefined) {
-    await storeSet($, K.evalInflight, null)
-    return debug($, `eval ${tier} runner not started: ${res.deny}`)
-  }
-  if (res.agentId) await recordAgent(res.agentId)
-  if (tier === 'T2') await storeSet($, K.live(sid), { sha, at: t })
-  debug($, `eval ${tier} runner started at ${sha.slice(0, 8)}`)
-}
-
 /**
  * GH-2: the SubagentHandback messages of the run a subagent's transcript ends
  * on, read where the engine keeps them (`$.session.messages({ agentId })`);
@@ -6485,11 +6398,11 @@ async function workerText($: Host, agentId: string, answer: string): Promise<str
 }
 
 /**
- * A debrief agent or an eval runner handed back. `said` reads its last turn's
- * answer plus its SubagentHandback message (when it called one): a runner that
- * ends with SubagentHandback leaves its block in the message, not in the turn's
- * answer, so both are read (workerText; the worker path does the same). It is
- * read only once the agent is known to be one of the two.
+ * A debrief agent handed back. `said` reads its last turn's answer plus its
+ * SubagentHandback message (when it called one): a runner that ends with
+ * SubagentHandback leaves its block in the message, not in the turn's answer,
+ * so both are read (workerText; the worker path does the same). It is read
+ * only once the agent is known to be the debrief.
  */
 async function onRunnerComplete($: Host, agentId: string, said: () => Promise<string>) {
   const sid = await sessionIdOf($)
@@ -6522,39 +6435,7 @@ async function onRunnerComplete($: Host, agentId: string, said: () => Promise<st
         debug($, `watermark message not delivered to ${agentId}: ${String(err)}`)
       }
     }
-    return
   }
-  const inflight = await storeGet<EvalInflight>($, K.evalInflight)
-  if (!inflight || inflight.agentId !== agentId) return
-  const answer = await said()
-  handbacks.delete(agentId)
-  const block = extractEvalBlock(answer)
-  const parsed = block ? parseEvalBlock(block) : undefined
-  const failing = failingLines(answer)
-  const entry: EvalEntry = {
-    tier: inflight.tier,
-    sha: inflight.sha,
-    ...(parsed ? { total: parsed.total, pass: parsed.pass, fail: parsed.fail, result: parsed.result } : {}),
-    failing,
-    at: t,
-    agentId,
-    sessionId: sid,
-  }
-  await storeSet($, K.evals, [...((await storeGet<EvalEntry[]>($, K.evals)) ?? []), entry].slice(-EVALS_CAP))
-  await storeSet($, K.evalInflight, null)
-  $.ui.toast(evalToast(inflight.tier, parsed))
-  if (!parsed || parsed.fail > 0 || parsed.pass < parsed.total) await appendRow($, evalFailureRow(inflight.tier, parsed, failing, inflight.sha))
-  if (inflight.tier !== 'T1' || !parsed) return
-  const live = liveEligible({
-    evalLive: cfg.evalLive && cfg.evalLiveCommand.trim() !== '',
-    usd: await sessionUsd($),
-    maxUsd: cfg.evalLiveMaxUsd,
-    cap: cfg.sessionUsdCap,
-    liveRanThisSession: (await storeGet<unknown>($, K.live(sid))) != null,
-    t1Fail: parsed.fail,
-  })
-  if (!live.ok) return debug($, `no T2: ${live.why}`)
-  await startEvalRunner($, 'T2', inflight.sha, await $.session.root(), sid)
 }
 
 // ---- tier → alias: the built-in map, per repo through tierMap (5B) -----------------
@@ -11222,7 +11103,7 @@ async function gateSpawn($: Host, p: SpawnPlan, item: Omit<QueuedSpawn, 'task' |
  * worker is the brain's own Agent call, so the engine raises this hook for it
  * and every other hook of the mod then sees the worker (the git guard, the
  * spend, the hand-back); a dispatch only prepares the call. The mod's own
- * runners (the debrief, the eval runner) still start through `spawnSelf`,
+ * runners (the debrief) still start through `spawnSelf`,
  * which calls this with `$.agent.spawn`: they need none of the hooks.
  * `start(alias, cwd)` starts the subagent on the alias the decision picked.
  */
@@ -11337,7 +11218,7 @@ async function decideSpawn($: Host, e: SpawnEvent, start: (alias: string, cwd?: 
     s?.commit()
     const res = await start(alias, p.cwd)
     if (res.deny !== undefined) return res
-    // a debrief agent or an eval runner the mod started: its record learns the agent id here
+    // a debrief agent the mod started: its record learns the agent id here
     const pk = promptKey({ prompt: e.prompt, ...(e.cwd ? { cwd: e.cwd } : {}) })
     const started = runnerStarted.get(pk)
     if (started && res.agentId) {
@@ -12188,7 +12069,7 @@ export const register: Register = (on, opts) => {
           }
         }
       }
-      // a debrief agent or an eval runner the mod started (2C, 2D)
+      // a debrief agent the mod started (2C)
       await onRunnerComplete($, agentId, saidOnce)
       // MOD-12: a worker's slot may be free now (2F): the row says which queued task is ready; the brain spawns it
       const ready = foreground ? [] : await readyRows($, agentId)
