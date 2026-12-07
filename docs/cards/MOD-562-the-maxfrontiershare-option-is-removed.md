@@ -74,6 +74,16 @@ The node suite is the red run: delete the manifest entry first and run it. `test
 - The hand-back states the size of `hooks/register.ts` in bytes before and after.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/configtable.node.mjs: with the manifest entry deleted first, the table and the option cases name a field the manifest lacks
+- Red test: failed before the change (.delegation/MOD-562/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2810 pass, 0 fail, 1563 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2690 pass, 0 fail, Ran 2690 tests across 149 files. [110.10s] · 1.8 min · verify pass reused at merge
+- Test files changed: 5 (tests/choice.test.ts, tests/configcmd.test.ts, tests/node/choice.node.mjs, tests/options.test.ts, tests/repoconfig.test.ts); tests added: 2
+
 ## Review
 
 Brain review (Fable 5.2): one Sonnet attempt, $0.37. The diff removes the option from the manifest, the options table, the config type, the repo-file parser and merge, and the warning function and its one call; the retired-key list gains the name so an old repo file gets no error line. The plan tiers line and the mix loop are untouched. Tests changed are the five the card names; counts moved 63 to 62. First review refuted one Done-when line that was the card's fault (it left docs/upgrading.md, a forbidden history file, out of its exceptions); the line was corrected in the card and brief and the same sha re-judged: 18 confirmed, 0 refuted. Gates at a300e48: validate 0, node 2810, typecheck 0, engine 2690. hooks/register.ts 709,374 to 709,139 bytes.
