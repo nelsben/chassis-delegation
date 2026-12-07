@@ -468,8 +468,10 @@ function normAbs(path: string): string {
  * closing parenthesis; a `cd` in a pipeline or run in the background does not
  * move the later segments; a `cd` whose folder cannot be resolved makes every later
  * relative target unknown. A target that stays unresolved is unknown and not counted.
+ * MOD-539: `$TMPDIR` resolves to the `tmp` argument (unless the command assigns TMPDIR); a target
+ * outside the root is listed in `outside` as well as dropped from `paths`.
  */
-function scan(command: string, root: string, home?: string): { paths: string[]; commits: CommitCall[] } {
+function scan(command: string, root: string, home?: string, tmp?: string): { paths: string[]; commits: CommitCall[]; outside: string[] } {
   const toks = lex(command)
   type Seg = { toks: Tok[]; before: string; after: string }
   const segments: Seg[] = [{ toks: [], before: '', after: '' }]
@@ -480,10 +482,13 @@ function scan(command: string, root: string, home?: string): { paths: string[]; 
     } else (segments.at(-1) as Seg).toks.push(t)
   }
   const out: string[] = []
+  const outside: string[] = []
   const commits: CommitCall[] = []
   const prefix = root.replace(/\/+$/, '')
   const homeDir = home ? home.replace(/\/+$/, '') : undefined
-  const vars = new Map<string, string>()
+  const tmpDir = tmp ? tmp.replace(/\/+$/, '') : undefined
+  // a name assigned a value the scanner cannot resolve is recorded as null: unknown, not the argument
+  const vars = new Map<string, string | null>()
   let cwd: string | undefined = normAbs(prefix)
   const stack: (string | undefined)[] = []
   let ticks = false
@@ -497,6 +502,7 @@ function scan(command: string, root: string, home?: string): { paths: string[]; 
       const name = (a ?? b) as string
       if (name === 'HOME') return homeDir ?? m
       if (name === 'PWD') return cwd ?? m
+      if (name === 'TMPDIR' && !vars.has(name)) return tmpDir ?? m
       return vars.get(name) ?? m
     })
     return /[$`]/.test(t) ? undefined : t
@@ -513,7 +519,9 @@ function scan(command: string, root: string, home?: string): { paths: string[]; 
     const p = absOf(raw, base)
     if (p === undefined || SKIP_TARGET.test(p)) return
     const rel = relativeTo(root, p)
-    if (rel !== undefined && !out.includes(`${prefix}/${rel}`)) out.push(`${prefix}/${rel}`)
+    if (rel !== undefined) {
+      if (!out.includes(`${prefix}/${rel}`)) out.push(`${prefix}/${rel}`)
+    } else if (!outside.includes(p)) outside.push(p)
   }
   for (const seg of segments) {
     // redirections anywhere in the segment, then the command's own words
@@ -535,8 +543,7 @@ function scan(command: string, root: string, home?: string): { paths: string[]; 
     assigns.forEach((a, n) => {
       const eq = a.indexOf('=')
       const val = opensSubst && k === words.length && n === assigns.length - 1 ? undefined : resolve(a.slice(eq + 1))
-      if (val === undefined) vars.delete(a.slice(0, eq))
-      else vars.set(a.slice(0, eq), val)
+      vars.set(a.slice(0, eq), val ?? null)
     })
     for (const r of redirs) add(r, cwd)
     const cmd = (words[k] ?? '').replace(/^.*\//, '')
@@ -609,14 +616,27 @@ function scan(command: string, root: string, home?: string): { paths: string[]; 
       ticks = !ticks
     } else if (seg.after === ')' && stack.length > 0) cwd = stack.pop()
   }
-  return { paths: out, commits }
+  return { paths: out, commits, outside }
 }
 
-/** The files a Bash command writes under the root, and whether it runs `git commit` in the root's repo. */
-export function bashWrites(command: string, root: string, home?: string): { paths: string[]; commit: boolean } {
-  const r = scan(command, root, home)
-  return { paths: r.paths, commit: r.commits.length > 0 }
+/** The files a Bash command writes under the root, the files it writes outside it (MOD-539), and whether it runs `git commit` in the root's repo. */
+export function bashWrites(command: string, root: string, home?: string, tmp?: string): { paths: string[]; commit: boolean; outside: string[] } {
+  const r = scan(command, root, home, tmp)
+  return { paths: r.paths, commit: r.commits.length > 0, outside: r.outside }
 }
 
 /** MOD-9: the `git commit`s a command runs in the root's repo (the cwd in force after any cd, or the `-C` folder); one in a repo outside the root, or in an unknown folder, is not listed. */
 export const bashCommits = (command: string, root: string, home?: string): CommitCall[] => scan(command, root, home).commits
+
+/** MOD-539: is the path the temporary folder, or under it: /tmp, /private/tmp, /var/tmp, or the `tmp` value (TMPDIR) and its twin across /private. */
+export function inTempFolder(path: string, tmp?: string): boolean {
+  const p = normAbs(path)
+  const roots = ['/tmp', '/private/tmp', '/var/tmp']
+  const t = (tmp ?? '').replace(/\/+$/, '')
+  if (t !== '') {
+    roots.push(t)
+    if (t.startsWith('/var/')) roots.push(`/private${t}`)
+    else if (t.startsWith('/private/var/')) roots.push(t.slice('/private'.length))
+  }
+  return roots.some(r => p === r || p.startsWith(`${r}/`))
+}

@@ -21,7 +21,7 @@ Read, in this order:
 - Judge the claims, not the style. Do not list taste, naming or things you would have done differently.
 
 ## Rules
-- Edit nothing, and never fix anything: no Edit, Write, MultiEdit or NotebookEdit, no Bash command that writes a file, no commit, no push. The mod refuses them and a refused call is not a finding. If the worker got something wrong, say it in a refuted row; the worker is sent that row and fixes it. A misreported row is shown to the lead and sends nothing back.
+- Edit nothing, and never fix anything: no Edit, Write, MultiEdit or NotebookEdit, no Bash command that writes a file outside the temporary folder (`$TMPDIR` or `/tmp`), no commit, no push. The mod refuses them and a refused call is not a finding. If the worker got something wrong, say it in a refuted row; the worker is sent that row and fixes it. A misreported row is shown to the lead and sends nothing back.
 - Run only read-only commands: git diff, show, log and status, cat, grep, ls.
 - The mod already ran the gate at the sha; read its record below and do not re-run the suite (about 2 minutes under a lock). Run the suite yourself only if a finding depends on an output the record does not show, and then only if it writes nothing outside a temporary folder.
 - Do not stray out of {{readable}}.

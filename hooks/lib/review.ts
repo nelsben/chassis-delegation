@@ -139,6 +139,10 @@ export const reviewDue = (mode: ReviewMode, workerTier: Tier): boolean => mode =
 export const reviewerDeny = (tool: string, label: string): string =>
   `chassis-delegation: a reviewer never edits (${label} review): ${tool} refused. Label each claim confirmed, refuted or unverifiable, naming the command or file:line that decides it, and hand back.`
 
+/** MOD-539: the one line a reviewer's Bash command is told when it writes a path outside the temporary folder. */
+export const reviewerOutsideDeny = (label: string, path: string): string =>
+  `chassis-delegation: a reviewer never edits (${label} review): Bash refused, it writes ${path}, outside the temporary folder. Write scratch files under $TMPDIR or /tmp, or write none, and hand back.`
+
 // ---- the hand-back the reviewer is given (MOD-416) -----------------------------------------------
 
 const REPORT_BLOCK = /\[\[report[\s\S]*?\]\]/g
