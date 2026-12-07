@@ -4,6 +4,7 @@
 
 ### Added
 
+- **The mod can send the first resume itself.** Where the repo file's `early` list names `modResume`, a verdict refuted on the gate, the red test or the sha, or one that asks the worker to prove a claim, is sent back to the same worker by the mod. Scope and files failures still go to the brain. (MOD-549, #790)
 - **Silent work is judged from git.** Where the repo file's `early` list names `gitVerify`, a worker that was asked for its report and still gave none, and left a clean worktree with a commit past the base, is verified at that commit by the mod. The verdict says "judged from git, no report" and uses no attempt. Where review is on, such a pass is always reviewed. (MOD-548, #788)
 - **A worker that ends without its report line is asked for it once.** Where the repo file's `early` list names `reportAsk`, the mod sends the worker one message at its turn end and judges the next one. The ask is not a resume and uses no attempt. (MOD-482, #699)
 - **A merged card names the commit that was judged.** The merge tool writes `judged` (the full sha the verdict judged) and `patch` (its patch id, when recorded) into the card's frontmatter with `status: merged`, so the record of what was verified travels with the repo. Nothing needs changing. (MOD-536, #767)

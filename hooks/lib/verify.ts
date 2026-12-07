@@ -417,6 +417,18 @@ export function contextBlock(line: string, lines: readonly string[], cap = 40): 
 export const isProveResume = (verdict: Verdict, reportGate?: string): boolean => verdict === 'unverified' && !isFailing(verdict, reportGate)
 
 /**
+ * MOD-549: whether the mod sends the first resume itself where the repo file's `early` names modResume. True for a prove resume,
+ * and for a refuted verdict whose first failed claim (the name given, else the first failed one of `lines`) is one of ESCALATING_CLAIMS
+ * and whose lines hold no amend lifting a forbid. False for all else: scope, files, branch and pr failures, a no-report, a consistent
+ * verdict with a failed gate, a forbid amend awaiting approval, and a refuted verdict that names no failed claim.
+ */
+export function modResumes(verdict: Verdict, reportGate: string | undefined, firstFailed: string | undefined, lines: readonly string[]): boolean {
+  if (isProveResume(verdict, reportGate)) return true
+  const name = verdict === 'refuted' ? (firstFailed ?? firstFailedClaim(lines)?.name) : undefined
+  return name !== undefined && ESCALATING_CLAIMS.includes(name) && !holdsForbidAmend(lines)
+}
+
+/**
  * What a resume sends the worker. A prove resume (GH-1 item 5) carries
  * only the unchecked claim lines and asks the worker to prove them.
  */

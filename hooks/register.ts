@@ -324,6 +324,7 @@ import {
   GIT_DIRTY_NOTE,
   isFailing,
   isProveResume,
+  modResumes,
   newestRed,
   probeWork,
   branchOnBase,
@@ -7752,7 +7753,9 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
 
   let next = advice.next
   let performed = false
-  if (cfg.autoEscalate && advice.kind === 'resume' && spawn.agentId) {
+  // MOD-549: early `modResume` (autoEscalate off) sends the first resume for a gate, red, sha or prove verdict; its row says by the mod
+  const viaMod = !cfg.autoEscalate && advice.kind === 'resume' && earlyOn(cfg, 'modResume') && modResumes(verdict, report?.gate, judged?.firstFailed, lines)
+  if ((cfg.autoEscalate || viaMod) && advice.kind === 'resume' && spawn.agentId) {
     let sent: { isDelivered: boolean; reason?: string }
     try {
       sent = await $.session.send({
@@ -7763,7 +7766,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
       sent = { isDelivered: false, reason: String(err) }
     }
     performed = sent.isDelivered
-    next = sent.isDelivered ? `resumed agent=${spawn.agentId} (autoEscalate)` : `${advice.next} (autoEscalate could not deliver: ${sent.reason})`
+    next = sent.isDelivered ? (viaMod ? `resumed by the mod agent=${spawn.agentId}` : `resumed agent=${spawn.agentId} (autoEscalate)`) : `${advice.next} (${viaMod ? 'the mod could not deliver the resume' : 'autoEscalate could not deliver'}: ${sent.reason})`
   }
   // MOD-12: a respawn is advice, autoEscalate or not: the verdict carries the next spawn block and the brain makes it
   let respawn: string | undefined
@@ -8549,7 +8552,7 @@ async function pendingResumeOf($: Host, spawn: SpawnRecord, agentId: string): Pr
 }
 
 /** Records the next attempt of a task as a resume of `spawn`'s worker (kind resume, same lineage) and opens it for a verdict. */
-async function recordResume($: Host, spawn: SpawnRecord, records: readonly AttemptRecord[], agentId: string): Promise<SpawnRecord> {
+async function recordResume($: Host, spawn: SpawnRecord, records: readonly AttemptRecord[], agentId: string, byMod = false): Promise<SpawnRecord> {
   const lane = laneOf(spawn)
   const t = await now($)
   const attempt = await nextAttemptFloored($, records, spawn.task, spawn.subtask, lane)
@@ -8571,6 +8574,7 @@ async function recordResume($: Host, spawn: SpawnRecord, records: readonly Attem
     verdict: 'pending',
     at: t,
     agentId,
+    ...(byMod ? { by: 'mod' as const } : {}), // MOD-549
     ...(spawn.briefPath ? { briefPath: spawn.briefPath } : {}),
     purpose: spawn.purpose,
     ...laneFields(lane),
@@ -11804,7 +11808,7 @@ export const register: Register = (on, opts) => {
     if (target.deny !== undefined) return { isDelivered: false, reason: target.deny }
     const out = await nx(e)
     if (!out.isDelivered) return out
-    await recordResume($, target.spawn, target.records, target.agentId)
+    await recordResume($, target.spawn, target.records, target.agentId, ours)
     return out
   })
 

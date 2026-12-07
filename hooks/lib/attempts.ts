@@ -74,6 +74,8 @@ export type AttemptRecord = {
   reportGate?: string
   /** MOD-548: the verdict was reached by the mod from the branch, the worker having given no report line. */
   judgedFrom?: 'git'
+  /** MOD-549: on a resume attempt, `mod` when the delivered message came from this plugin; absent when the main assistant sent it. */
+  by?: 'mod'
   /** MOD-338: how many decisions the worker listed as left open by the card; 0 when it wrote 'choice: none'; absent when it stated nothing. */
   choices?: number
   /**
