@@ -232,6 +232,7 @@ import { headMove, rebasedText, unverifiedWorkLine, type HeadMove } from './lib/
 import { glyphIssues, modelGlyph, parseGlyphs, withGlyph } from './lib/glyph'
 import { PRESSURE_BYTES, PRESSURE_TEXT_MS, SizeEstimate, TARGET_BYTES, WATCH_SCAN_MS, awaitingTasks, entryBytes, isPruneRecord, prunedLine, refusedRow, refusedWritesLine, retentionPlan, scanDue, slimSpawns, storeBytes, storeLine, type PruneRecord, type StoreEntry } from './lib/retention'
 import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type MigrationPlan } from './lib/taskkeys'
+import { appendRow, sha256Hex, homeDir, homeOf, debug, logDebug, storeGet, hhmm, readText, exists, now, okOut, isEnoent } from './lib/hosthelp'
 import { HOUR_MS, K, MIN_MS, OWED_KINDS, PATH_PROP, PLUGIN, WORK_PANE } from './lib/regconst'
 import { fallbackLog, fallbackTail, fieldsOfRow, gateClaimsOfRow, isSpawnRow, latestSpawnRow, ledgerAttemptFloor, ledgerJudgedLine, parseLedger, reviewRowOf, spawnRow, verdictAfter, verdictAtOf, withTail, type LedgerRow, type RowQuery, type SpawnRow } from './lib/storeloss'
 import { closesTask, handedBackRow, plainTaskOf, postsRows, runningSection, startedRow, type RunningWorker, type StartKind } from './lib/rows'
@@ -719,13 +720,6 @@ let mergeCheckArgvs: string[][] = []
 const allowCfg = (): AllowConfig => ({ gateTemplates: [...(taskRepos.size > 0 ? [...cfg.gateTemplates, ...[...taskRepos.values()].flatMap(r => r.gateTemplates)] : cfg.gateTemplates), ...mergeCheckArgvs], ...(taskRepos.size > 0 ? { taskRepos: Object.fromEntries([...taskRepos.entries()].map(([id, r]) => [id, { path: r.path, domains: r.domains }])) } : {}), domains: cfg.domains, cardDir: cfg.cardDir, ...(cfg.issueRepo ? { issueRepo: cfg.issueRepo } : {}), ...(landRepo ? { landRepo } : {}), ...(effectiveProject() ? { project: effectiveProject() } : {}), ...(sessionRoot ? { root: sessionRoot } : {}), ...(cfg.worktreeRoot ? { worktreeRoot: cfg.worktreeRoot } : {}), ...(loadedRoot ? { pluginRoot: loadedRoot } : {}), ...(mergeCtx ? { merge: mergeCtx } : {}) })
 
 // ---- small host helpers (fail-open) ---------------------------------------
-function debug($: Host, text: string) {
-  try {
-    $.ui.log(`${PLUGIN}: ${text}`, { to: 'debug' })
-  } catch {
-    // nothing to do
-  }
-}
 /**
  * MOD-28: the mod's templates, read the first time anything asks and never again until a reload. `register` is handed no `$`,
  * so session.start asks first (the load); a session that reloads the mod mid-way asks at first use. A file that fails to
@@ -758,13 +752,6 @@ async function readTemplates($: Host): Promise<LoadedTemplates> {
   return { root, text, failed }
 }
 
-async function storeGet<T>($: Host, key: string): Promise<T | undefined> {
-  try {
-    return (await $.store.get(key)) as T | undefined
-  } catch {
-    return undefined
-  }
-}
 /** MOD-240: spawnByAgent's per-agent results (kept 5 s), and the generation any spawn or agent-pointer write moves on, which also retires liveState's notes. */
 const SPAWN_CACHE_MS = 5000
 const spawnCache = new Map<string, { at: number; rec: SpawnRecord | undefined }>()
@@ -992,20 +979,6 @@ async function storeStatusLines($: Host): Promise<string[]> {
   }
   return [...size, ...(refusedWrites.count > 0 ? [refusedWritesLine(refusedWrites.count, refusedWrites.last)] : [])]
 }
-async function exists($: Host, path: string): Promise<boolean> {
-  try {
-    return await $.fs.exists(path)
-  } catch {
-    return false
-  }
-}
-async function now($: Host): Promise<number> {
-  try {
-    return await $.clock.now()
-  } catch {
-    return Date.now()
-  }
-}
 async function sessionUsd($: Host): Promise<number | undefined> {
   try {
     const usd = (await $.session.usage()).cost?.usd
@@ -1109,15 +1082,6 @@ async function spawnGate($: Host, argv: string[], init: { cwd?: string; progress
 }
 
 // ---- part 5B: the repo file ---------------------------------------------------
-/** MOD-73: HOME, where the user options file lives; '' when the environment does not say. */
-async function homeDir($: Host): Promise<string> {
-  try {
-    return (await $.env.get('HOME')) ?? ''
-  } catch {
-    return ''
-  }
-}
-
 /**
  * Reads `<root>/.chassis-delegation.json` and the user options file (when either changed) and
  * remakes the config: defaults < repo file < yours < the host's settings. `force` remakes it
@@ -2303,13 +2267,6 @@ async function sessionRootOf($: Host): Promise<string> {
     return ''
   }
 }
-async function readText($: Host, path: string): Promise<string | undefined> {
-  try {
-    return await $.fs.read(path)
-  } catch {
-    return undefined
-  }
-}
 async function readQueue($: Host): Promise<QueuedSpawn[]> {
   try {
     const { value } = await $.state.get(QUEUE)
@@ -2509,11 +2466,6 @@ async function planOfQueue($: Host, live: Live, queue: readonly QueuedSpawn[]): 
   return planQueue(wants, heldResources(live.workers), readyCount(live.workers.length, starting.size, cfg.maxWorkers), tierFree(cfg.maxWorkersByTier, held))
 }
 
-const hhmm = (ms: number): string => {
-  const d = new Date(ms)
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
-
 /**
  * MOD-12: the queue is advice. The queued rows a free slot now waits for
  * (head first, as many as the slots free), each named once while it stays
@@ -2697,26 +2649,6 @@ async function fallbackCheck($: Host): Promise<void> {
 }
 
 // ---- part 2B: where a verdict goes -------------------------------------------------
-function logDebug($: Host, text: string) {
-  try {
-    $.ui.log(text, { to: 'debug' })
-  } catch {
-    // nothing to do
-  }
-}
-
-/** Appends a user-role row the brain reads; refused, the row goes to the transcript log and a toast. */
-async function appendRow($: Host, row: string) {
-  try {
-    await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: row }] } })
-  } catch (err) {
-    // The model does not read a log line: the toast tells the person to look.
-    debug($, `row not appended: ${String(err)}`)
-    $.ui.log(row)
-    $.ui.toast(row.split('\n')[0] ?? row)
-  }
-}
-
 /**
  * MOD-454 item 3: the `reload` key gets the snapshot of the held state after each write to it. The snapshot is taken now and
  * written in order on one chain; a failed write is one debug line. Silent before this process restored its state, so a fresh
@@ -3611,7 +3543,6 @@ async function noteMergeCommand($: Host, command: string): Promise<void> {
 
 // ---- MOD-75: /delegation merge <ID> and the merge tool ----------------------------------------
 
-const okOut = (r: RunOut): string | undefined => (r.ok && r.exitCode === 0 ? r.stdout : undefined)
 const whyOf = (r: RunOut): string => (r.ok ? (r.stderr.trim() || r.stdout.trim() || `exit ${r.exitCode}`).split('\n').slice(0, 4).join(' / ') : r.why)
 
 /** The one task card in a folder (`<ID>-*.md`), by name. */
@@ -5030,15 +4961,6 @@ async function proposalsOf($: Host, debriefPath: unknown): Promise<string[]> {
   return text === undefined ? [] : proposalsLines(text)
 }
 
-/** The scrub rules of this session: the repo folder and origin, the git user (read from the git config files, which the allowlist need not run), the /config list. */
-async function homeOf($: Host): Promise<string> {
-  try {
-    return (await $.env.get('HOME')) ?? ''
-  } catch {
-    return ''
-  }
-}
-
 /**
  * MOD-190/MOD-192, `/delegation land <type> <title> [--parent n] [--paths a,b] [--note text] [--dry-run]` and the land tool: writes a
  * redacted issue body under <root>/.delegation/landed/, then (unless dry-run) files it with gh issue create, adds it to the
@@ -6329,16 +6251,6 @@ async function noteAgentTypes($: Host, names: readonly string[]) {
 // ---- verify + verdict (5A: native) ---------------------------------------------------
 type VerifyResult = { verdict: Verdict; lines: string[]; live?: string; noRepo?: boolean; red?: string; redHash?: string; redHeld?: true; metrics?: Record<string, string>; gateTree?: Record<string, string>; gates?: GateNote[] }
 
-/** sha-256 of `bytes`, hex, by the environment's crypto.subtle; undefined when it cannot be taken. */
-async function sha256Hex(bytes: Uint8Array): Promise<string | undefined> {
-  try {
-    const digest = await crypto.subtle.digest('SHA-256', bytes)
-    return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
-  } catch {
-    return undefined
-  }
-}
-
 /** The red evidence at `path` (GH-20), read through `$.fs` as bytes: its size, its text, its sha-256. */
 async function readRed($: Host, path: string): Promise<RedEvidence> {
   let base64: string
@@ -6578,8 +6490,6 @@ async function takeEngineTurn($: Host, label: string, progressKey?: string, maxW
 // ---- MOD-22: research cards, the folders outside the repo ----------------------------------
 /** A root with more files than this is not listed in the store (MOD-85: it gets a watermark, a time, instead). */
 const OUTSIDE_MAX_ENTRIES = 10000
-
-const isEnoent = (err: unknown): boolean => /ENOENT/.test(String(err))
 
 /**
  * One root as a before-and-after listing: every file under it as (relative path, size, mtime), folders
