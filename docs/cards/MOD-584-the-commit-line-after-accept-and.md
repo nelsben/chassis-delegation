@@ -57,6 +57,17 @@ Run `claude plugin validate .`, the node suite (`node --no-warnings --import ./t
 - The body's Decided, Docs and changelog, and Tests sections hold, word for word where they say so
 - validate, node and typecheck pass
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-584/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2848 pass, 0 fail, 1565 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Test files changed: 1 (tests/node/waiting.node.mjs); tests added: 1
+- Worker ran:
+  - none beyond the gate and the red test.
+
 ## Review
 
 Brain review (Opus 5.5): commitLine quotes the root and each card path through the existing shellQuote (imported, not copied); plain paths print as before, so the setaside engine tests hold; one node test added with the card's string; CHANGELOG Fixed entry word for word. One Haiku attempt, $0.02; review 13 confirmed, 1 unverifiable (the pre-change baseline count). Gates: validate 0, node 2848, typecheck 0.
