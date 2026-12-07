@@ -182,9 +182,6 @@ export function planFileOf(root: string, file: string): string | undefined {
   return abs.startsWith(`${base}/.delegation/plans/`) && abs.length > `${base}/.delegation/plans/`.length ? abs : undefined
 }
 
-/** The treeImportBatch option: a whole number 1 to 100, else 20. */
-export const treeBatch = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 100 ? v : TREE_BATCH_DEFAULT)
-
 /** Puts `issue: <n>` on the item at the index path in the parsed (raw) file. */
 export function setIssueAt(raw: unknown, idx: readonly number[], n: number): boolean {
   let list = (raw as { items?: unknown } | null)?.items
@@ -222,7 +219,7 @@ export function parseTreeImportTool(input: Record<string, unknown>): { file: str
 export const TREE_IMPORT_TOOL = {
   name: 'tree_import',
   description:
-    'Files a large multi-level plan (feature, epic, story, task, bug, spike; up to 4 levels) from a JSON file under .delegation/plans/: {"version":1,"parent"?:n,"items":[{"type","title","paths"?,"note"?,"close"?,"children"?:[...]}]}. The whole file is checked first (every error names its item path). Without confirm it prints the tree with counts and files nothing, and runs no gh. With confirm: true it files parents before children, at most the treeImportBatch option (default 20) creates per run, writes each issue number back into the file as "issue", and a re-run files only what is missing. Show the dry run to the person and call with confirm: true only after they say yes.',
+    'Files a large multi-level plan (feature, epic, story, task, bug, spike; up to 4 levels) from a JSON file under .delegation/plans/: {"version":1,"parent"?:n,"items":[{"type","title","paths"?,"note"?,"close"?,"children"?:[...]}]}. The whole file is checked first (every error names its item path). Without confirm it prints the tree with counts and files nothing, and runs no gh. With confirm: true it files parents before children, at most 20 creates per run, writes each issue number back into the file as "issue", and a re-run files only what is missing. Show the dry run to the person and call with confirm: true only after they say yes.',
   inputSchema: {
     type: 'object',
     properties: {

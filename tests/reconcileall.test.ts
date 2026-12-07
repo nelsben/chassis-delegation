@@ -61,11 +61,11 @@ describe('MOD-299: tree reconcile all', () => {
     expect(out).toContain('no open type:epic issue on o/r')
   })
 
-  test('every epic is walked in one run, newest first, with the cap per epic', { options: { treeImportBatch: 1 } }, async ($, on) => {
+  test('every epic is walked in one run, newest first, with the cap per epic', async ($, on) => {
     const kids = (ns: number[]) => ns.map(n => ({ number: n, title: `Kid ${n}`, state: 'OPEN', subIssues: [] }))
     setup(on, '[{"number":10,"title":"Old"},{"number":20,"title":"Mid"},{"number":30,"title":"New"}]', undefined, {
-      '10': { number: 10, title: 'Old', subIssues: kids([11, 12]) },
-      '20': { number: 20, title: 'Mid', subIssues: kids([21, 22]) },
+      '10': { number: 10, title: 'Old', subIssues: kids(Array.from({ length: 21 }, (_, i) => 101 + i)) },
+      '20': { number: 20, title: 'Mid', subIssues: kids(Array.from({ length: 21 }, (_, i) => 201 + i)) },
       '30': { number: 30, title: 'New', subIssues: kids([31]) },
     })
     await $.session.start(sessionStart)
@@ -74,8 +74,9 @@ describe('MOD-299: tree reconcile all', () => {
     expect(at('## #30 New')).toBeGreaterThan(-1)
     expect(at('## #20 Mid')).toBeGreaterThan(at('## #30 New'))
     expect(at('## #10 Old')).toBeGreaterThan(at('## #20 Mid'))
-    expect(out).toContain('#22 — not read: run /delegation tree reconcile 20')
-    expect(out).toContain('#12 — not read: run /delegation tree reconcile 10')
+    expect(out).toContain('#221 — not read: run /delegation tree reconcile 20')
+    expect(out).toContain('#121 — not read: run /delegation tree reconcile 10')
+    expect(out).not.toContain('#220 — not read')
     expect(out).not.toContain('epics (')
   })
 

@@ -44,7 +44,6 @@ const ROWS_: readonly (readonly [string, ConfigGroup, string, Render, 'repo' | '
   ['baseRef', 'Checking the work', 'The branch or commit that a worker\'s changes are compared against', 'text', 'repo', ''],
   ['allowFable', 'Workers and models', 'Let a card or reviewer that asks for fable run on fable; it costs about 2.5x opus', 'bool', 'user', false],
   ['landAuto', 'Debriefs', 'Off: land shows the issue first and files on your yes; on: files at once', 'bool', 'user', false],
-  ['treeImportBatch', 'Debriefs', 'Most issues one tree import creates in a run, 1 to 100; then run it again', 'count', 'user', 20],
   ['project', 'Debriefs', 'The GitHub board that issues filed by land are added to, as owner/number', 'text', 'repo', ''],
   ['issueMatch', 'Checking the work', 'Name the planned task a card with no issue overlaps: off, suggest, or require the issue', 'choice', 'repo', 'suggest', ['off', 'suggest', 'require']],
   ['issueLink', 'Checking the work', 'A card with no issue: off, hint (a note) or require (refused)', 'choice', 'repo', 'hint', ['off', 'hint', 'require']],

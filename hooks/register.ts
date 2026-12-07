@@ -231,7 +231,7 @@ import { TREE_TOOL, hasEpicLabel, isEpicView, treeOf, treeText, type TreeCard } 
 import { actionLine, askedOn, findItem, parseWorkIssues, updatedText, workAction, workActivity, workBoard, workModel, workRows, workText, WORK_LIST_LIMIT, WORK_TTL_MS, type WorkAsked, type WorkCard, type BoardCol, type WorkIssue, type WorkModel, type WorkState } from './lib/work'
 import { workTree, type WorkHandlers, type WorkView } from './lib/workpane'
 import { cardsComment, childrenComment, doneComment, epicLines, epicsOf, isReopened, landedFor, partialOf, mergedCards, parseReconcileArgs, reconcileAllText, reconcileOf, reconcileText, type ReconSub, type Reconciled } from './lib/reconcile'
-import { TREE_IMPORT_TOOL, countsLine, parseTreeImportArgs, parseTreeImportTool, parseTreePlan, planFileOf, rateLimited, setIssueAt, treeBatch, treeCounts, treeLines, type TreeNode } from './lib/landtree'
+import { TREE_IMPORT_TOOL, countsLine, parseTreeImportArgs, parseTreeImportTool, parseTreePlan, planFileOf, rateLimited, setIssueAt, TREE_BATCH_DEFAULT, treeCounts, treeLines, type TreeNode } from './lib/landtree'
 import { doneBeforeFiling, withClosedLine, doneTasks, freeName, issueLineOf, issueUrlOf, planKey, planLineOf, subIssuesOf, withoutIssueLine, LAND_PLAN_TOOL, LAND_TOOL, parsePlan, type PlanItem, landedBody, openCards, parentHint, parseLandArgs, parseLandTool, parseProject, type LandArgs, type LandCard } from './lib/land'
 import { suggest as suggestPair, suggestionLine, wouldApplyOf } from './lib/adaptive'
 import { cachedState, rememberState, landedTail, matchPlanned, openCandidates, MATCH_POOL, type StateCache, plannedFromLanded, plannedFromPlan, refusalLine, suggestionLine as plannedLine, type Planned, issueLinkCheck, ISSUE_LINK_HINT } from './lib/issuematch'
@@ -569,7 +569,6 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       landNudge: o.landNudge !== false,
       landAuto: o.landAuto === true || o.landAuto === 'on',
       allowFable: o.allowFable === true || o.allowFable === 'on',
-      treeImportBatch: treeBatch(o.treeImportBatch),
       postFindings: parsePostMode(o.postFindings),
       readyFallbackMs: parseReadyFallbackMinutes(o.readyFallbackMinutes) * MIN_MS,
       waitStallMs: num('waitStallMin', WAIT_STALL_DEFAULT_MIN) * MIN_MS,
@@ -5607,7 +5606,7 @@ async function workData($: Host, force: boolean, noRead = false): Promise<{ mode
 
 /**
  * MOD-288: `/delegation tree reconcile <n>|all [--confirm]` and the tree tool with reconcile: true. Reads the parent and one view per
- * open sub-issue with no in-flight card (at most treeImportBatch), matches them against the merged cards and prints four lists
+ * open sub-issue with no in-flight card (at most 20), matches them against the merged cards and prints four lists
  * (done elsewhere; MOD-362: open with every sub-issue closed, the named parent among them; closed with open children; no match)
  * with the close lines. Without confirm it writes nothing and closes nothing; with confirm it runs the done-elsewhere closes, then
  * the closes of open sub-issues whose sub-issues are all closed, then the named parent's, which is tried only when every close it waits on ran.
@@ -5693,7 +5692,7 @@ async function reconcileWith($: Host, a: ReturnType<typeof parseReconcileArgs>):
       const state = typeof s.state === 'string' ? s.state.toUpperCase() : ''
       const sub: ReconSub = { number, title: typeof s.title === 'string' ? s.title : '', state, subIssues: subsOf(s.subIssues).map(c => ({ number: c.number as number, state: typeof c.state === 'string' ? c.state : '' })) }
       if (state !== 'CLOSED' && !inFlight.has(number) && !openParents.has(number)) { // MOD-364: a sub-issue under an open card is not viewed
-        if (viewed >= cfg.treeImportBatch) sub.read = false
+        if (viewed >= TREE_BATCH_DEFAULT) sub.read = false
         else {
           viewed++
           const v = await view(number)
@@ -5727,7 +5726,7 @@ async function reconcileWith($: Host, a: ReturnType<typeof parseReconcileArgs>):
     parts.push({ number: epic.number, title: epic.title, result })
   }
   const head = 'all' in a ? `reconcile all (${ownerRepo})` : `reconcile #${epics[0]!.number} (${ownerRepo})`
-  if (!a.confirm) return 'all' in a ? [head, reconcileAllText(parts, ownerRepo, cfg.treeImportBatch)].join('\n') : [head, reconcileText(parts[0]!.result, ownerRepo, cfg.treeImportBatch)].join('\n')
+  if (!a.confirm) return 'all' in a ? [head, reconcileAllText(parts, ownerRepo, TREE_BATCH_DEFAULT)].join('\n') : [head, reconcileText(parts[0]!.result, ownerRepo, TREE_BATCH_DEFAULT)].join('\n')
   const lines: string[] = [head]
   let landed: { name: string; text: string }[] = []
   const folder = `${root}/.delegation/landed`
@@ -5759,8 +5758,8 @@ async function reconcileWith($: Host, a: ReturnType<typeof parseReconcileArgs>):
     ].filter(c => wanted(c.number))
     const closedHere = new Set<number>()
     const closeOne = async (c: { number: number; comment: string }): Promise<boolean | 'cap'> => {
-      if (ran >= cfg.treeImportBatch) {
-        if (!stopped) lines.push('stopped at treeImportBatch; run again to continue')
+      if (ran >= TREE_BATCH_DEFAULT) {
+        if (!stopped) lines.push(`stopped at ${TREE_BATCH_DEFAULT} closes; run again to continue`)
         stopped = true
         return 'cap'
       }
@@ -6040,7 +6039,7 @@ async function planWith($: Host, parsedIn: ReturnType<typeof parsePlan>): Promis
  * MOD-215: `/delegation tree import <file> [--dry-run]` and the tree_import tool. The plan file (JSON under .delegation/plans/) is
  * checked whole first; without confirm it prints the tree and counts and runs no gh. With confirm it files parents before children
  * with the land shapes, writes each issue number back into the file after its create (the file is the manifest a re-run reads
- * first), stops after treeImportBatch creates, and paces creates at least 1 s apart.
+ * first), stops after 20 creates, and paces creates at least 1 s apart.
  */
 async function treeImportWith($: Host, a: ReturnType<typeof parseTreeImportArgs>): Promise<string> {
   if ('error' in a) return a.error
@@ -6081,7 +6080,7 @@ async function treeImportWith($: Host, a: ReturnType<typeof parseTreeImportArgs>
     const want = defaultBranchOf((cfg.baseRef ?? '').trim())
     return want !== '' && !isSha(want) ? want : 'main'
   })()
-  const batch = cfg.treeImportBatch
+  const batch = TREE_BATCH_DEFAULT
   const totalNew = total.fresh
   const lines: string[] = []
   const issues: { number: number; url: string; title: string }[] = []
