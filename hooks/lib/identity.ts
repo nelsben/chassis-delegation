@@ -83,5 +83,11 @@ export const usableSha = (sha: string | undefined): boolean => sha !== undefined
 /** `blocked by environment: Bash refused by the host (<first 80 chars of the refusal>)`. */
 export const blockedByEnvironment = (refusal: string): string => `blocked by environment: Bash refused by the host (${refusal.replace(/\s+/g, ' ').trim().slice(0, 80)})`
 
+/** MOD-553: the words the host's permission check starts its stop with, when it ends a worker's turn after ten calls it gave no verdict on. */
+export const HOST_STOP = 'Auto mode is unavailable:'
+
+/** `blocked by environment: the host's permission check ended the turn (<first 80 chars of the stop text>)`. */
+export const blockedByHostStop = (stop: string): string => `blocked by environment: the host's permission check ended the turn (${stop.replace(/\s+/g, ' ').trim().slice(0, 80)})`
+
 // MOD-322: a refusal the tool.call chain never returned through bumps n and not attempted, so every counted refusal is n at or above attempted.
 export const allRefused = (n: number, attempted: number): boolean => n >= 1 && n >= attempted

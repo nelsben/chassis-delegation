@@ -15,6 +15,7 @@
 
 ### Fixed
 
+- **A worker stopped by the host's permission check is no longer charged.** When a worker's turn ends with no report line and the last tool result in its transcript is the host's "Auto mode is unavailable" stop, the attempt is recorded as blocked by the environment and is not counted; the row says to resume the same worker. (MOD-553, #793)
 - **The merge tool finds a task's worktree in another clone.** A task dispatched into another local repo is prepared and finished there, and its record is written to the session that dispatched it. Nothing needs changing. (MOD-545, #784)
 - **A merge run by a helper agent is recorded.** The closing record was written only when the brain ran the merge command itself. A helper agent's `gh pr merge <branch>` or `git merge agent/<domain>/<id>` now writes it too, marked `by: agent`. A worker's or reviewer's merge command is still not recorded. Nothing needs changing. (MOD-537, #769)
 - **A reviewer's Bash write outside the temporary folder is refused.** A reviewer's command that sent output to an absolute path outside its worktree and the session's repo used to run. It is now refused with a line that names the temporary folder (`$TMPDIR` or `/tmp`), where a scratch file still passes. Nothing needs changing. (MOD-539, #772)
