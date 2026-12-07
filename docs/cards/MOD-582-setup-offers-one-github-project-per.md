@@ -87,6 +87,19 @@ Read first: `hooks/lib/repoview.ts` (all of it; `readRepoView` has no caller yet
 - The body's Decided, Docs and changelog, and Tests sections hold, word for word where they say so
 - validate, node, typecheck and the engine suite pass
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-582/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s
+- Gate node: pass · 2847 pass, 0 fail, 1565 skipped (engine tests: claude plugin test runs them) · 10 s
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s
+- Gate test: pass · 2681 pass, 0 fail, Ran 2681 tests across 150 files. [125.04s] · 2.1 min
+- Test files changed: 3 (tests/node/setuptarget.node.mjs, tests/node/setuptree.node.mjs, tests/setup.test.ts); tests added: 9
+- Worker ran:
+  - node tests/node/run.mjs after the final commit -> 2847 pass, 0 fail.
+  - engine suite (`claude plugin test`, foreground) -> 2681 pass, 0 fail, 118 s.
+
 ## Review
 
 Brain review (Opus 5.5): step 3.1-E as carded. targetLine in setup.ts gives the four answers string for string (HEAD or sha none; unreadable; worker's-branch default; differs); setupChecks adds it as advice right after the unchanged MOD-547 line. The unset-project tree line offers one Project per repo with the gh project create line (owner and repo filled), the config repo project line and the "project": "none" line. register.ts adds setupTargetView: own repo only, branch target, GitHub origin, gh on PATH; landRepo set before the one readRepoView call; module-level cache; a refused run throws so the read answers unknown. Guide (both edits) and CHANGELOG word for word. register.ts 707,641 (+1,117, under the 1,500 aim). One Sonnet attempt, $0.59; review 15 confirmed, 2 unverifiable (run order), 2 misreported (byte count and suite time in the hand-back only). Gates: validate 0, node 2847, typecheck 0, engine 2681.
