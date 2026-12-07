@@ -82,6 +82,22 @@ The texts:
 - No existing test is deleted, weakened or inverted.
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It may grow by up to 600 bytes: the import of `tmpDirOf` and `inTempFolder`, and the reviewer guard's second check.
 
+## Testing
+
+- Planned: tests/node/outsidewrites.node.mjs: bashWrites lists an absolute redirect target outside the root in outside, and paths stays empty
+- Red test: failed before the change (.delegation/MOD-539/red-2.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2541 pass, 0 fail, 1291 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2404 pass, 0 fail, Ran 2404 tests across 131 files. [90.16s] · 1.5 min · verify pass reused at merge
+- Test files changed: 3 (tests/brain.test.ts, tests/hooks4-review.test.ts, tests/node/outsidewrites.node.mjs); tests added: 12
+- Worker ran:
+  - node suite (tests/node/run.mjs) -> 2541 pass, 0 fail.
+  - node bin/typecheck.mjs . -> exit 0.
+  - claude plugin validate -> passed.
+  - claude plugin test (whole engine suite, foreground) -> 2404 pass, 0 fail (88 s).
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): read the diff at f01be6f. Nine files. The scanner keeps a third list, `outside`, filled where a resolved target outside the root was dropped before; `paths` and `commits` are built as before. `$TMPDIR` resolves from a fourth argument unless the command assigns it; a name assigned a value the scanner cannot resolve is now recorded as unknown and still reads as unresolved, as before. `inTempFolder` covers /tmp, /private/tmp, /var/tmp, the TMPDIR value and its twin across /private. The reviewer's guard runs its old check first, unchanged, then refuses the first outside target that is not in the temporary folder, with the card's line. The first attempt failed its gate because the card forbade tests/brain.test.ts while five tests there compare the whole `bashWrites` result: a card fault, corrected, and the second attempt added `outside: []` to those 14 assertions and nothing else. hooks/register.ts 665,312 to 665,694 bytes (+382, under the 600 allowed). Review: 17 confirmed, 2 unverifiable (a timing and the steps behind the red file), 0 refuted. Gates green: validate, node 2541, typecheck, engine 2404.
