@@ -55,6 +55,19 @@ Issue #744. After MOD-519 nothing can produce an eval result, and the mod still 
 - The hand-back states the size of `hooks/register.ts` in bytes before and after.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/dashboard.test.ts: the status tool's text has no "Last eval" line
+- Red test: failed before the change (.delegation/MOD-520/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2495 pass, 0 fail, 1290 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2403 pass, 0 fail, Ran 2403 tests across 131 files. [91.92s] · 1.5 min · verify pass reused at merge
+- Test files changed: 3 (tests/compaction.test.ts, tests/dashboard.test.ts, tests/metrics.test.ts); tests added: 3
+- Worker ran:
+  - the engine suite before any source change -> 7 failures, all of them this card's tests.
+  - the engine suite once at the end -> 2403 pass, 0 fail.
+
 ## Review
 
 Brain review (Fable 5.2): read the whole diff of hooks/register.ts (three store keys, two types, the eval state fill and the two entries in the snapshot list are gone; three comments reworded) and the dashboard, compaction and metrics changes. The readers of owed items now pass over a kind they do not know, which is the right way to meet a record an older version saved. Verifier consistent; reviewer 20 confirmed, 0 refuted, 2 misreported (a comment count, and the removing commit of two constants was MOD-518, not MOD-519): neither is a defect in the work. hooks/register.ts 706,195 to 704,872 bytes.
