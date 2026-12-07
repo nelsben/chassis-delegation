@@ -140,6 +140,7 @@ import {
 } from './lib/cleanstop'
 import { resolveFindings, notFoundLine, expandHome } from './lib/debriefdir'
 import { ingestRefusal, noteFindings, noteFindingsName, notesPromptRow } from './lib/notes'
+import { clearedTurnMark, raisedRow, reminderRid, reminderTurn, type TurnMark } from './lib/reminders'
 import { advisorUse, advisorPart, workerTranscriptPath, type AdvisorUse } from './lib/advisor'
 import { checkDebrief, windowOf, userMessagesOf, userMessagesFromJsonl, transcriptPath, type DebriefWindow, type UserMessage } from './lib/debriefcheck'
 import { appendInstructions, compactBlock, composeSection, emptySnapshot, isEmptyState, owedRowsFrom, prsFrom, renderState, SECTION_ID, splitOwed, type RecentVerdict, type StateSnapshot } from './lib/compaction'
@@ -1577,6 +1578,32 @@ async function adhocSpend($: Host, since: number, who: { sessionId?: string; roo
 /** One warn row per main-loop turn. */
 let brainWarnedThisTurn = false
 
+// ---- MOD-527: the reminders ---------------------------------------------------------------
+/** The limited reminder shown in the brain's open turn; cleared when a main turn starts. */
+let reminderMark: TurnMark = clearedTurnMark()
+/** A main turn ended and none has started since: a turn-time reminder is the next turn's, an idle one still the ended turn's. */
+let reminderClosed = false
+let reminderSeq = 0
+
+/** Append `text` and write its raised row unless another limited reminder was shown this turn (then a debug line, nothing else). `once` sets the reminder's own once-mark, only when shown. */
+async function showReminder($: Host, name: string, text: string, opts: { idle?: true; once?: () => Promise<void> } = {}): Promise<boolean> {
+  if (reminderClosed && !opts.idle) {
+    reminderMark = clearedTurnMark()
+    reminderClosed = false
+  }
+  const turn = reminderTurn(reminderMark, name)
+  if (!turn.show) {
+    debug($, `reminder ${name} held: ${reminderMark.shown ?? 'another'} was shown this turn`)
+    return false
+  }
+  reminderMark = turn.mark
+  if (opts.once) await opts.once()
+  await appendRow($, text)
+  const at = await now($)
+  await appendLedger($, raisedRow({ name, rid: reminderRid(name, at, ++reminderSeq), at, sessionId: await sessionIdOf($) }))
+  return true
+}
+
 // ---- MOD-48: what the brain's driving costs it ------------------------------------------
 /** The drive counts ride in the brain record (the manifest declares no state key of their own). */
 type WithDrive = BrainRecord & { drive?: DriveRecord }
@@ -1669,7 +1696,8 @@ async function driveGuard($: Host, e: { tool: unknown; agentId?: string }): Prom
     const resources = [...new Set(running.flatMap(w => w.spawn.resources ?? []))]
     const step = driveStep(driveWatch, { command, context: speaks ? await brainContextTokens($) : 0, threshold: cfg.driveWarnTokens, model, enabled: cfg.driveWarn, resources, waitingOnWorker: running.length > 0 })
     driveWatch = step.state
-    if (step.row) await appendRow($, step.row)
+    // MOD-527: held, the warn is due again at the next call: its once-mark stays unset
+    if (step.row && !(await showReminder($, 'driveWarn', step.row))) driveWatch = { ...driveWatch, warned: false }
   } catch (err) {
     debug($, `drive call not counted: ${String(err)}`)
   }
@@ -1684,8 +1712,7 @@ async function freshSessionGuard($: Host): Promise<void> {
     if (!row) return
     const key = K.freshSession(await $.session.id())
     if (await storeGet<boolean>($, key)) return
-    await storeSet($, key, true)
-    await appendRow($, row)
+    await showReminder($, 'freshSession', row, { once: () => storeSet($, key, true) })
   } catch (err) {
     debug($, `fresh-session check skipped: ${String(err)}`)
   }
@@ -1932,8 +1959,7 @@ async function brainGuard($: Host, e: { tool: unknown; agentId?: string }): Prom
     if (d.edit) await updateBrain($, brainEdit)
     if (d.action === 'deny') return { deny: DELEGATE_DENY }
     if (d.action === 'warn' && d.path !== undefined && !brainWarnedThisTurn) {
-      brainWarnedThisTurn = true
-      await appendRow($, warnRow(d.path))
+      await showReminder($, 'brainEdit', warnRow(d.path), { once: async () => void (brainWarnedThisTurn = true) })
     }
   } catch (err) {
     debug($, `delegateOnly not checked: ${String(err)}`)
@@ -4361,8 +4387,7 @@ async function notesPrompt($: Host) {
   const round = readRecent($, (await storeGet<RecentVerdict[]>($, K.recent(sid))) ?? []).filter(r => r.at > since)
   if (round.length === 0) return debug($, 'no debrief note prompt: no verdicts since the last row or ingest')
   if (inTurn) return
-  await storeSet($, K.notes(sid), { ...(rec ?? {}), at: t })
-  await appendRow($, notesPromptRow(round.length))
+  await showReminder($, 'notesPrompt', notesPromptRow(round.length), { idle: true, once: () => storeSet($, K.notes(sid), { ...(rec ?? {}), at: t }) })
 }
 
 type DebriefBasis = { sid: string; home: string; prev: DebriefRecord | undefined; mode: 'breadcrumbs' | 'events'; lines: number; watermark: number; friction: FrictionRecord; live: Live; window?: DebriefWindow }
@@ -11330,6 +11355,7 @@ export const register: Register = (on, opts) => {
         redraw($)
       }
       await freshSessionGuard($)
+      reminderClosed = true
       // GH-113: the brain's own turn, priced apart from the workers'
       // MOD-239: the turn's drive counts and its brain spend go in one write
       const u = e.usage
@@ -11369,6 +11395,8 @@ export const register: Register = (on, opts) => {
     }
     inTurn = true
     turnOpen = true
+    reminderMark = clearedTurnMark()
+    reminderClosed = false
     armSample($)
     cancelIdle()
     await refreshBrainKey($)

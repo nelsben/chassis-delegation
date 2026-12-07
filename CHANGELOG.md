@@ -8,6 +8,10 @@
 - **A review of a card dispatched into another repo marks its attempt record reviewed.** The reviewer's record carries the card's repo, so the judged review no longer leaves its attempt record `pending`, which held the task open for 24 hours, nor an empty task list under the session's own repo. (MOD-517, #739)
 - **A resume is no longer sent back for reusing its red file.** The brief told a worker to write a new numbered red file at every resume, while the verifier holds an earlier attempt's file again; the reviewer followed the brief and refuted the hand-back. The brief now says what the verifier does, and the reviewer is told a reused red file is not a fault. Nothing needs changing. (MOD-538, #771)
 
+### Changed
+
+- **Reminders are counted, and at most one shows per turn.** Each reminder the mod raises writes a `reminder` row to the ledger. When two would be appended to the brain's conversation in one turn, the first is shown and the other waits for its next chance. Nothing needs changing. (MOD-527, #755)
+
 ### Removed
 
 - **The pacing bar is gone.** The `ration` and `rationDaily` options, the bar in the band and on the dashboard, and `/delegation ration` are removed: the bar was about the plan's rate limit, not about delegated work. Nothing needs changing; a value still set for either option is ignored, and the bar's day records leave the store on their own within 14 days. With `dashboardBand` off, the band above the prompt now shows only when the mod has a line for you, and the dashboard's Spend tile lists every rate-limit window the client reports. (MOD-496, #689)
