@@ -26,7 +26,7 @@ You were started by the brain's own Agent call: the mod recorded this attempt, s
 {{#repo}}
 {{#red}}
 - Red test first: {{redTest}}.
-- Red evidence: before you change any source, save its failing output to `.delegation/{{id}}/red-<attempt>.txt` (`<attempt>` is 1 on a first run) in the worktree (make the folder; it is gitignored: the verifier reads the tree, not git). A resume or respawn writes a NEW file with the next number (a byte-identical one is refuted). Report `red=<path>`. A red test that is not a test runner ends the file with `expected: <the green condition>; got: <what the output shows>`.
+- Red evidence: before you change any source, save its failing output to `.delegation/{{id}}/red-<attempt>.txt` (`<attempt>` is 1 on a first run) in the worktree (make the folder; it is gitignored: the verifier reads the tree, not git). A resume or respawn that leaves the red test as it was reports the earlier red file again (one proof of red per task); write a new file with the next number only when the red test changed or the earlier file was refused (a byte-identical copy of a refused file is refuted). Report `red=<path>`. A red test that is not a test runner ends the file with `expected: <the green condition>; got: <what the output shows>`.
 {{/red}}
 {{/repo}}
 {{#none}}
