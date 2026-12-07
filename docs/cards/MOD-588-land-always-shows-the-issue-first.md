@@ -83,6 +83,16 @@ Read first: in `hooks/register.ts`, the option read near line 565 (`landNudge:` 
 - The reminder name landNudge is unchanged in reminders.ts, raiseReminder and ledger rows
 - Docs and changelog match the card word for word
 
+## Testing
+
+- Planned: claude plugin test . (tests/land.test.ts: with nothing set, land without confirm files nothing and shows the new closing line; with confirm: true it files)
+- Red test: failed before the change (.delegation/MOD-588/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2864 pass, 0 fail, 1570 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2692 pass, 0 fail, Ran 2692 tests across 150 files. [109.37s] · 1.8 min · verify pass reused at merge
+- Test files changed: 6 (tests/configcmd.test.ts, tests/land.test.ts, tests/landnudge-band.test.ts, tests/landnudge.test.ts, tests/options.test.ts, tests/reminders.test.ts); tests added: 39
+
 ## Review
 
 Brain review (Opus 5.5): step 3.1-C as carded. landAuto and landNudge leave (49 to 47 options); land files only on confirm: true with the new closing line; nudgeLine always gives the propose wording; the reminder name landNudge is unchanged in reminders.ts, the raise call and ledger rows; RETIRED_REPO_KEYS unchanged. Docs and changelog word for word. register.ts 708,397 bytes. One Sonnet attempt; review 27 confirmed, 1 unverifiable (red order, likely from the got line). Card error of mine: LAND_USAGE still ends "--confirm files the issue when the landAuto option is off"; the card said it does not change, so the worker left it; the 0.9.84 release card drops that phrase. Hygiene scan clean.
