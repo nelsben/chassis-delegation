@@ -79,6 +79,23 @@ Under `### Changed` in the Unreleased section (add the heading above `### Remove
 - No existing test is deleted, weakened or inverted, and no existing test file changes.
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 3,000 bytes; the hand-back says what the added bytes are.
 
+## Testing
+
+- Planned: tests/node/reminders.node.mjs: two limited reminders asked for in one turn give one show and one hold, and after the reset both can show again
+- Red test: failed before the change (.delegation/MOD-527/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2552 pass, 0 fail, 1300 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2413 pass, 0 fail, Ran 2413 tests across 132 files. [91.11s] · 1.5 min · verify pass reused at merge
+- Test files changed: 2 (tests/node/reminders.node.mjs, tests/reminders.test.ts); tests added: 20
+- Worker ran:
+  - new engine cases for each of the four raised rows -> pass
+  - `driveWarn` then `brainEdit` in one turn, and the reverse -> one row appended and one raised row, the held one is shown after the next turn starts
+  - `driveWarn` then `freshSession` at turn end -> held, then appended at the next turn end it is due
+  - `freshSession` at turn end then the idle review-note prompt -> prompt held, then shown the next turn
+  - `ledgerFile` off -> reminder shown and no ledger file written
+  - two raises of one reminder -> two rows with different rids
+
 ## Review
 
 Brain review (Fable 5.2): read the diff at 63be073. Six files, no existing test changed. The new library file holds the list of ten reminders, the turn mark, the row id and the raised row, with no engine interface and no module state. In hooks/register.ts one helper, `showReminder`, sits in front of the four appended reminders: it holds a second limited reminder in the same turn (a debug line, no row, its own once-mark left unset so it is due again), and when it shows one it sets the once-mark, appends the row and writes the raised row to the ledger. The worker added a close flag so that a turn-time reminder after a turn end counts for the next turn while the idle review-note prompt still counts for the ended one; that keeps the existing once-per-turn test for the brain-edit warning as it was. hooks/register.ts 665,694 to 667,442 bytes (+1,748, under the 3,000 allowed). Review: 19 confirmed, 1 unverifiable (a second engine run), 0 refuted. Gates green: validate, node 2552, typecheck, engine 2413.
