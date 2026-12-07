@@ -637,7 +637,7 @@ const WRITE_VERB = /\b(?:writ(?:e|es|ten|ing)|wrote|chang(?:e|es|ed|ing)|creat(?
 const RUN_VERB = /\b(?:run|runs|ran|running|execute|executes|executed|executing|pass|passes|passed|passing|exit|exits|exited|read|reads)\b/i
 
 /** MOD-318: the words that say a path is not written (a forbid, a read-only or untouched path); the negation wins over a write verb in the same window. */
-const NEGATION = /\b(?:forbidden|forbid|untouched|unchanged|not touched|not changed|not written|never written|never changed|stays|left alone|read-only|only read)\b/i
+const NEGATION = /\b(?:forbidden|forbid|untouched|unchanged|not touched|not changed|not written|never written|never changed|stays|stay|stayed|kept|keeps|as it is|as they are|not edited|never edited|not modified|left alone|read-only|only read)\b/i
 
 /** MOD-98: whether a done-when statement naming `path` says it is written: a write verb within a few words of the path. MOD-318: 'negated' when a mention says it is not written (and none says it is), 'other' otherwise. */
 function mentionOf(path: string, statements: readonly string[]): 'write' | 'negated' | 'run' | 'other' {

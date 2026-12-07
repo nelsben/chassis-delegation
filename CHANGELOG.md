@@ -15,6 +15,7 @@
 
 ### Fixed
 
+- **A forbid warning no longer fires for a Done-when line that says the forbidden file stays as it is.** Words such as "stay", "kept" and "as they are" now count as saying a path is not written. (MOD-532, #762)
 - **A worker that hands back again at the commit already judged is no longer silent.** The hand-back leaves one row that names the commit and the command that judges it again. It changes no verdict and uses no attempt. (MOD-554, #807)
 - **A worker stopped by the host's permission check is no longer charged.** When a worker's turn ends with no report line and the last tool result in its transcript is the host's "Auto mode is unavailable" stop, the attempt is recorded as blocked by the environment and is not counted; the row says to resume the same worker. (MOD-553, #793)
 - **The merge tool finds a task's worktree in another clone.** A task dispatched into another local repo is prepared and finished there, and its record is written to the session that dispatched it. Nothing needs changing. (MOD-545, #784)
