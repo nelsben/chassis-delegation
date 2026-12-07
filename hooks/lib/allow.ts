@@ -44,6 +44,7 @@
 //                                                            (MOD-197: this one shape also passes while /delegation merge runs, ahead of
 //                                                             the remote refusal; every other gh is still refused then)
 //                                                            (MOD-194: the tree tool and /delegation tree; read-only, args in exactly that order)
+//   gh repo view <landRepo|issueRepo> --json visibility,defaultBranchRef   (read-only; also while /delegation merge runs)
 //   sysctl -n vm.loadavg hw.ncpu, nproc                      (MOD-230: the load read, exactly these two argvs)
 //   claude plugin validate|test <absolute folder>            (exact; a no-repo brief's gate)
 //   a gate-map command, word for word, `{files}`, `{worktree}` and `{outdir}` filled by absolute paths
@@ -96,6 +97,7 @@ export function checkArgv(argv: readonly string[], allow: AllowConfig = {}): Che
   if (allow.merge) {
     // MOD-75: while the merge command runs, the remote refusal comes ahead of everything, then its exact shapes
     if (isMergeIssueView(argv, allow)) return ok
+    if (argv[0] === 'gh' && argv[1] === 'repo' && repoViewOk(argv.slice(2), allow)) return ok
     if (isRemoteArgv(argv)) return refuse('the merge command never pushes, nor runs gh, curl, sf or wget')
     if (isMergeShape(argv, allow.merge)) return ok
   }
@@ -246,6 +248,7 @@ function checkWorktreeLock(action: 'lock' | 'unlock', dirs: readonly string[], a
 function checkGh(args: readonly string[], allow: AllowConfig): Check {
   if (args[0] === 'issue') return checkGhIssue(args.slice(1), allow)
   if (args[0] === 'project') return checkGhProject(args.slice(1), allow)
+  if (args[0] === 'repo') return repoViewOk(args.slice(1), allow) ? ok : refuse('gh repo is not on the list: only repo view <landRepo|issueRepo> --json visibility,defaultBranchRef')
   if (args[0] === 'label') return setupLabelListOk(args.slice(1), allow) ? ok : refuse('gh label is not on the list: only label list --repo <landRepo> --json name --limit 100')
   if (args[0] !== 'pr' || (args[1] !== 'list' && args[1] !== 'view')) return refuse(`gh ${args.slice(0, 2).join(' ')} is not on the list`)
   const bad = args.find(a => a === '--web' || a === '-w')
@@ -253,6 +256,12 @@ function checkGh(args: readonly string[], allow: AllowConfig): Check {
 }
 
 const ISSUE_REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
+/** MOD-577: `view <repo> --json visibility,defaultBranchRef` (the args after `repo`), the repo equal to the configured landRepo or issueRepo. */
+const repoViewOk = (t: readonly string[], allow: AllowConfig): boolean => {
+  if (t.length !== 4 || t[0] !== 'view' || t[2] !== '--json' || t[3] !== 'visibility,defaultBranchRef') return false
+  const repo = t[1] as string
+  return ISSUE_REPO.test(repo) && (repo === allow.landRepo || repo === allow.issueRepo)
+}
 /** A body file: absolute, under <root>/.delegation/debriefs/, plain segments. */
 const debriefBodyOk = (path: string, root: string | undefined): boolean => bodyUnder(path, root, 'debriefs')
 /** MOD-192: a landed body: absolute, under <root>/.delegation/landed/, plain segments, ending .md. */

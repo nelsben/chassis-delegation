@@ -10,6 +10,7 @@
 - **`/delegation waiting --pass`.** One pass over every passed card with no closing record: it records the ones the landing check finds, lists the ones matched only by a commit subject with `accept` lines ready to run, and lists the rest. It deletes nothing. Without `--confirm` it only counts. (MOD-560, #827)
 - **The verdict row's `seen` counts the worker's background starts.** `seen.background` is the number of background commands and monitors the worker started in the attempt, written only when above zero. (MOD-572, #854)
 - **`accept` releases the blocked cards that wait on the id; `setaside` names them.** An accepted card releases what waits on it, as a merge does. A set-aside card is not done: the cards that wait on it stay blocked, the command names them, and the card tool no longer drops a set-aside blocker. (MOD-575, #862)
+- **A read of a GitHub repo's visibility and default branch.** The allowlist gains one read-only form, `gh repo view <landRepo|issueRepo> --json visibility,defaultBranchRef`, also allowed while `/delegation merge` runs. Nothing calls it yet; later changes use it before posting. (MOD-577, #865)
 
 ### Fixed
 
