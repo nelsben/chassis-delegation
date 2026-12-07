@@ -10,18 +10,17 @@ export const glyphBefore = (glyph: string | undefined): string => (glyph ? `${gl
 
 /**
  * `MOD-1 started · sonnet (standard) · attempt 1/2 · effort medium` (a resume says `resumed`, a queued start
- * `started from queue`). MOD-114: `effort` is the level the worker's steps are rewritten to (absent: the engine's);
- * `nudge` is the brain's own effort clause, last.
+ * `started from queue`). MOD-114: `effort` is the level the worker's steps are rewritten to (absent: the engine's).
  */
-export function startedRow(i: { label: string; alias: string; tier: string; attempt: number; budget: number; kind: StartKind; glyph?: string; effort?: string; explore?: string; why?: string; nudge?: string }): string {
+export function startedRow(i: { label: string; alias: string; tier: string; attempt: number; budget: number; kind: StartKind; glyph?: string; effort?: string; explore?: string; why?: string }): string {
   const verb = i.kind === 'resumed' ? 'resumed' : i.kind === 'queue' ? 'started from queue' : 'started'
-  return `chassis-delegation: ${i.label} ${verb} · ${glyphBefore(i.glyph)}${aliasLabel(i.alias)} (${i.tier}) · attempt ${attemptOf(i.attempt, i.budget)}${i.effort ? ` · effort ${i.effort}` : ''}${i.explore ? ` · ${i.explore}` : ''}${i.why ? ` · ${i.why.slice(0, 60)}` : ''}${i.nudge ? ` · ${i.nudge}` : ''}`
+  return `chassis-delegation: ${i.label} ${verb} · ${glyphBefore(i.glyph)}${aliasLabel(i.alias)} (${i.tier}) · attempt ${attemptOf(i.attempt, i.budget)}${i.effort ? ` · effort ${i.effort}` : ''}${i.explore ? ` · ${i.explore}` : ''}${i.why ? ` · ${i.why.slice(0, 60)}` : ''}`
 }
 
-/** `MOD-1 handed back · sonnet · 12 min · $1.40 · verifying · land after the verdict`; `$?` while the spend is not known. MOD-114: `nudge` rides last. */
-export function handedBackRow(i: { label: string; alias: string; minutes: number; usd?: number; glyph?: string; nudge?: string }): string {
+/** `MOD-1 handed back · sonnet · 12 min · $1.40 · verifying · land after the verdict`; `$?` while the spend is not known. */
+export function handedBackRow(i: { label: string; alias: string; minutes: number; usd?: number; glyph?: string }): string {
   const usd = i.usd !== undefined && Number.isFinite(i.usd) ? `$${i.usd.toFixed(2)}` : '$?'
-  return `chassis-delegation: ${i.label} handed back · ${glyphBefore(i.glyph)}${aliasLabel(i.alias)} · ${i.minutes} min · ${usd} · verifying · land after the verdict${i.nudge ? ` · ${i.nudge}` : ''}`
+  return `chassis-delegation: ${i.label} handed back · ${glyphBefore(i.glyph)}${aliasLabel(i.alias)} · ${i.minutes} min · ${usd} · verifying · land after the verdict`
 }
 
 /** silent suppresses the started and handed-back rows; line and full post them. */

@@ -7,7 +7,7 @@ const KEY = 'chassis-delegation.reload'
 const BRIEF = `${SCRATCH}/briefs/T-4.brief.md`
 const HEADER = '[[brief v=1 task=T-4 subtask=main purpose=build tier=standard model=sonnet scope=a/** forbid=b/** gate=prettier budget=3-attempts report=chassis.report.v1]]'
 const PROMPT = `Your brief is the file ${BRIEF}. Read it whole, then follow it exactly.`
-const EMPTY = { wakes: [], wakeSeq: 0, messaged: [], nudgedUp: [], nudgeOpen: false, commented: [], announced: [], waits: [] }
+const EMPTY = { wakes: [], wakeSeq: 0, messaged: [], commented: [], announced: [], waits: [] }
 const texts = (w: { submitted: { text: string }[] }) => w.submitted.map(s => s.text)
 
 describe('MOD-454: a reload restores the held state at session.start', () => {

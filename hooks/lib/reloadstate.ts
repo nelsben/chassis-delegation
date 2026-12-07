@@ -8,7 +8,7 @@ type ReloadWake = ReloadSnapshot['wakes'][number]
 
 export type { ReloadSnapshot }
 
-export const RELOAD_CAPS = { wakes: 50, messaged: 100, nudgedUp: 100, commented: 200, announced: 200, waits: 50 } as const
+export const RELOAD_CAPS = { wakes: 50, messaged: 100, commented: 200, announced: 200, waits: 50 } as const
 
 /** The variables as register.ts holds them; `loads` is this process's count (1 for a fresh start). */
 export type ReloadVars = {
@@ -17,8 +17,6 @@ export type ReloadVars = {
   wakeSeq: number
   messaged: Map<string, { seq: number; at: number }>
   rateHeld?: { at: number; resetsAt?: string }
-  nudgedUp: Set<string>
-  nudgeOpen: boolean
   commentedVerdicts: Set<string>
   announced: Set<string>
   waitStates: Map<string, WaitState>
@@ -49,8 +47,6 @@ export function snapshotReload(vars: ReloadVars): ReloadSnapshot {
     wakeSeq: vars.wakeSeq,
     messaged,
     ...(vars.rateHeld !== undefined ? { rateHeld: { ...vars.rateHeld } } : {}),
-    nudgedUp: lastN([...vars.nudgedUp], RELOAD_CAPS.nudgedUp),
-    nudgeOpen: vars.nudgeOpen,
     commented: lastN([...vars.commentedVerdicts], RELOAD_CAPS.commented),
     announced: lastN([...vars.announced], RELOAD_CAPS.announced),
     waits,
@@ -102,8 +98,6 @@ export function restoreReload(value: unknown): ReloadSnapshot | undefined {
     wakeSeq: isNum(value.wakeSeq) ? value.wakeSeq : wakes.reduce((m, w) => Math.max(m, w.seq), 0),
     messaged,
     ...(rate !== undefined ? { rateHeld: rate } : {}),
-    nudgedUp: strings(value.nudgedUp, RELOAD_CAPS.nudgedUp),
-    nudgeOpen: value.nudgeOpen === true,
     commented: strings(value.commented, RELOAD_CAPS.commented),
     announced: strings(value.announced, RELOAD_CAPS.announced),
     waits,

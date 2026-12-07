@@ -8,7 +8,6 @@ import type { BriefHeader, ScopeAmends } from './brief'
 import type { CardKind } from './explore'
 import type { DebriefWindow } from './debriefcheck'
 import type { Effective, MergeStyle, ReviewMode, ReviewSpawnMode, WorkerSpawnMode } from './repoconfig'
-import type { EffortNudge } from './nudge'
 import type { EngineInterface } from 'claude-code'
 import type { Fallback, LedgerRow } from './storeloss'
 import type { FrictionEvent, ProposalStatus, parseProposals } from './cleanstop'
@@ -190,8 +189,6 @@ export type Config = {
   spendByTier: Record<'economy' | 'standard' | 'frontier', number>
   /** MOD-13: the effort a worker steps at, per tier; 0 or empty leaves the engine's default. */
   effortByTier: Record<'economy' | 'standard' | 'frontier', EffortSetting>
-  /** MOD-114: the brain's effort nudge: the cards glob ('' = off) and the up and down words. */
-  effortNudge: EffortNudge
   /** GH-113: what an opus or fable brain may do itself. */
   delegateOnly: 'off' | 'warn' | 'deny'
   /** MOD-7: owner/name /delegation debrief post files issues in; '' = posting is off. */

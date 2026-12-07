@@ -4,7 +4,7 @@ import { test, expect, describe } from './kit.mjs'
 const lib = () => import('../../hooks/lib/reloadstate.ts')
 
 describe('MOD-454: a reload keeps the held state', () => {
-  test('restoreReload(snapshotReload(vars)) gives back the held wakes (with seq and spawn key), rateHeld, nudgedUp, nudgeOpen, the commented keys, announced and the wait states', async () => {
+  test('restoreReload(snapshotReload(vars)) gives back the held wakes (with seq and spawn key), rateHeld, the commented keys, announced and the wait states', async () => {
     const { snapshotReload, restoreReload } = await lib()
     const vars = {
       loads: 1,
@@ -15,8 +15,6 @@ describe('MOD-454: a reload keeps the held state', () => {
       wakeSeq: 4,
       messaged: new Map([['agent-a', { seq: 2, at: 100 }]]),
       rateHeld: { at: 500, resetsAt: '5pm' },
-      nudgedUp: new Set(['MOD-1/-/1']),
-      nudgeOpen: true,
       commentedVerdicts: new Set(['MOD-1//1']),
       announced: new Set(['MOD-2']),
       waitStates: new Map([['agent-a', { since: 90 }]]),
@@ -31,8 +29,6 @@ describe('MOD-454: a reload keeps the held state', () => {
     expect(back.wakeSeq).toBe(4)
     expect(back.messaged).toEqual([['agent-a', { seq: 2, at: 100 }]])
     expect(back.rateHeld).toEqual({ at: 500, resetsAt: '5pm' })
-    expect(back.nudgedUp).toEqual(['MOD-1/-/1'])
-    expect(back.nudgeOpen).toBe(true)
     expect(back.commented).toEqual(['MOD-1//1'])
     expect(back.announced).toEqual(['MOD-2'])
     expect(back.waits).toEqual([['agent-a', { since: 90 }]])
@@ -40,7 +36,7 @@ describe('MOD-454: a reload keeps the held state', () => {
 })
 
 describe('MOD-454: the caps keep the newest entries', () => {
-  test('wakes 50, messaged 100, nudgedUp 100, commented 200, announced 200, waits 50', async () => {
+  test('wakes 50, messaged 100, commented 200, announced 200, waits 50', async () => {
     const { snapshotReload, restoreReload } = await lib()
     const many = n => Array.from({ length: n }, (_, i) => i)
     const back = restoreReload(snapshotReload({
@@ -48,8 +44,6 @@ describe('MOD-454: the caps keep the newest entries', () => {
       heldWakes: many(60).map(i => ({ text: `w${i}`, ready: '', seq: i + 1 })),
       wakeSeq: 60,
       messaged: new Map(many(120).map(i => [`a${i}`, { seq: i + 1, at: i }])),
-      nudgedUp: new Set(many(120).map(i => `n${i}`)),
-      nudgeOpen: false,
       commentedVerdicts: new Set(many(250).map(i => `c${i}`)),
       announced: new Set(many(250).map(i => `r${i}`)),
       waitStates: new Map(many(60).map(i => [`g${i}`, { since: i }])),
@@ -59,14 +53,34 @@ describe('MOD-454: the caps keep the newest entries', () => {
     expect(back.wakes[49].seq).toBe(60)
     expect(back.messaged).toHaveLength(100)
     expect(back.messaged[0]).toEqual(['a20', { seq: 21, at: 20 }])
-    expect(back.nudgedUp).toHaveLength(100)
-    expect(back.nudgedUp[0]).toBe('n20')
     expect(back.commented).toHaveLength(200)
     expect(back.commented[0]).toBe('c50')
     expect(back.announced).toHaveLength(200)
     expect(back.announced[0]).toBe('r50')
     expect(back.waits).toHaveLength(50)
     expect(back.waits[0][0]).toBe('g10')
+  })
+})
+
+describe('MOD-563: a value stored before the nudge was removed', () => {
+  test('one that still carries nudgedUp and nudgeOpen restores to what the same value without them restores to, and has neither key', async () => {
+    const { restoreReload } = await lib()
+    const stored = {
+      loads: 3,
+      wakes: [{ text: 'verdict one', ready: '', seq: 3, spawnKey: 'MOD-1-spawn' }],
+      wakeSeq: 3,
+      messaged: [['agent-a', { seq: 2, at: 100 }]],
+      rateHeld: { at: 500, resetsAt: '5pm' },
+      commented: ['MOD-1//1'],
+      announced: ['MOD-2'],
+      waits: [['agent-a', { since: 90 }]],
+    }
+    const without = restoreReload(stored)
+    const withOld = restoreReload({ ...stored, nudgedUp: ['a/-/1'], nudgeOpen: true })
+    expect(without).toBeTruthy()
+    expect(withOld).toEqual(without)
+    expect('nudgedUp' in withOld).toBe(false)
+    expect('nudgeOpen' in withOld).toBe(false)
   })
 })
 
@@ -84,8 +98,6 @@ describe('MOD-454: restore validates what it reads', () => {
       ],
       wakeSeq: 3,
       messaged: [],
-      nudgedUp: [],
-      nudgeOpen: false,
       commented: [],
       announced: [],
       waits: [],

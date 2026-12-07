@@ -254,7 +254,6 @@ import { PASS_USAGE, passLines, passReport, passWords, reportName, subjectHits, 
 import { ACCEPT_ID, cardEnded, closeFromLedger, commitLine, splitIdsReason, waitingLine, waitingList, waitingSet, waitingText } from './lib/waiting'
 import { fallbackLog, fallbackTail, fieldsOfRow, gateClaimsOfRow, isSpawnRow, latestSpawnRow, ledgerAttemptFloor, ledgerJudgedLine, parseLedger, reviewRowOf, spawnRow, verdictAfter, verdictAtOf, withTail, type LedgerRow, type RowQuery, type SpawnRow } from './lib/storeloss'
 import { closesTask, handedBackRow, plainTaskOf, postsRows, runningSection, startedRow, type RunningWorker, type StartKind } from './lib/rows'
-import { cardsHandedBack, nudgeDown, nudgeText, nudgeUp } from './lib/nudge'
 import { deliveryFor, parseVerbosity, quietLine, reviewLine, shortNext, type Rendered } from './lib/quiet'
 import { liveInWorktree, liveProcessLine } from './lib/liveproc'
 import { DEFAULT_CARD_DIR, fillMergeCheck, gateMapFor, ignoreWithCards, isGitRef, mergeCheckRefusal, mergeChecksFor, mergeConfig, parseRepoConfig, platformOf, REPO_CONFIG_FILE, resolveIssueRepo, type GatePlatform, type RepoConfig, type ReviewMode, type ReviewSpawnMode } from './lib/repoconfig'
@@ -559,7 +558,6 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       ignore: eff.ignore,
       spendByTier: eff.spendByTier,
       effortByTier: eff.effortByTier,
-      effortNudge: eff.effortNudge,
       delegateOnly: eff.delegateOnly,
       issueRepo: issues.repo,
       issueRepoOwn: issues.own,
@@ -2703,7 +2701,7 @@ async function fallbackCheck($: Host): Promise<void> {
  */
 function saveReload($: Host): void {
   if (!reloadRestored) return
-  const snap = snapshotReload({ loads: reloadLoads, heldWakes, wakeSeq, messaged, rateHeld, nudgedUp, nudgeOpen, commentedVerdicts, announced, waitStates })
+  const snap = snapshotReload({ loads: reloadLoads, heldWakes, wakeSeq, messaged, rateHeld, commentedVerdicts, announced, waitStates })
   reloadTail = reloadTail.then(() => $.state.set(RELOAD, snap)).catch(err => debug($, `reload snapshot not written: ${String(err)}`))
 }
 
@@ -2743,12 +2741,10 @@ async function restoreReloadState($: Host): Promise<void> {
   wakeSeq = prior.wakeSeq
   messaged = new Map(prior.messaged)
   rateHeld = prior.rateHeld
-  nudgeOpen = prior.nudgeOpen
   const refill = (set: Set<string>, xs: string[]): void => {
     set.clear()
     for (const x of xs) set.add(x)
   }
-  refill(nudgedUp, prior.nudgedUp)
   refill(commentedVerdicts, prior.commented)
   refill(announced, prior.announced)
   waitStates.clear()
@@ -8006,11 +8002,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
     }
   }
   const shownVerdict = rateLimit ? rateLimitedVerdict(rateLimit) : blocked ? blocked : noRepo ? `${verdict} (no repo)` : verdict
-  // MOD-114: this attempt's hand-back is judged now; the accept of another task, with no cards hand-back waiting, says the judgment work is over
-  const wasNudged = nudgedUp.delete(await attemptKey($, spawn))
   saveReload($)
-  const down = !wasNudged && !spawn.adhoc && advice.kind === 'accept' ? nudgeDownNow($) : undefined
-  const downClause = down ? ` · ${down}` : ''
   // GH-104: work present rides under the verdict line in both forms
   const workLine = work ? workPresentLine(work) : undefined
   // MOD-124: the exceptions the brief allowed ride on the row
@@ -8020,7 +8012,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
     const cueLine = await raiseAdvisorCue($, 'refute2', spawn)
     if (cueLine !== '') lines = [...lines, cueLine]
   }
-  const verdictRows = contextBlock(verdictLine({ verdict: shownVerdict as Verdict, task: shownLabel, attempt: shownAttempt, budget: spawn.budget, fromGit, ...(judged?.kind === 'verify' ? { kind: 'verify', counted: countedAtJudge } : {}), usd, usdApprox, model, next, allow, gateNotRerun: gateNotRerun(lines), ...(adv ? { advisor: advisorPart(adv) } : {}), ...(judged?.explore && judged.exploreFrom ? { explore: exploreLabel(judged.exploreFrom, judged.alias, judged.effort) } : {}) }) + downClause, workLine ? [workLine, ...lines] : lines)
+  const verdictRows = contextBlock(verdictLine({ verdict: shownVerdict as Verdict, task: shownLabel, attempt: shownAttempt, budget: spawn.budget, fromGit, ...(judged?.kind === 'verify' ? { kind: 'verify', counted: countedAtJudge } : {}), usd, usdApprox, model, next, allow, gateNotRerun: gateNotRerun(lines), ...(adv ? { advisor: advisorPart(adv) } : {}), ...(judged?.explore && judged.exploreFrom ? { explore: exploreLabel(judged.exploreFrom, judged.alias, judged.effort) } : {}) }), workLine ? [workLine, ...lines] : lines)
   const spawnText = respawn ?? reviewBlock
   // MOD-431: the stand-in line rides in place of the block when the mod starts the reviewer
   const shownSpawn = byMod && reviewBlock !== undefined ? reviewByModLine(spawn.task, spawn.subtask) : spawnText
@@ -8028,7 +8020,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   const tail = from ? fallbackTail(from) : undefined
   if (from) debug($, fallbackLog(shownLabel, shownAttempt, from))
   const full = withTailIf(shownSpawn ? `${verdictRows}\n${shownSpawn}` : verdictRows, tail)
-  const quiet = quietLine({ task: shownLabel, attempt: shownAttempt, budget: spawn.budget, verdict: rateLimit || blocked ? shownVerdict : verdict, ...(noRepo ? { noRepo } : {}), ...(report?.gate ? { reportGate: report.gate } : {}), alias: spawn.alias, glyph: glyphOf(spawn.alias), ...(usd !== undefined ? { usd, usdApprox } : {}), ...(adv ? { advisor: advisorPart(adv) } : {}), fromGit, next, lines, allow }) + (pauseCharge ? ` · ${pauseCharge}` : '') + downClause
+  const quiet = quietLine({ task: shownLabel, attempt: shownAttempt, budget: spawn.budget, verdict: rateLimit || blocked ? shownVerdict : verdict, ...(noRepo ? { noRepo } : {}), ...(report?.gate ? { reportGate: report.gate } : {}), alias: spawn.alias, glyph: glyphOf(spawn.alias), ...(usd !== undefined ? { usd, usdApprox } : {}), ...(adv ? { advisor: advisorPart(adv) } : {}), fromGit, next, lines, allow }) + (pauseCharge ? ` · ${pauseCharge}` : '')
   const line = withTailIf([quiet, ...askedNotes, ...(liveNoteLine ? [liveNoteLine] : []), ...(workLine ? [workLine] : []), ...(shownSpawn ? [shownSpawn] : [])].join('\n'), tail)
   const latest = (await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn
   const { malformed: _old, pausedAs: _pausedAs, pauseCharged: _pc, verdictSpawn: _vsp, verdictTurn: _vt, ...latestClean } = latest
@@ -8533,22 +8525,6 @@ async function runVerdictSafe($: Host, input: Record<string, unknown>): Promise<
   }
 }
 
-// ---- MOD-114: the brain's effort nudge ------------------------------------------------
-// The mod never touches the brain's effort (the user's /model setting). A hand-back whose
-// report names a cards artefact ends its row `lead: judgment next, raise to high`; the key
-// stays here until that attempt's verdict. Once no such hand-back waits, the first accept
-// row of another task, or the next started row, ends `lead: back to medium`, once.
-const nudgedUp = new Set<string>() // attempt keys whose hand-back nudged up, until their verdict
-let nudgeOpen = false // an up nudge was posted and no down has followed
-
-/** The down clause when the judgment work is over, else undefined; posting it closes the nudge. */
-function nudgeDownNow($: Host): string | undefined {
-  if (!nudgeOpen || nudgedUp.size > 0 || cfg.effortNudge.cards.trim() === '') return undefined
-  nudgeOpen = false
-  saveReload($)
-  return nudgeDown(cfg.effortNudge)
-}
-
 // ---- MOD-200: status comments on the card's GitHub issue ---------------------------------------
 /** Failure lines of comments made in hooks that return no text (the spawn hook), shown by the task's next dispatch or verdict result. */
 const pendingStatus = new Map<string, string[]>()
@@ -8614,7 +8590,7 @@ async function commentVerdict($: Host, task: string, subtask: string, row: strin
   }
 }
 
-/** MOD-74: the row for a briefed worker that has started (or resumed); verdictVerbosity=silent posts none. MOD-114: with its effort and, when due, the down nudge. */
+/** MOD-74: the row for a briefed worker that has started (or resumed); verdictVerbosity=silent posts none. MOD-114: with its effort. */
 async function postStarted($: Host, i: { label: string; task: string; repo?: string | undefined; alias: string; tier: Tier; attempt: number; budget: number; kind: StartKind; explore?: { effort: Effort | undefined; label: string } }) {
   // MOD-200: a started or respawned (not resumed) attempt is said on the card's issue, whatever the row verbosity
   if (i.kind !== 'resumed') {
@@ -8630,10 +8606,8 @@ async function postStarted($: Host, i: { label: string; task: string; repo?: str
   // MOD-274: an exploratory attempt shows the effort it runs at (not the tier's) and where it moved from
   const effort = effortLabel(clampEffort(i.explore ? i.explore.effort : effortFor(i.tier, await storeGet<string>($, K.effort(i.task, startRepo)), cfg.effortByTier), cfg.maxEffort))
   const why = reasonsCut((await storeGet<string>($, K.tierReason(i.task, startRepo))) || '', (await storeGet<string>($, K.effortReason(i.task, startRepo))) || '')
-  // a resume of a nudged task is not the end of its judgment: no down nudge on it
-  const nudge = i.kind === 'resumed' ? undefined : nudgeDownNow($)
   const { explore: _explore, ...startedFields } = i
-  await appendRow($, startedRow({ ...startedFields, glyph: glyphOf(i.alias), ...(effort ? { effort } : {}), ...(i.explore ? { explore: i.explore.label } : {}), ...(why ? { why } : {}), ...(nudge ? { nudge } : {}) }))
+  await appendRow($, startedRow({ ...startedFields, glyph: glyphOf(i.alias), ...(effort ? { effort } : {}), ...(i.explore ? { explore: i.explore.label } : {}), ...(why ? { why } : {}) }))
 }
 
 /** MOD-74: a worker's spend this attempt as the verdict row computes it (its own turns, else the session's growth), undefined while unknown. */
@@ -8646,22 +8620,15 @@ async function attemptUsd($: Host, spawn: SpawnRecord): Promise<number | undefin
 
 /** MOD-248: bounded at MAP_CAPS.handedBackPosted (200), oldest-inserted dropped. */
 const handedBackPosted = new Set<string>()
-/** MOD-74: one row when a briefed worker hands back, before its verification starts; silent posts none. MOD-114: `text` is the hand-back, read for a cards artefact. */
-async function postHandedBack($: Host, spawn: SpawnRecord, text = '') {
+/** MOD-74: one row when a briefed worker hands back, before its verification starts; silent posts none. */
+async function postHandedBack($: Host, spawn: SpawnRecord) {
   if (spawn.adhoc || spawn.review || !postsRows(cfg.verbosity)) return
   const key = await attemptKey($, spawn)
   if (handedBackPosted.has(key)) return
   addBounded(handedBackPosted, key, MAP_CAPS.handedBackPosted)
   const t = await now($)
   const usd = await attemptUsd($, spawn)
-  const block = extractReport(text)
-  const up = cardsHandedBack(reportArtefacts(block ? parseReport(block).artefacts : undefined), cfg.effortNudge.cards)
-  if (up) {
-    nudgedUp.add(key)
-    nudgeOpen = true
-    saveReload($)
-  }
-  await appendRow($, handedBackRow({ label: taskLabel(spawn.task, spawn.subtask), alias: spawn.alias, glyph: glyphOf(spawn.alias), minutes: waitedMinutes(spawn.at ?? t, t), ...(usd !== undefined ? { usd } : {}), ...(up ? { nudge: nudgeUp(cfg.effortNudge) } : {}) }))
+  await appendRow($, handedBackRow({ label: taskLabel(spawn.task, spawn.subtask), alias: spawn.alias, glyph: glyphOf(spawn.alias), minutes: waitedMinutes(spawn.at ?? t, t), ...(usd !== undefined ? { usd } : {}) }))
 }
 
 /** Hands a verdict to the brain per verdictVerbosity: the row it returns, plus the log and toast (2B). */
@@ -10460,7 +10427,6 @@ async function statusReport($: Host): Promise<string> {
     `gate map: ${Object.keys(cfg.gateMap).length > 0 ? Object.entries(cfg.gateMap).map(([k, v]) => `${k} → ${v}`).join('; ') : '(empty: gates are reported "not re-run")'}`,
     `tiers: ${(['economy', 'standard', 'frontier'] as const).map(t => `${t}→${cfg.tierMap[t]}`).join(', ')} · max workers ${maxWorkersSourcedText(cfg.maxWorkers, cfg.maxWorkersByTier, resolvedNow?.sources)} · git guard ${cfg.gitGuard ? `on (${cfg.guardBranches.join(', ')})` : 'off'}`,
     effortText(cfg.effortByTier, cfg.reviewEffort, cfg.maxEffort),
-    nudgeText(cfg.effortNudge),
     ...(cfg.review !== 'off' ? [`review: ${cfg.review} · ${cfg.reviewTier ? `reviewer at ${cfg.reviewTier}` : "reviewer one tier below the worker's"}${(await reviewByMod($)) ? ' · started by the mod' : ''}`] : []),
     ...aliasLines(Object.fromEntries((await Promise.all(['haiku', 'sonnet', 'opus'].map(async a => [a, await storeGet<unknown>($, K.alias(a))] as const))).filter(([, v]) => v !== undefined)), await now($)),
     `base: ${cfg.baseRef || 'origin/main → main → origin/master → master'} · repo=here ignore: ${ignoreWithCards(cfg.ignore, cfg.cardDir).join(', ') || '(none)'}`,
@@ -11828,7 +11794,7 @@ export const register: Register = (on, opts) => {
       description: e.description,
       subagentType: e.subagent_type ?? 'general-purpose',
     }
-    if (spawn && isOpen(spawn)) await postHandedBack($, spawn, text)
+    if (spawn && isOpen(spawn)) await postHandedBack($, spawn)
     const rendered = await finalize($, base, text, { tokens, model })
     // a cardless report is judged like any other (GH-1 item 2); an ad hoc no-report stays quiet
     const row = sideEffects($, rendered, base.adhoc && !(isCardless(base) && extractReport(text) !== undefined))
@@ -11895,7 +11861,7 @@ export const register: Register = (on, opts) => {
         if (spawn.adhoc ? hasReport : !foreground || hasReport) {
           if (spawn.reportAsked === spawn.attempt) await settleReminders($, { on: 'reportEnd', agentId, attempt: spawn.attempt, followed: reportEndFollowed(text, spawn.task) }) // MOD-482
           const tokens = e.usage ? e.usage.input_tokens + e.usage.output_tokens : undefined
-          await postHandedBack($, spawn, text)
+          await postHandedBack($, spawn)
           clearWait($, agentId)
           await settleReminders($, { on: 'handback', agentId }) // MOD-530
           const rendered = await finalize($, spawn, text, { tokens })
