@@ -269,46 +269,6 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     expect(records(w, 'T-4').map(r => r.kind)).toEqual(['spawn', 'resume'])
   })
 
-  /** The model ids the mod asked the classifier with: the probe of probeModels. */
-  const probed = (on: unknown) => {
-    const asked: string[] = []
-    ;(on as unknown as (n: string, h: unknown) => void)('model.classify', (_$: unknown, e: { model?: string; options?: { model?: string } }) => {
-      const id = e.model ?? e.options?.model
-      if (id) asked.push(id)
-      return { value: 'ok' }
-    })
-    return asked
-  }
-  const settle = async (w: W) => {
-    for (let i = 0; i < 5; i++) await w.clock.advance(1)
-  }
-
-  test('probeModels: on asks each listed model at the next session start', async ($, on) => {
-    const w = world(on, { skip: ['model.classify'] })
-    const asked = probed(on)
-    await $.session.start(sessionStart)
-    await set($, 'candidateIds', 'claude-next-9')
-    await $.session.start(sessionStart)
-    await settle(w)
-    expect(asked).toEqual([])
-    await set($, 'probeModels', 'on')
-    await $.session.start(sessionStart)
-    await settle(w)
-    expect(asked).toEqual(['claude-next-9'])
-    expect(w.toasts).toContain('claude-next-9 answers now')
-  })
-
-  test('candidateIds: the ids listed are the ones asked about', async ($, on) => {
-    const w = world(on, { skip: ['model.classify'] })
-    const asked = probed(on)
-    await $.session.start(sessionStart)
-    await set($, 'probeModels', 'on')
-    await set($, 'candidateIds', 'claude-a-1, claude-b-2')
-    await $.session.start(sessionStart)
-    await settle(w)
-    expect(asked).toEqual(['claude-a-1', 'claude-b-2'])
-  })
-
   // ---- Checking the work ----
   test('gateMap: prettier=… makes the verifier re-run the gate the brief names', async ($, on) => {
     const w = handBackWorld(on, { gates: false })
@@ -1025,6 +985,12 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     expect(await band()).toBeDefined()
     await set($, 'dashboardBand', 'off')
     expect(await band()).toBeUndefined()
+  })
+
+  test('MOD-497: the model probe option is gone: config probeModels on answers no option', async ($, on) => {
+    world(on)
+    await $.session.start(sessionStart)
+    expect(await say($, 'probeModels on')).toContain('no option "probeModels"')
   })
 
   test('MOD-496: the pacing bar option is gone: config ration off answers no option', async ($, on) => {

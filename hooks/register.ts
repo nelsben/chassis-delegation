@@ -23,7 +23,7 @@ import { restoreReload, snapshotReload, type ReloadSnapshot } from './lib/reload
 import { describesWork, nudgeLine, parentNudge } from './lib/landnudge'
 import { bashCommits, bashWrites, emptyBrain, brainCompacted, brainEdit, brainFamily, brainLine, brainSummary, brainTurn, brainWindow, delegateDecision, DELEGATE_DENY, isRestricted, PREMIUM_POSTURE, toolPath, warnRow, WRITE_TOOLS, brainStamp, type BrainRecord, type BrainFamily, type BrainStamp } from './lib/brain'
 import { paneTree, type PaneTable, type PaneView } from './lib/pane'
-import { attempts as attemptsOf, dashboardText, isActive, liveView, pickScheme, SAMPLE_LIVE_MS, sampleEvery, sampleMoved, idsHashOf, probeSkipped, type ProbeFailed, sessionRecords, spendSeries, workersUsd as workersUsdOf, type LiveView, type SpendPoint } from './lib/live'
+import { attempts as attemptsOf, dashboardText, isActive, liveView, pickScheme, SAMPLE_LIVE_MS, sampleEvery, sampleMoved, sessionRecords, spendSeries, workersUsd as workersUsdOf, type LiveView, type SpendPoint } from './lib/live'
 import { metricsFromRecords } from './lib/metrics'
 import { checkArgv, isSha, LOCK_REASON, refusedLine, type AllowConfig, type MergeCtx } from './lib/allow'
 import {
@@ -347,7 +347,7 @@ import {
 } from './lib/verify'
 import { briefHasEngineGate, engineLanesLine, heldLoadLine, isLoaded, loadedWords, throttledSlots, NPROC_ARGV, parseProcLoad, parseSysctlLoad, PROC_LOADAVG, SYSCTL_LOAD_ARGV, type LoadReading } from './lib/load'
 import { BASE_REFS, briefContract, newestBase, briefWantsRed, isMalformedReport, porcelainPaths, STATUS_ARGS, verifyCardless, verifyNative, type RedEvidence } from './lib/verify-native'
-import { aliasLines, driftMessage, newAgentTypes, nextSighting, parseSighting, parseCandidateIds } from './lib/watch'
+import { aliasLines, driftMessage, newAgentTypes, nextSighting, parseSighting } from './lib/watch'
 import { MOD_VERSION } from './lib/version'
 import { startedComment, statusFailure, statusFile, superseded, verdictComment } from './lib/status'
 import {
@@ -464,9 +464,6 @@ const K = {
   /** MOD-12: where /dispatch prepared a brief's worker (its worktree, or the root for repo=here); the brain's Agent call names no folder. */
   handoff: (briefPath: string) => `delegation.handoff.${briefPath}`,
   agentTypes: 'delegation.agentTypes',
-  answered: 'delegation.models.answered',
-  /** MOD-242: the probe's failure counts, id to {n, idsHash}. */
-  modelsFailed: 'delegation.models.failed',
   replay: (briefPath: string) => `delegation.replay.${briefPath}`,
   /** MOD-316: the sha of the base a brief's worktree was cut from, read at dispatch; the spawn hook puts it on the attempt record. */
   baseSha: (briefPath: string) => `delegation.baseSha.${briefPath}`,
@@ -521,7 +518,6 @@ const K = {
   mergePrep: (task: string, root = '') => `delegation.mergePrep.${scopedId(task, root)}`,
 }
 
-const PROBE_EVERY_MS = 24 * 60 * 60 * 1000
 const MIN_MS = 60 * 1000
 const HOUR_MS = 60 * MIN_MS
 const RECENT_CAP = 50
@@ -670,8 +666,6 @@ type Config = {
   /** MOD-192: the GitHub Project land adds issues to, `<owner>/<number>` or ''. */
   project: string
   defaultBudget: number
-  probeModels: boolean
-  candidateIds: string[]
   briefDir: string
   verbosity: Verbosity
   autoDebrief: boolean
@@ -824,8 +818,6 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       issueMatch: eff.issueMatch,
       issueLink: eff.issueLink,
       defaultBudget: budget,
-      probeModels: o.probeModels === true,
-      candidateIds: parseCandidateIds(str('candidateIds')),
       briefDir: str('briefDir'),
       verbosity: parseVerbosity(o.verdictVerbosity),
       autoDebrief: o.autoDebrief !== false,
@@ -969,7 +961,6 @@ let worktreeCache: { at: number; text: string } | undefined
 /** GH-112: every task's attempt records, kept 15 s so a redraw does not read the whole store; the mod's own record writes clear it at once. */
 let recordsCache: { at: number; records: AttemptRecord[] } | undefined
 const RECORDS_TTL_MS = 15_000
-let probeTimer: { cancel: () => void } | undefined
 let spawnSeq = 0
 const issueStates: StateCache = new Map() // MOD-350: issue states read for the card match, kept ten minutes; emptied at session start
 /** MOD-353: the Work view's one read of the repo's issues, kept WORK_TTL_MS; cleared at session start. */
@@ -6842,7 +6833,7 @@ async function inFlightHere($: Host, root: string, except: string): Promise<InFl
   return out
 }
 
-// ---- agent types + model probes ---------------------------------------------
+// ---- agent types ---------------------------------------------
 async function noteAgentTypes($: Host, names: readonly string[]) {
   if (names.length === 0) return
   const known = await storeGet<string[]>($, K.agentTypes)
@@ -6851,29 +6842,6 @@ async function noteAgentTypes($: Host, names: readonly string[]) {
   if (diff.next.length === (known ?? []).length) return
   await storeSet($, K.agentTypes, diff.next)
   if (!seedingTypes) for (const name of diff.added) $.ui.toast(`new agent type: ${name}`)
-}
-
-async function probe($: Host) {
-  const answered = (await storeGet<string[]>($, K.answered)) ?? []
-  // MOD-242: an id that failed 3 times against this id list is not asked again until the list changes
-  const failed: ProbeFailed = { ...((await storeGet<ProbeFailed>($, K.modelsFailed)) ?? {}) }
-  const hash = idsHashOf(cfg.candidateIds)
-  const before = JSON.stringify(failed)
-  for (const id of cfg.candidateIds) {
-    if (answered.includes(id)) continue
-    if (probeSkipped(failed, id, hash)) continue
-    try {
-      await $.model.classify('ok', ['ok', 'no'], { model: id })
-      answered.push(id)
-      delete failed[id]
-      $.ui.toast(`${id} answers now`)
-    } catch {
-      const prev = failed[id]
-      failed[id] = { n: (prev && prev.idsHash === hash ? prev.n : 0) + 1, idsHash: hash }
-    }
-  }
-  await storeSet($, K.answered, answered)
-  if (JSON.stringify(failed) !== before) await storeSet($, K.modelsFailed, failed)
 }
 
 // ---- verify + verdict (5A: native) ---------------------------------------------------
@@ -12370,7 +12338,7 @@ export const register: Register = (on, opts) => {
     return ran
   })
 
-  // ---- session.start: the commands and tools, the repo file, agent types, probes -------
+  // ---- session.start: the commands and tools, the repo file, agent types -------
   on('session.start', async ($, e, next) => {
     await readLandRepoAtStart($) // MOD-454 item 5: before the restore, which may flush a held wake
     await restoreReloadState($) // MOD-454 item 4: before any other code here reads the held state
@@ -12487,15 +12455,6 @@ export const register: Register = (on, opts) => {
       await noteAgentTypes($, (await $.agent.list()).map(a => a.type))
     } catch {
       // nothing listed yet
-    }
-    if (cfg.probeModels && cfg.candidateIds.length > 0) {
-      probeTimer?.cancel()
-      void probe($)
-      try {
-        probeTimer = $.clock.every(PROBE_EVERY_MS, () => void probe($))
-      } catch {
-        probeTimer = undefined
-      }
     }
     return next(e)
   })

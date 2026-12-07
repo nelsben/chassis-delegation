@@ -175,7 +175,7 @@ const gitOff = (values: Readonly<Record<string, unknown>>) => (values.gitGuard =
  * MOD-73: the `in effect:` line of the show view, when what the mod does differs from the
  * value it holds. Every derived case the mod has: a value that is replaced (0 workers, 0
  * events, a budget under 1), a value that needs another (autoEval and evalLive without their
- * commands, probeModels without ids, postFindings without an issue repo), an empty value with a
+ * commands, postFindings without an issue repo), an empty value with a
  * built-in meaning, the card folder always ignored, and a value that waits on a switch that is off.
  */
 export function inEffect(field: string, values: Readonly<Record<string, unknown>>, derived: CfgView['derived'] = {}): string | undefined {
@@ -218,10 +218,6 @@ export function inEffect(field: string, values: Readonly<Record<string, unknown>
     case 'evalLiveMaxUsd':
     case 'sessionUsdCap':
       return unused('evalLive')
-    case 'candidateIds':
-      return unused('probeModels')
-    case 'probeModels':
-      return v === true && items(values.candidateIds).length === 0 ? 'off (no candidateIds)' : undefined
     case 'guardBranches':
       return gitOff(values) ?? (items(v).length === 0 ? 'main, master' : undefined)
     case 'driveWarnTokens':
