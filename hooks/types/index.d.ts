@@ -101,8 +101,6 @@ export type ReloadSnapshot = {
   wakeSeq: number
   messaged: [string, { seq: number; at: number }][]
   rateHeld?: { at: number; resetsAt?: string }
-  nudgedUp: string[]
-  nudgeOpen: boolean
   commented: string[]
   announced: string[]
   waits: [string, { since: number; stalled?: true }][]

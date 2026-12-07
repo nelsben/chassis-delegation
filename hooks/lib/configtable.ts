@@ -70,7 +70,6 @@ const ROWS_: readonly (readonly [string, ConfigGroup, string, Render, 'repo' | '
   ['delegateOnly', 'Guards and nudges for the brain', 'Stop the main assistant doing a worker\'s job: off, warn, or deny', 'choice', 'repo', 'warn', ['off', 'warn', 'deny']],
   ['driveWarn', 'Guards and nudges for the brain', 'Warn when the main assistant repeats or polls the same thing in a big session', 'bool', 'user', true],
   ['driveWarnTokens', 'Guards and nudges for the brain', 'How big the session must be, in tokens, before that warning shows', 'tokens', 'user', 200000],
-  ['effortNudge', 'Guards and nudges for the brain', 'Say on a row when a worker hands back cards to judge, and when that is over', 'map', 'repo', ''],
   ['freshSessionTokens', 'Guards and nudges for the brain', 'Suggest a fresh session once this many tokens are in use; 0 turns it off', 'tokens', 'user', 400000],
   ['wakeOnVerdict', 'Guards and nudges for the brain', 'Start a new turn on its own when a worker\'s result has been judged', 'bool', 'user', false],
   ['landNudge', 'Guards and nudges for the brain', 'Remind the main assistant to file work you describe, and to finish a feature', 'bool', 'user', true],

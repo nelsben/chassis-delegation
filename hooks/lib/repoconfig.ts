@@ -17,7 +17,6 @@ import { DEFAULT_EFFORT_BY_TIER, DEFAULT_REVIEW_EFFORT, isEffort, isTier, type A
 import { DEFAULT_EXPLORE } from './explore'
 import { issueMatchOf, issueLinkOf, type IssueMatchMode, type IssueLinkMode } from './issuematch'
 import { ADAPTIVE_MODES, ADAPTIVE_RESERVED, APPLY_NOT_SHIPPED, DEFAULT_ADAPTIVE, type AdaptiveMode } from './adaptive'
-import { DEFAULT_EFFORT_NUDGE, effortNudgeOf, nudgeCardsFor, type EffortNudge } from './nudge'
 import { statusMapOf } from './statusmap'
 import { parseEarly } from './early'
 
@@ -120,8 +119,6 @@ export type RepoConfig = {
   spendByTier?: Partial<Record<SpendTier, number>>
   /** MOD-13: the effort a worker steps at, per tier. */
   effortByTier?: Partial<Record<SpendTier, EffortSetting>>
-  /** MOD-114: the brain's effort nudge: the cards glob ("" = off) and the up and down words. */
-  effortNudge?: Partial<EffortNudge>
   /** GH-113: the brain on opus or fable may not edit source (warn: a row; deny: refused); default warn. */
   delegateOnly?: DelegateOnly
   /** MOD-7: owner/name of the repo /delegation debrief post files issues in. MOD-18: unset = the mod's own repository (the manifest's); "" = posting is off. */
@@ -162,12 +159,12 @@ export type RepoConfig = {
 export const MERGE_STYLES = ['rebase', 'merge', 'squash'] as const
 export type MergeStyle = (typeof MERGE_STYLES)[number]
 
-export const REPO_KEYS = ['gateMap', 'mergeCheckMap', 'statusMap', 'agentTypes', 'tierMap', 'briefTemplate', 'briefExtra', 'briefLocal', 'maxWorkers', 'gateTimeoutMinutes', 'maxConcurrentGates', 'maxWorkersByTier', 'domains', 'worktreeRoot', 'cardDir', 'baseRef', 'ignore', 'spendByTier', 'effortByTier', 'effortNudge', 'delegateOnly', 'issueRepo', 'mergeStyle', 'pauseCap', 'finishSkip', 'early', 'review', 'reviewTier', 'reviewSpawn', 'workerSpawn', 'reviewEffort', 'explore', 'adaptive', 'scopeAmends', 'project', 'issueMatch', 'issueLink'] as const
+export const REPO_KEYS = ['gateMap', 'mergeCheckMap', 'statusMap', 'agentTypes', 'tierMap', 'briefTemplate', 'briefExtra', 'briefLocal', 'maxWorkers', 'gateTimeoutMinutes', 'maxConcurrentGates', 'maxWorkersByTier', 'domains', 'worktreeRoot', 'cardDir', 'baseRef', 'ignore', 'spendByTier', 'effortByTier', 'delegateOnly', 'issueRepo', 'mergeStyle', 'pauseCap', 'finishSkip', 'early', 'review', 'reviewTier', 'reviewSpawn', 'workerSpawn', 'reviewEffort', 'explore', 'adaptive', 'scopeAmends', 'project', 'issueMatch', 'issueLink'] as const
 /**
  * MOD-519 (#743): repo-file keys the mod no longer reads. The scaffold wrote them into config files everywhere, so the
  * strict parser skips them with no line (as it skips a `_` note key) instead of reporting "unknown key (ignored)".
  */
-export const RETIRED_REPO_KEYS = ['evalCommand', 'autoEval', 'evalLiveCommand', 'maxFrontierShare'] as const
+export const RETIRED_REPO_KEYS = ['evalCommand', 'autoEval', 'evalLiveCommand', 'maxFrontierShare', 'effortNudge'] as const
 
 export type RepoKey = (typeof REPO_KEYS)[number]
 
@@ -194,7 +191,6 @@ export type Effective = {
   ignore: string[]
   spendByTier: Record<SpendTier, number>
   effortByTier: Record<SpendTier, EffortSetting>
-  effortNudge: EffortNudge
   delegateOnly: DelegateOnly
   issueRepo: string
   mergeStyle: MergeStyle
@@ -515,11 +511,6 @@ function layerOf(obj: Record<string, unknown>, where: string, strict: boolean): 
         if (m) config.effortByTier = m
         break
       }
-      case 'effortNudge': {
-        const m = effortNudgeOf(v, errors, where)
-        if (m) config.effortNudge = m
-        break
-      }
       case 'delegateOnly':
         if (typeof v !== 'string' || !DELEGATE_ONLY.includes(v.trim())) errors.push(`delegateOnly${where}: needs off, warn or deny (ignored)`)
         // in /config "off" is the manifest default: unset, so the repo file's value shows through
@@ -662,7 +653,7 @@ export function settingsLayer(options: Readonly<Record<string, unknown>>): Parse
   for (const key of REPO_KEYS) {
     const v = options[key]
     if (v === undefined || v === '' || v === 0 || v === false) continue
-    if ((key === 'gateMap' || key === 'mergeCheckMap' || key === 'statusMap' || key === 'agentTypes' || key === 'tierMap' || key === 'spendByTier' || key === 'maxWorkersByTier' || key === 'effortByTier' || key === 'effortNudge') && typeof v === 'string') {
+    if ((key === 'gateMap' || key === 'mergeCheckMap' || key === 'statusMap' || key === 'agentTypes' || key === 'tierMap' || key === 'spendByTier' || key === 'maxWorkersByTier' || key === 'effortByTier') && typeof v === 'string') {
       try {
         obj[key] = JSON.parse(v)
       } catch {
@@ -685,9 +676,6 @@ export function mergeConfig(repo: RepoConfig, settings: RepoConfig, user: RepoCo
   const gateMap = { ...repo.gateMap, ...user.gateMap, ...settings.gateMap }
   const refusedGates = Object.fromEntries(Object.entries({ ...repo.refusedGates, ...user.refusedGates, ...settings.refusedGates }).filter(([id]) => !(id in gateMap)))
   const cardDir = pick('cardDir', DEFAULT_CARD_DIR)
-  const effortNudge = { ...DEFAULT_EFFORT_NUDGE, ...repo.effortNudge, ...user.effortNudge, ...settings.effortNudge }
-  // MOD-121: no layer set `cards` -> the card folder as resolved; an explicit glob wins and "" turns the nudge off
-  if (settings.effortNudge?.cards === undefined && user.effortNudge?.cards === undefined && repo.effortNudge?.cards === undefined) effortNudge.cards = nudgeCardsFor(cardDir)
   return {
     gateMap,
     refusedGates,
@@ -709,7 +697,6 @@ export function mergeConfig(repo: RepoConfig, settings: RepoConfig, user: RepoCo
     ignore: [...pick('ignore', [...DEFAULT_IGNORE])],
     spendByTier: { ...DEFAULT_SPEND_BY_TIER, ...repo.spendByTier, ...user.spendByTier, ...settings.spendByTier },
     effortByTier: { ...DEFAULT_EFFORT_BY_TIER, ...repo.effortByTier, ...user.effortByTier, ...settings.effortByTier },
-    effortNudge,
     delegateOnly: pick('delegateOnly', 'warn'),
     issueRepo: pick('issueRepo', ''),
     mergeStyle: pick('mergeStyle', 'rebase'),
