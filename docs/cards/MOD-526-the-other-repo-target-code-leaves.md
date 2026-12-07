@@ -58,6 +58,20 @@ hooks/register.ts must shrink (a node test caps it at 720,000 bytes). This is th
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. The expected fall is about 5,000 bytes.
 - There is no CHANGELOG line: nothing a user can see changes.
 
+## Testing
+
+- Planned: tests/node/targets.node.mjs: gateCommands gives a gate id's command from the target's gate map and leaves a one-off command as it is
+- Red test: failed before the change (.delegation/MOD-526/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2528 pass, 0 fail, 1290 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2403 pass, 0 fail, Ran 2403 tests across 131 files. [88.68s] · 89 s · verify pass reused at merge
+- Test files changed: 1 (tests/node/targets.node.mjs); tests added: 5
+- Worker ran:
+  - node suite (full pure suite) -> 2528 pass, 0 fail
+  - node bin/typecheck.mjs . -> exit 0
+  - claude plugin validate -> Validation passed (it prints a README marketplace-line note; that note is pre-existing and not a gate failure)
+
 ## Review
 
 Brain review (Fable 5.2): read the diff at af68dd9. Three files. The nine functions moved whole to hooks/lib/targets.ts with `export`; the file imports only library files, holds no module state and takes the host platform and the session's review settings as values. hooks/register.ts imports the names it still uses, builds the review settings at each call with `sessionReview()`, and passes `hostPlatform` at the five `loadTarget` sites, the three `reviewOptsFor` sites and the one `reviewNote` site. Size 670,099 to 665,312 bytes (4,787 down, as expected). The reviewer's two `misreported` rows are wording in the hand-back (the header comment is two lines, not three; the test stand-in's `exists` returns false and does not throw): the code is right and nothing has to change. Gates green: validate, node 2528, typecheck, engine 2403.
