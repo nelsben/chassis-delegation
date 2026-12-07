@@ -106,6 +106,19 @@ In the commands table, the `/delegation setup --scaffold [path]` row is unchange
 - The docs and changelog edits are made word for word
 - The tests named in the card pass, and every other test passes unchanged
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-586/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2863 pass, 0 fail, 1573 skipped (engine tests: claude plugin test runs them) · 11 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2694 pass, 0 fail, Ran 2694 tests across 150 files. [113.23s] · 1.9 min · verify pass reused at merge
+- Test files changed: 4 (tests/node/rules.node.mjs, tests/node/setuptarget.node.mjs, tests/repoconfig.test.ts, tests/setup.test.ts); tests added: 23
+- Worker ran:
+  - grep of the full node suite output for the MOD-586 tests -> all pass; whole-report test, `configtable.node.mjs` and every other test passed unchanged
+  - could not run a live `/delegation setup --strict` in a real session (engine tests cover it with the harness world)
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff. rules.ts is pure and small; mergeConfig reads repo.rules only and sources.rules is repo or default; the flag parse takes the three flags in any order before the path, and both strict and loose fall through to the usage line; the tool refuses loose before anything runs; setRules runs on every return path, after the scaffold's own config write. The worker's choices are sound. Two notes for later cards: the guide's commands-table cell holds an unescaped pipe in `[--strict|--loose]`, which splits the cell under GFM (the card's own wording; the next card fixes it to `\|`); a failed write of the repo file in setRules is not caught and would end the setup run with an error rather than a not-written line (a nit, left).
