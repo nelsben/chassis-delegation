@@ -113,8 +113,11 @@ const OWN_JOB = /\bbackground\b|\b(?:own|my)\s+(?:[\w-]+\s+){0,3}?(?:job|jobs|re
 export const ownJobWait = (reason: string): boolean => OWN_JOB.test(reason)
 /** Own-job pauses allowed per attempt: a runaway guard, not a budget. The stall row (waitStallMin) still speaks. */
 export const OWN_WAIT_CAP = 12
-/** The pause cap for a reason: own-job waits get OWN_WAIT_CAP (or the repo's cap when higher), any other the repo's cap. */
-export const pauseCapFor = (reason: string, cap: number = PAUSE_CAP): number => (ownJobWait(reason) ? Math.max(OWN_WAIT_CAP, cap) : cap)
+/**
+ * The pause cap for a reason: own-job waits get OWN_WAIT_CAP (or the repo's cap when higher), any other the repo's cap.
+ * MOD-573: so does any pause in an attempt where the worker started background work (`background` above zero), whatever its words.
+ */
+export const pauseCapFor = (reason: string, cap: number = PAUSE_CAP, background: number = 0): number => (background > 0 || ownJobWait(reason) ? Math.max(OWN_WAIT_CAP, cap) : cap)
 /** The reason a hand-back with no report and no pause line gets when it says it is waiting (saysWaiting). */
 export const SAID_WAIT_REASON = 'waiting on its own background job (said, no pause line)'
 

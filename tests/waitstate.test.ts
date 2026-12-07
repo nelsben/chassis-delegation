@@ -316,3 +316,30 @@ describe('MOD-422: an own-job wait is not an attempt', () => {
     expect(last).toContain('T-4 attempt 1')
   })
 })
+
+describe('MOD-573: a pause after a background start gets the own-job allowance', () => {
+  const setup = async ($: never, on: never) => {
+    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: repo, agentId: 'agent-4' })
+    ;(on as unknown as (n: string, h: unknown) => void)('tool.call', async () => ({ result: 'ok' }))
+    await ($ as { agent: { spawn: (x: never) => Promise<unknown> } }).agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
+    return w
+  }
+  const texts = (w: { submitted: { text: string }[] }) => w.submitted.map(s => s.text)
+  const RENDER_PAUSE = '[[pause v=1 task=T-4 reason=render 3 of 5]]'
+
+  test('three pauses after a background start are all pauses, none charged', { options: { ...OPTS } }, async ($, on) => {
+    const w = await setup($ as never, on as never)
+    await $.tool.call({ tool: 'Bash', command: 'npm test', run_in_background: true, agentId: 'agent-4' } as never)
+    for (let i = 1; i <= 3; i++) await $.turn.complete(turnInput('agent-4', `Stopped (${i}).\n` + RENDER_PAUSE, undefined, `turn-q${i}`))
+    expect(texts(w).some(t => t.includes('no-report'))).toBe(false)
+    expect(texts(w).filter(t => t.includes('paused'))).toHaveLength(3)
+  })
+
+  test('the same three pauses with no background start: the third is charged', { options: { ...OPTS } }, async ($, on) => {
+    const w = await setup($ as never, on as never)
+    for (let i = 1; i <= 3; i++) await $.turn.complete(turnInput('agent-4', `Stopped (${i}).\n` + RENDER_PAUSE, undefined, `turn-q${i}`))
+    const last = texts(w).at(-1) ?? ''
+    expect(last).toContain('no-report')
+    expect(last).toContain('pause cap')
+  })
+})
