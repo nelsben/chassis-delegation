@@ -7,7 +7,7 @@ import { VERDICT_POSTURE } from './verdicttool'
 
 export type StateSnapshot = {
   /** Briefed workers `$.agent.list()` says are running. */
-  running: { task: string; tier: string; agentId: string; at?: number }[]
+  running: { task: string; tier: string; agentId: string; at?: number; /** MOD-543: the step the worker is at. */ step?: string }[]
   /** Workers that handed back and whose verdict is not in yet. */
   pending: { task: string; agentId?: string }[]
   /** This session's verdict lines, oldest first. */
@@ -111,7 +111,7 @@ export const stamp = (ms: number): string => `${new Date(ms).toISOString().slice
  */
 export function renderState(s: StateSnapshot, reserve = 0): string[] {
   const live = [
-    ...s.running.map(r => `- running: ${r.task} ${r.tier} agent ${r.agentId}${r.at !== undefined ? ` since ${stamp(r.at)}` : ''}`),
+    ...s.running.map(r => `- running: ${r.task} ${r.tier} agent ${r.agentId}${r.at !== undefined ? ` since ${stamp(r.at)}` : ''}${r.step ? ` · ${r.step}` : ''}`),
     ...s.pending.map(p => `- pending verdict: ${p.task}${p.agentId ? ` agent ${p.agentId}` : ''}`),
     ...s.queued.map(q => (q.ready ? `- ${q.ready}` : `- queued: ${q.task} (position ${q.position})${q.waits ? ` — ${q.waits}` : ''}`)),
     ...(s.faults ?? []).map(f => `- fault: ${f}`),

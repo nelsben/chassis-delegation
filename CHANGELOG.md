@@ -4,6 +4,7 @@
 
 ### Added
 
+- **A running worker shows its step.** The state line and `/delegation` show `started`, `red saved`, `building`, `gate run n`, `committed` or `waiting` for each live worker, and `/delegation` shows its dollars against its ceiling. A verdict row records what the mod saw of the run (`seen`). Nothing needs changing. (MOD-543, #781)
 - **A task that stops at its budget on gate failures can be stepped up once.** The stop line offers a respawn one tier up; `dispatch <id> --step-up` takes it and adds one attempt to that task. Nothing steps up on its own. (MOD-551, #792)
 - **The mod can send the first resume itself.** Where the repo file's `early` list names `modResume`, a verdict refuted on the gate, the red test or the sha, or one that asks the worker to prove a claim, is sent back to the same worker by the mod. Scope and files failures still go to the brain. (MOD-549, #790)
 - **Silent work is judged from git.** Where the repo file's `early` list names `gitVerify`, a worker that was asked for its report and still gave none, and left a clean worktree with a commit past the base, is verified at that commit by the mod. The verdict says "judged from git, no report" and uses no attempt. Where review is on, such a pass is always reviewed. (MOD-548, #788)
