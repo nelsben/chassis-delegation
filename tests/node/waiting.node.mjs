@@ -35,6 +35,40 @@ describe('MOD-556: closingOf', () => {
   })
 })
 
+describe('MOD-557: set aside, the words, the ledger decision', () => {
+  test('closingOf gives set aside for a passed task with an accept row whose how is set-aside', async () => {
+    const { closingOf } = await lib()
+    expect(closingOf([j('A', 'consistent'), { task: 'A', kind: 'accept', how: 'set-aside' }], 'A')).toBe('set aside')
+  })
+  test('landed still wins over a set-aside row', async () => {
+    const { closingOf } = await lib()
+    expect(closingOf([j('A', 'consistent'), { task: 'A', kind: 'accept', how: 'set-aside' }, { task: 'A', kind: 'merged' }], 'A')).toBe('landed')
+  })
+  test('the last accept row in ledger order decides between accepted and set aside', async () => {
+    const { closingOf } = await lib()
+    const acc = { task: 'A', kind: 'accept', how: 'accepted' }
+    const aside = { task: 'A', kind: 'accept', how: 'set-aside' }
+    expect(closingOf([j('A', 'consistent'), acc, aside], 'A')).toBe('set aside')
+    expect(closingOf([j('A', 'consistent'), aside, acc], 'A')).toBe('accepted')
+  })
+  test('splitIdsReason: ids then the reason; no reason; a first word that is not an id', async () => {
+    const { splitIdsReason } = await lib()
+    expect(splitIdsReason('T-1 T-2/x not   wanted at all')).toEqual({ ids: ['T-1', 'T-2/x'], reason: 'not wanted at all' })
+    expect(splitIdsReason('T-1 T-2')).toEqual({ ids: ['T-1', 'T-2'], reason: '' })
+    expect(splitIdsReason('superseded T-1')).toEqual({ ids: [], reason: 'superseded T-1' })
+    expect(splitIdsReason('  ')).toEqual({ ids: [], reason: '' })
+  })
+  test('closeFromLedger: a waiting task gives the record, a closed task its state, an unknown task nothing', async () => {
+    const { closeFromLedger } = await lib()
+    const rows = [j('A', 'consistent', { subtask: 'main', attempt: 2 }), j('B', 'consistent'), { task: 'B', kind: 'accept', how: 'accepted' }, j('C', 'consistent'), { task: 'C', kind: 'accept', how: 'set-aside' }, { task: 'D', kind: 'merged' }, j('D', 'consistent')]
+    expect(closeFromLedger(rows, 'A')).toEqual({ rec: { task: 'A', subtask: 'main', attempt: 2, sha: 'a'.repeat(40) } })
+    expect(closeFromLedger(rows, 'B')).toEqual({ state: 'accepted' })
+    expect(closeFromLedger(rows, 'C')).toEqual({ state: 'set aside' })
+    expect(closeFromLedger(rows, 'D')).toEqual({ state: 'landed' })
+    expect(closeFromLedger(rows, 'Z')).toBe(undefined)
+  })
+})
+
 describe('MOD-556: waitingSet and waitingList', () => {
   test('waitingSet with an empty owed holds the same tasks as passedUnclosed, and the same tasks as waitingList of it', async () => {
     const { waitingSet, waitingList } = await lib()

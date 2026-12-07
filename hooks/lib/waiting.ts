@@ -4,21 +4,43 @@ import { checkOf, passedUnclosed, type PassedTask } from './landsweep'
 import { agoText } from './work'
 import type { LedgerRow } from './storeloss'
 
-/** How a task's work was closed: landed (a merged row), accepted (any other accept row), or still waiting (passed, no closing row). */
-export type Closing = 'landed' | 'accepted' | 'waiting'
+/** How a task's work was closed: landed (a merged row), accepted (any other accept row), set aside (its last accept row says so), or still waiting (passed, no closing row). */
+export type Closing = 'landed' | 'accepted' | 'set aside' | 'waiting'
 
-/** `landed` when the task has a merged row or an accept row whose `how` is `merged`; else `accepted` with any other accept row; else `waiting` when it passed and nothing closes it; else undefined. Replay rows are skipped. */
+/** `landed` when the task has a merged row or an accept row whose `how` is `merged`; else, with any other accept row, the last one in ledger order decides: `set aside` for `how: set-aside`, else `accepted`; else `waiting` when it passed and nothing closes it; else undefined. Replay rows are skipped. */
 export function closingOf(rows: readonly LedgerRow[], task: string): Closing | undefined {
   let merged = false
-  let accepted = false
+  let accepted: Closing | undefined
   for (const row of rows) {
     if (row.task !== task || row.replay) continue
     if (row.kind === 'merged' || (row.kind === 'accept' && row.how === 'merged')) merged = true
-    else if (row.kind === 'accept') accepted = true
+    else if (row.kind === 'accept') accepted = row.how === 'set-aside' ? 'set aside' : 'accepted'
   }
   if (merged) return 'landed'
-  if (accepted) return 'accepted'
+  if (accepted) return accepted
   return passedUnclosed(rows).some(p => p.task === task) ? 'waiting' : undefined
+}
+
+/** MOD-101: a token shaped like an existing task id (PREFIX-N, with an optional /subtask). */
+export const ACCEPT_ID = /^[A-Z][A-Z0-9]*-\d+[a-z]?(\/[A-Za-z0-9_-]+)?$/
+
+/** MOD-557 (#826): the words of `/delegation setaside`: the leading id-shaped words are the ids, the rest (joined by one space) is the reason; no ids when the first word is not id-shaped. */
+export function splitIdsReason(rest: string): { ids: string[]; reason: string } {
+  const words = rest.split(/\s+/).filter(Boolean)
+  let n = 0
+  while (n < words.length && ACCEPT_ID.test(words[n] as string)) n++
+  return { ids: words.slice(0, n), reason: words.slice(n).join(' ') }
+}
+
+/** MOD-557 (#826): what `accept` and `setaside` do for a task with no attempt record in the store, from the ledger: the record to write (`rec`, from the task's passed verdict row) when it is waiting; its closed state when a row closes it; nothing for an unknown task. */
+export function closeFromLedger(rows: readonly LedgerRow[], task: string): { rec: { task: string; subtask: string; attempt: number; sha?: string } } | { state: 'landed' | 'accepted' | 'set aside' } | undefined {
+  const state = closingOf(rows, task)
+  if (state === undefined) return undefined
+  if (state !== 'waiting') return { state }
+  const p = passedUnclosed(rows).find(x => x.task === task)
+  if (!p) return undefined
+  const c = checkOf(p.row)
+  return { rec: { task: c.task, subtask: c.subtask, attempt: c.attempt, ...(c.sha ? { sha: c.sha } : {}) } }
 }
 
 /** The tasks the landing sweep's second part looks at: the passed ones with no closing record, without the tasks `owed` holds (the session's own owed rows), in the same order. */

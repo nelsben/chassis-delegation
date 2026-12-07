@@ -5,6 +5,7 @@
 ### Added
 
 - **A waiting list.** The state section counts passed cards that have no closing record, and `/delegation waiting` lists them with their age, whichever session ran them. (MOD-556, #825)
+- **`/delegation setaside <id> <reason>`.** Closes a passed card whose work will not be merged, with the reason on record; the waiting list no longer shows it. `accept` and `setaside` also reach a passed task whose attempt record is gone from the store but whose verdict is in the ledger. (MOD-557, #826)
 
 ### Fixed
 
