@@ -206,4 +206,8 @@ describe('MOD-558: cardEnded and commitLine', () => {
     const { commitLine } = await lib()
     expect(commitLine('/r', [{ id: 'T-4', rel: 'a/T-4.md' }, { id: 'T-5', rel: 'a/T-5.md' }], 'set-aside')).toBe("commit: git -C /r add -- a/T-4.md a/T-5.md && git -C /r commit -m 'cards: T-4 T-5 set-aside' -- a/T-4.md a/T-5.md")
   })
+  test('commitLine quotes a root and a card path that hold a space', async () => {
+    const { commitLine } = await lib()
+    expect(commitLine('/my repo', [{ id: 'T-4', rel: 'docs/my cards/T-4-x.md' }], 'accepted')).toBe("commit: git -C '/my repo' add -- 'docs/my cards/T-4-x.md' && git -C '/my repo' commit -m 'cards: T-4 accepted' -- 'docs/my cards/T-4-x.md'")
+  })
 })

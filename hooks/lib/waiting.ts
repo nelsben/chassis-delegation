@@ -3,6 +3,7 @@
 import { checkOf, passedUnclosed, type PassedTask } from './landsweep'
 import { agoText } from './work'
 import { firstWord } from './statusmap'
+import { shellQuote } from './identity'
 import type { LedgerRow } from './storeloss'
 
 /** How a task's work was closed: landed (a merged row), accepted (any other accept row), set aside (its last accept row says so), or still waiting (passed, no closing row). */
@@ -109,8 +110,9 @@ export function cardEnded(text: string, word: 'accepted' | 'set-aside'): string 
   return undefined
 }
 
-/** MOD-558 (#829): the one line that commits the card files `accept` or `setaside` wrote (the mod runs no git itself). */
+/** MOD-558 (#829): the one line that commits the card files `accept` or `setaside` wrote (the mod runs no git itself). MOD-584 (#881): the root and each card path are quoted where they need it. */
 export const commitLine = (root: string, cards: readonly { id: string; rel: string }[], word: 'accepted' | 'set-aside'): string => {
-  const rels = cards.map(c => c.rel).join(' ')
-  return `commit: git -C ${root} add -- ${rels} && git -C ${root} commit -m 'cards: ${cards.map(c => c.id).join(' ')} ${word}' -- ${rels}`
+  const rels = cards.map(c => shellQuote(c.rel)).join(' ')
+  const repo = shellQuote(root)
+  return `commit: git -C ${repo} add -- ${rels} && git -C ${repo} commit -m 'cards: ${cards.map(c => c.id).join(' ')} ${word}' -- ${rels}`
 }
