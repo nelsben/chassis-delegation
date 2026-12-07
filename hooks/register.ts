@@ -21,7 +21,7 @@ import { earlyOn } from './lib/early'
 import { extractPause, heldByOwnRun, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
 import { bandTree, nudgeBandTree } from './lib/band'
 import { lockHeld, writeWithRetry } from './lib/storewrite'
-import { restoreReload, snapshotReload, type ReloadSnapshot } from './lib/reloadstate'
+import { RELOAD_CAPS, restoreReload, snapshotReload, type ReloadSnapshot } from './lib/reloadstate'
 import { describesWork, nudgeLine, parentNudge } from './lib/landnudge'
 import { bashCommits, bashWrites, inTempFolder, emptyBrain, brainCompacted, brainEdit, brainFamily, brainLine, brainSummary, brainTurn, brainWindow, delegateDecision, DELEGATE_DENY, isRestricted, PREMIUM_POSTURE, toolPath, warnRow, WRITE_TOOLS, brainStamp, type BrainRecord, type BrainFamily, type BrainStamp } from './lib/brain'
 import { paneTree, type PaneTable } from './lib/pane'
@@ -694,6 +694,8 @@ let fallbackTimer: { cancel: () => void } | undefined
 /** MOD-99: a briefed worker that is waiting without a hand-back, by agent id, and the timer that calls it stalled. */
 const waitStates = new Map<string, WaitState>()
 const waitTimers = new Map<string, { cancel: () => void }>()
+/** MOD-569: workers whose said wait their own next call ended; the wait after it says no row. At most RELOAD_CAPS.waits, oldest dropped. */
+const waitSaid = new Set<string>()
 /** MOD-454: the `reload` snapshot's writes, one chain (a later snapshot never lands before an earlier one); whether this process has restored its state yet; the loads count. */
 let reloadTail: Promise<unknown> = Promise.resolve()
 let reloadRestored = false
@@ -2680,7 +2682,7 @@ async function fallbackCheck($: Host): Promise<void> {
  */
 function saveReload($: Host): void {
   if (!reloadRestored) return
-  const snap = snapshotReload({ loads: reloadLoads, heldWakes, wakeSeq, messaged, rateHeld, commentedVerdicts, announced, waitStates })
+  const snap = snapshotReload({ loads: reloadLoads, heldWakes, wakeSeq, messaged, rateHeld, commentedVerdicts, announced, waitStates, waitSaid })
   reloadTail = reloadTail.then(() => $.state.set(RELOAD, snap)).catch(err => debug($, `reload snapshot not written: ${String(err)}`))
 }
 
@@ -2728,6 +2730,7 @@ async function restoreReloadState($: Host): Promise<void> {
   refill(announced, prior.announced)
   waitStates.clear()
   for (const [agentId, state] of prior.waits) waitStates.set(agentId, state)
+  refill(waitSaid, prior.waitSaid ?? [])
   heldWakes = []
   for (const w of prior.wakes) {
     const spawn = w.spawnKey !== undefined ? await storeGet<SpawnRecord>($, K.spawn(w.spawnKey)) : undefined
@@ -2766,7 +2769,20 @@ function clearWait($: Host, agentId: string | undefined): void {
   if (!agentId) return
   waitTimers.get(agentId)?.cancel()
   waitTimers.delete(agentId)
-  if (waitStates.delete(agentId)) saveReload($)
+  const said = waitSaid.delete(agentId)
+  if (waitStates.delete(agentId) || said) saveReload($)
+}
+
+/** MOD-569: a worker's own call ends its wait (the stall timer, the state); the next wait of it says no row. */
+function endWait($: Host, agentId: string | undefined): void {
+  if (!agentId || !waitStates.has(agentId)) return
+  waitTimers.get(agentId)?.cancel()
+  waitTimers.delete(agentId)
+  waitStates.delete(agentId)
+  waitSaid.delete(agentId)
+  waitSaid.add(agentId)
+  if (waitSaid.size > RELOAD_CAPS.waits) waitSaid.delete(waitSaid.values().next().value as string)
+  saveReload($)
 }
 
 /** MOD-99: the resource a waiting worker's card names and another live worker holds, if any. */
@@ -2790,9 +2806,17 @@ async function noteWait($: Host, spawn: SpawnRecord, agentId: string): Promise<v
   const label = taskLabel(spawn.task, spawn.subtask)
   const t = await now($)
   const prev = waitStates.get(agentId)
-  const step = waitStep(prev, t, cfg.waitStallMs / MIN_MS, label, prev ? undefined : await waitHeldBy($, spawn, label))
+  const step = waitStep(prev, t, cfg.waitStallMs / MIN_MS, label, prev ? undefined : await waitHeldBy($, spawn, label), waitSaid.has(agentId))
   waitStates.set(agentId, step.state)
   saveReload($)
+  // MOD-569: a new wait arms its stall timer whether or not it speaks
+  if (!prev && cfg.waitStallMs > 0) {
+    try {
+      waitTimers.set(agentId, $.clock.after(cfg.waitStallMs, () => void stallCheck($, spawn, agentId)))
+    } catch (err) {
+      debug($, `${label}: stall timer not armed: ${String(err)}`)
+    }
+  }
   if (step.say === undefined) {
     debug($, `${label} still waiting: wake held`)
     return
@@ -2801,13 +2825,6 @@ async function noteWait($: Host, spawn: SpawnRecord, agentId: string): Promise<v
   await appendRow($, row)
   if (step.state.stalled && !prev?.stalled) await raiseReminder($, 'stall', { task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt, agentId })
   await wakeBrain($, row)
-  if (!prev && cfg.waitStallMs > 0) {
-    try {
-      waitTimers.set(agentId, $.clock.after(cfg.waitStallMs, () => void stallCheck($, spawn, agentId)))
-    } catch (err) {
-      debug($, `${label}: stall timer not armed: ${String(err)}`)
-    }
-  }
 }
 
 /** MOD-554: a late hand-back of a judged worker: one row, one ledger row, the late mark. */
@@ -11503,6 +11520,7 @@ export const register: Register = (on, opts) => {
 
   // ---- every tool call: the worker's SubagentHandback text; denials as friction (5E) ---
   on('tool.call', async ($, e, next) => {
+    endWait($, e.agentId) // MOD-569: a worker's call, any tool, ends its wait before any guard
     await driveGuard($, e)
     const refused = await brainGuard($, e)
     if (refused) {

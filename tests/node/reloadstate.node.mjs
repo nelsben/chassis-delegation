@@ -117,3 +117,33 @@ describe('MOD-454: restore validates what it reads', () => {
     expect(restoreReload({ loads: 'two' })).toBeUndefined()
   })
 })
+
+describe('MOD-569: the said set rides in the snapshot', () => {
+  const base = { loads: 1, heldWakes: [], wakeSeq: 0, messaged: new Map(), commentedVerdicts: new Set(), announced: new Set(), waitStates: new Map() }
+  const stored = { loads: 1, wakes: [], wakeSeq: 0, messaged: [], commented: [], announced: [], waits: [] }
+  test('a set of one id snapshots and restores to a list of it', async () => {
+    const { snapshotReload, restoreReload } = await lib()
+    const snap = snapshotReload({ ...base, waitSaid: new Set(['agent-b']) })
+    expect(snap.waitSaid).toEqual(['agent-b'])
+    expect(restoreReload(snap).waitSaid).toEqual(['agent-b'])
+  })
+  test('an empty set and no set give a snapshot with no waitSaid key', async () => {
+    const { snapshotReload } = await lib()
+    expect('waitSaid' in snapshotReload({ ...base, waitSaid: new Set() })).toBe(false)
+    expect('waitSaid' in snapshotReload(base)).toBe(false)
+  })
+  test('a stored list drops what is not a string; an empty or missing list restores with no key', async () => {
+    const { restoreReload } = await lib()
+    expect(restoreReload({ ...stored, waitSaid: [3, 'agent-c'] }).waitSaid).toEqual(['agent-c'])
+    expect('waitSaid' in restoreReload({ ...stored, waitSaid: [] })).toBe(false)
+    expect('waitSaid' in restoreReload(stored)).toBe(false)
+  })
+  test('a set of 51 ids keeps the newest 50', async () => {
+    const { snapshotReload, restoreReload } = await lib()
+    const ids = Array.from({ length: 51 }, (_, i) => `a${i}`)
+    const back = restoreReload(snapshotReload({ ...base, waitSaid: new Set(ids) }))
+    expect(back.waitSaid).toHaveLength(50)
+    expect(back.waitSaid[0]).toBe('a1')
+    expect(back.waitSaid[49]).toBe('a50')
+  })
+})
