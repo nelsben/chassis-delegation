@@ -9010,7 +9010,7 @@ async function cardsInTree($: Host, tasksDir: string, id: string): Promise<{ nam
   try {
     names = (await $.fs.list(tasksDir)).map(entry => entry.name)
   } catch {
-    return `/dispatch ${id}: no card folder at ${tasksDir} (run /delegation init to scaffold one)`
+    return `/dispatch ${id}: no card folder at ${tasksDir} (run /delegation setup --scaffold to scaffold one)`
   }
   const found: { name: string; card: Card }[] = []
   for (const name of cardMatches(names, id)) {
@@ -9889,12 +9889,12 @@ async function runVerifyDispatch($: Host, id: string, sha: string): Promise<stri
   return [...rejudged, ...(redNote ? [redNote] : []), `${head}: no spawn — the verifier ran on ${here ? `the shared checkout ${root}` : `worktree ${repo}`} at ${sha.slice(0, 7)} (base ${made.base})`, `synthetic report: ${report}`, rendered.full].join('\n')
 }
 
-// ---- part 5B: /delegation init and the init tool ----------------------------------------
+// ---- part 5B: the scaffold: /delegation setup --scaffold ----------------------------------------
 /**
  * MOD-45: init and setup take an optional `path`: the absolute path of a git checkout (`~` expanded). Without one (or with the
  * session's own root) the session root, unchanged; with one, that repo; else the one-line refusal.
  */
-async function targetRoot($: Host, who: 'init' | 'setup', pathIn: string | undefined): Promise<{ root: string; other: boolean } | { refused: string }> {
+async function targetRoot($: Host, who: 'setup', pathIn: string | undefined): Promise<{ root: string; other: boolean } | { refused: string }> {
   const sessionRoot = (await $.session.root()).replace(/\/+$/, '')
   const given = pathIn?.trim()
   if (given === undefined || given === '') return { root: sessionRoot, other: false }
@@ -9916,39 +9916,6 @@ async function cardsLocalNote($: Host, root: string, existing: Readonly<Record<s
     // an unreadable config names no folder
   }
   return (await isIgnored($, root, dir)) ? [cardsLocalLine(dir)] : []
-}
-
-async function runInit($: Host, pathIn?: string): Promise<string> {
-  const target = await targetRoot($, 'init', pathIn)
-  if ('refused' in target) return target.refused
-  const root = target.root
-  const existing: Record<string, string | undefined> = {}
-  const unreadable = new Set<string>()
-  // the plugin manifest decides the card folder; the plan only reads it
-  for (const rel of [...INIT_FILES, PLUGIN_MANIFEST]) {
-    const path = `${root}/${rel}`
-    if (!(await exists($, path))) continue
-    const text = await readText($, path)
-    if (text === undefined) unreadable.add(path)
-    existing[path] = text ?? ''
-  }
-  // a file that exists but cannot be read is left alone, whatever it is
-  const plan = initPlan(root, existing).map(s => (unreadable.has(s.path) ? { ...s, action: 'skip' as const } : s))
-  const failed: Record<string, string> = {}
-  for (const step of plan) {
-    if (step.action === 'skip') continue
-    try {
-      await $.fs.write(step.path, step.text)
-    } catch (err) {
-      failed[step.path] = String(err)
-    }
-  }
-  if (!target.other) {
-    repoText = undefined
-    repoSig = undefined
-    await loadRepoConfig($)
-  }
-  return [initText(root, plan, failed, !target.other), ...(await cardsLocalNote($, root, existing))].join('\n')
 }
 
 // ---- GH-109: /delegation setup and the setup tool ----------------------------------------
@@ -10057,7 +10024,7 @@ async function gatherTree($: Host, root: string, onPath: readonly string[]): Pro
   return { ownerRepo, labels, projectSet: repoProject !== undefined || cfg.project.trim() !== '', hasParentCards, scopeAmends: cfg.scopeAmends, untyped }
 }
 
-async function runSetup($: Host, viaTool = false, pathIn?: string): Promise<string> {
+async function runSetup($: Host, viaTool = false, pathIn?: string, scaffold = false): Promise<string> {
   const target = await targetRoot($, 'setup', pathIn)
   if ('refused' in target) return target.refused
   const root = target.root
@@ -10065,8 +10032,9 @@ async function runSetup($: Host, viaTool = false, pathIn?: string): Promise<stri
   const facts = await gatherSetup($, root, !target.other)
   const lines = setupChecks(facts)
   const head = `${setupText(root, lines)}\n${setupTreeText(setupTreeLines(await gatherTree($, root, facts.onPath)))}`
-  if (!allRequiredHold(lines)) return head
-  // phase 2: the init plan (never overwriting), the config from what was found, the first card
+  const holds = allRequiredHold(lines)
+  if (!holds && !scaffold) return head
+  // phase 2: the scaffold plan (never overwriting), the config from what was found, the first card
   const configPath = `${root}/${REPO_CONFIG_FILE}`
   const hadConfig = await exists($, configPath)
   const existing: Record<string, string | undefined> = {}
@@ -10079,9 +10047,9 @@ async function runSetup($: Host, viaTool = false, pathIn?: string): Promise<stri
     existing[path] = text ?? ''
   }
   const found = { ...foundOf(facts), spendByTier: proposedSpend(foundOf(facts).gate ?? Object.values(facts.gateMap ?? {})) }
-  const plan = initPlan(root, existing, { sample: false }).map(s => {
+  const plan = initPlan(root, existing, scaffold ? {} : { sample: false }).map(s => {
     if (unreadable.has(s.path)) return { ...s, action: 'skip' as const }
-    if (s.path === configPath && s.action === 'write') return { ...s, text: scaffoldConfig(s.text, found) }
+    if (holds && s.path === configPath && s.action === 'write') return { ...s, text: scaffoldConfig(s.text, found) }
     return s
   })
   const failed: Record<string, string> = {}
@@ -10098,6 +10066,7 @@ async function runSetup($: Host, viaTool = false, pathIn?: string): Promise<stri
     repoSig = undefined
     await loadRepoConfig($)
   }
+  if (!holds) return [head, '', initText(root, plan, failed, !target.other), ...(await cardsLocalNote($, root, existing))].join('\n')
   const wroteConfig = plan.some(s => s.path === configPath && s.action === 'write' && !failed[s.path])
   return [
     head,
@@ -11447,25 +11416,22 @@ async function selfSpawnReady($: Host, head: QueuedSpawn, waited: number): Promi
   return true
 }
 
-/** MOD-45: the `path` a setup or init tool call carries; a non-string is kept as text so it is refused, not ignored. */
+/** MOD-45: the `path` a setup tool call carries; a non-string is kept as text so it is refused, not ignored. */
 const pathOfCall = (e: unknown): string | undefined => {
   const v = (e as { path?: unknown }).path
   return v === undefined ? undefined : typeof v === 'string' ? v : String(v)
 }
 
-/** The input schema of the `init` and `setup` tools: an optional path. */
+/** The input schema of the `setup` tool: an optional path, and scaffold. */
 const SETUP_TOOL = {
   name: 'setup',
   description:
-    'Checks the repo for chassis-delegation and returns what to fix; run the fixes, then call it again. When every required check holds it scaffolds the config and returns the first card to write.',
-  inputSchema: { type: 'object', properties: { path: PATH_PROP }, additionalProperties: false },
-} as const
-
-const INIT_TOOL = {
-  name: 'init',
-  description:
-    'Scaffold chassis-delegation in this repo: a card folder (agents/tasks/, or docs/cards/ in a plugin repo) with its README and a sample card, .chassis-delegation.json with its defaults, and .delegation/ in .gitignore. Never overwrites a file; says what it wrote.',
-  inputSchema: { type: 'object', properties: { path: PATH_PROP }, additionalProperties: false },
+    'Checks the repo for chassis-delegation and returns what to fix; run the fixes, then call it again. When every required check holds it scaffolds the config and returns the first card to write. With scaffold true it writes the scaffold, the sample card among it, even where a required check fails; it never overwrites a file.',
+  inputSchema: {
+    type: 'object',
+    properties: { path: PATH_PROP, scaffold: { type: 'boolean', description: 'true: also write the scaffold (the sample card among it) where a required check fails' } },
+    additionalProperties: false,
+  },
 } as const
 
 export const register: Register = (on, opts) => {
@@ -12085,7 +12051,7 @@ export const register: Register = (on, opts) => {
       debug($, `/dispatch not registered: ${String(err)}`)
     }
     try {
-      await $.command.register({ name: 'delegation', description: 'Delegation state; "setup" checks this repo and scaffolds it; "init" is the bare scaffold', argumentHint: '[setup [path]|init [path]|update|dashboard|work [refresh|text]|land <type> <title> [--dry-run]|tree <n>|config [<field> [<value>]]|accept <id> [note]|setaside <id> <reason>|waiting [--pass [--confirm]]|merge <id> [--finish [--discard]]]' })
+      await $.command.register({ name: 'delegation', description: 'Delegation state; "setup" checks this repo and scaffolds it; "setup --scaffold" writes the scaffold even where a check fails', argumentHint: '[setup [--scaffold] [path]|update|dashboard|work [refresh|text]|land <type> <title> [--dry-run]|tree <n>|config [<field> [<value>]]|accept <id> [note]|setaside <id> <reason>|waiting [--pass [--confirm]]|merge <id> [--finish [--discard]]]' })
     } catch (err) {
       debug($, `/delegation not registered: ${String(err)}`)
     }
@@ -12103,11 +12069,6 @@ export const register: Register = (on, opts) => {
       await $.tool.register({ name: CARD_TOOL.name, description: CARD_TOOL.description, inputSchema: CARD_TOOL.inputSchema })
     } catch (err) {
       debug($, `the card tool was not registered: ${String(err)}`)
-    }
-    try {
-      await $.tool.register({ name: INIT_TOOL.name, description: INIT_TOOL.description, inputSchema: INIT_TOOL.inputSchema })
-    } catch (err) {
-      debug($, `the init tool was not registered: ${String(err)}`)
     }
     try {
       await $.tool.register({ name: SETUP_TOOL.name, description: SETUP_TOOL.description, inputSchema: SETUP_TOOL.inputSchema })
@@ -12191,11 +12152,15 @@ export const register: Register = (on, opts) => {
   // declared tool-name union (built-ins + the MCP servers connected at the last load) does not hold a plugin's own tool.
   on('tool.call', { tool: 'mcp__chassis-delegation__dispatch' as never }, async ($, e) => (await landSeen($, 'dispatch'), { result: await runDispatch($, parseDispatchTool(e as unknown as Record<string, unknown>)) }))
 
-  // ---- /delegation [init] and the init tool: one function (5B) ----------------------
+  // ---- /delegation setup [--scaffold] and the setup tool: one function (5B) ----------------------
   on('command.run', { command: 'delegation' }, async ($, e) => {
     const arg = e.args.trim()
-    if (arg === 'init' || arg.startsWith('init ')) return { text: await runInit($, arg.slice(4)) }
-    if (arg === 'setup' || arg.startsWith('setup ')) return { text: await runSetup($, false, arg.slice(5)) }
+    if (arg === 'init' || arg.startsWith('init ')) return { text: 'init has folded into setup: /delegation setup --scaffold [path] writes the same files' }
+    if (arg === 'setup' || arg.startsWith('setup ')) {
+      const rest = arg.slice(5).trim()
+      const scaffold = rest === '--scaffold' || rest.startsWith('--scaffold ')
+      return { text: await runSetup($, false, scaffold ? rest.slice(10) : arg.slice(5), scaffold) }
+    }
     if (arg === 'update') return { text: await runUpdate($) }
     if (arg === 'debrief') return { text: await runDebrief($) }
     if (arg === 'debrief ingest' || arg.startsWith('debrief ingest ')) return { text: await runDebriefIngest($, arg.slice('debrief ingest'.length)) }
@@ -12258,12 +12223,11 @@ export const register: Register = (on, opts) => {
       return { text: [`This screen does not show a mod's panes (${why}), so here is the dashboard as text. In Claude Code in a terminal, /delegation dashboard opens it as a live pane.`, '', dashboardText(view), ...driveLines(await readDrive($))].join('\n') }
     }
     if (arg === '' || arg === 'status') return { text: await statusReport($) }
-    return { text: 'usage: /delegation [setup|init|update|debrief|debrief ingest <note.md>|dashboard|work [refresh|text]|land <type> <title>|tree <n>|tree import <file>|lesson <domain> [text]|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish]]' }
+    return { text: 'usage: /delegation [setup [--scaffold]|update|debrief|debrief ingest <note.md>|dashboard|work [refresh|text]|land <type> <title>|tree <n>|tree import <file>|lesson <domain> [text]|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish]]' }
   })
   on('tool.call', { tool: 'mcp__chassis-delegation__card' as never }, async ($, e) => (await landSeen($, 'card'), { result: await runCard($, e as unknown as Record<string, unknown>) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__verdict' as never }, async ($, e) => (await landSeen($, 'verdict'), { result: await runVerdictSafe($, e as unknown as Record<string, unknown>) }))
-  on('tool.call', { tool: 'mcp__chassis-delegation__init' as never }, async ($, e) => ({ result: await runInit($, pathOfCall(e)) }))
-  on('tool.call', { tool: 'mcp__chassis-delegation__setup' as never }, async ($, e) => ({ result: await runSetup($, true, pathOfCall(e)) }))
+  on('tool.call', { tool: 'mcp__chassis-delegation__setup' as never }, async ($, e) => ({ result: await runSetup($, true, pathOfCall(e), (e as { scaffold?: unknown }).scaffold === true) }))
   // MOD-75: the merge tool, the command's second door
   on('tool.call', { tool: 'mcp__chassis-delegation__land' as never }, async ($, e) => (await landSeen($, 'land'), { result: await landWith($, parseLandTool(e as unknown as Record<string, unknown>)) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__land_plan' as never }, async ($, e) => (await landSeen($, 'land_plan'), { result: await planWith($, parsePlan(e)) }))

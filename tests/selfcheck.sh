@@ -57,5 +57,5 @@ echo
 echo "Load it in Claude Code with either of:"
 echo "  claude --plugin-dir $DIR"
 echo "  export CLAUDE_CODE_PLUGIN_DIRS=$DIR"
-echo "Then, inside Claude Code in the repo you work on: /delegation init"
+echo "Then, inside Claude Code in the repo you work on: /delegation setup"
 exit $status
