@@ -233,54 +233,6 @@
       ],
       "default": "ask"
     },
-    "autoEval": {
-      "type": "boolean",
-      "title": "Background eval",
-      "description": "When origin/main has moved and the session is idle, an eval-runner subagent runs evalCommand once per sha. Runs only when an evalCommand is set (here or in the repo file); the repo file can turn it on too",
-      "default": false
-    },
-    "evalIdleMinutes": {
-      "type": "number",
-      "title": "Eval idle minutes",
-      "description": "Minutes without a turn before the eval trigger looks at origin/main",
-      "default": 10
-    },
-    "evalCommand": {
-      "type": "string",
-      "title": "Eval command (T1)",
-      "description": "What the eval runner subagent runs (the mod itself never runs it); none built in. Empty or 0 = the repo file (.chassis-delegation.json), else the built-in default; a value here wins over both",
-      "default": ""
-    },
-    "evalLive": {
-      "type": "boolean",
-      "title": "Live eval (T2)",
-      "description": "After a clean T1, run the live eval once a session within the cost ceiling",
-      "default": false
-    },
-    "evalLiveCommand": {
-      "type": "string",
-      "title": "Eval command (T2)",
-      "description": "What the live eval runner runs; none built in. Empty or 0 = the repo file (.chassis-delegation.json), else the built-in default; a value here wins over both",
-      "default": ""
-    },
-    "evalLiveMaxUsd": {
-      "type": "number",
-      "title": "Live eval ceiling (USD)",
-      "description": "What one T2 run may spend; T2 runs only while the session cost plus this stays within the session cap",
-      "default": 1
-    },
-    "sessionUsdCap": {
-      "type": "number",
-      "title": "Session cost cap (USD)",
-      "description": "T2 never starts when the session cost plus the T2 ceiling would pass this",
-      "default": 50
-    },
-    "evalAgent": {
-      "type": "string",
-      "title": "Eval agent type",
-      "description": "The subagent type the eval runner runs as",
-      "default": "general-purpose"
-    },
     "ledgerFile": {
       "type": "boolean",
       "title": "Ledger file",

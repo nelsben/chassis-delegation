@@ -57,8 +57,6 @@ A worker takes the build, run and poll loop from a fresh, small context. `resour
 | `driveWarn` | Brain runs the same command a third time (leading `NAME=value` assignments and `cd <dir> &&` ignored; a repeat whose output changed does not count) or polls a job | `true` | One row a turn with the dollars per call, past `driveWarnTokens` | itself |
 | `driveWarnTokens` | Context at which `driveWarn` can fire | `200K` | n/a | itself |
 | `freshSessionTokens` | The brain's context | `400K`; `0` = off | One row, once a session: start a fresh session at the next phase boundary | `freshSessionTokens` |
-| `sessionUsdCap` | T2 live eval | `50` | T2 does not start | itself |
-| `evalLiveMaxUsd` | One T2 run | `1` | n/a | itself |
 
 The mod reads a worker's cost from its `turn.complete` events and acts on its next tool call (given the running turn's `agentId`, it also calls `$.turn.abort`).
 The band and `/delegation` show each live worker's cost so far: `(2 live: BE-310 $3.10, BE-314 $1.20)`. The host status line is retired.

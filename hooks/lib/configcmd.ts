@@ -174,20 +174,13 @@ const gitOff = (values: Readonly<Record<string, unknown>>) => (values.gitGuard =
 /**
  * MOD-73: the `in effect:` line of the show view, when what the mod does differs from the
  * value it holds. Every derived case the mod has: a value that is replaced (0 workers, 0
- * events, a budget under 1), a value that needs another (autoEval and evalLive without their
- * commands, postFindings without an issue repo), an empty value with a
+ * events, a budget under 1), a value that needs another (postFindings without an issue repo), an empty value with a
  * built-in meaning, the card folder always ignored, and a value that waits on a switch that is off.
  */
 export function inEffect(field: string, values: Readonly<Record<string, unknown>>, derived: CfgView['derived'] = {}): string | undefined {
   const v = values[field]
   const unused = (sw: string) => (off(values[sw]) ? `unused (${sw} is off)` : undefined)
   switch (field) {
-    case 'autoEval':
-      return v === true && empty(values.evalCommand) ? 'off (no evalCommand)' : undefined
-    case 'evalLive':
-      if (v !== true) return undefined
-      if (empty(values.evalLiveCommand)) return 'off (no evalLiveCommand)'
-      return off(values.autoEval) || empty(values.evalCommand) ? 'off (the live test follows a clean autoEval run, and that is off)' : undefined
     case 'reviewTier':
       if (values.review === 'off') return 'unused (review is off)'
       return empty(v) ? 'one tier below the worker' : undefined
@@ -211,13 +204,6 @@ export function inEffect(field: string, values: Readonly<Record<string, unknown>
     case 'debriefCooldownHours':
     case 'debriefAgent':
       return unused('autoDebrief')
-    case 'evalIdleMinutes':
-    case 'evalAgent':
-      return off(values.autoEval) ? 'unused (autoEval is off)' : empty(values.evalCommand) ? 'unused (no evalCommand)' : undefined
-    case 'evalLiveCommand':
-    case 'evalLiveMaxUsd':
-    case 'sessionUsdCap':
-      return unused('evalLive')
     case 'guardBranches':
       return gitOff(values) ?? (items(v).length === 0 ? 'main, master' : undefined)
     case 'driveWarnTokens':

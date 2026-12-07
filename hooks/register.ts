@@ -657,13 +657,6 @@ type Config = {
   debriefAgent: string
   /** MOD-6: the person's words the scrub replaces; /config only, never the (public) repo file. */
   redact: string[]
-  /** On only with an evalCommand configured (5E). */
-  autoEval: boolean
-  evalLive: boolean
-  evalLiveMaxUsd: number
-  sessionUsdCap: number
-  evalIdleMs: number
-  evalAgent: string
   ledgerFile: boolean
   gitGuard: boolean
   /** GH-112: the band above the prompt. MOD-128: off unless the option is true. */
@@ -685,8 +678,6 @@ type Config = {
   gateTemplates: string[][]
   agentTypes: Record<string, string>
   tierMap: Record<Tier, Alias>
-  evalCommand: string
-  evalLiveCommand: string
   briefTemplate: string
   briefExtra: string
   /** MOD-124 (#188): the gitignored rules file copied into every brief. */
@@ -807,12 +798,6 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       debriefCooldownMs: num('debriefCooldownHours', DEFAULT_DEBRIEF_COOLDOWN_HOURS) * HOUR_MS,
       debriefAgent: str('debriefAgent') || DEFAULT_DEBRIEF_AGENT,
       redact: parseRedactList(str('redact')),
-      autoEval: eff.autoEval && eff.evalCommand.trim() !== '',
-      evalLive: o.evalLive === true,
-      evalLiveMaxUsd: num('evalLiveMaxUsd', 1),
-      sessionUsdCap: num('sessionUsdCap', 50),
-      evalIdleMs: num('evalIdleMinutes', 10) * MIN_MS,
-      evalAgent: str('evalAgent') || DEFAULT_DEBRIEF_AGENT,
       ledgerFile: o.ledgerFile !== false,
       gitGuard: o.gitGuard !== false,
       dashboardBand: o.dashboardBand === true,
@@ -827,8 +812,6 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       gateTemplates: gateTemplatesOf(gateMap),
       agentTypes: eff.agentTypes,
       tierMap: eff.tierMap,
-      evalCommand: eff.evalCommand,
-      evalLiveCommand: eff.evalLiveCommand,
       briefTemplate: eff.briefTemplate,
       briefExtra: eff.briefExtra,
       briefLocal: eff.briefLocal,
@@ -10602,7 +10585,7 @@ async function statusReport($: Host): Promise<string> {
     `config: ${repoText == null ? `no ${REPO_CONFIG_FILE} in ${root} (built-in defaults + the mod's options: /delegation config)` : `${root}/${REPO_CONFIG_FILE} + the mod's options (/delegation config)`}`,
     ...(repoText == null ? ['not set up here: run /delegation setup'] : []),
     `gate map: ${Object.keys(cfg.gateMap).length > 0 ? Object.entries(cfg.gateMap).map(([k, v]) => `${k} → ${v}`).join('; ') : '(empty: gates are reported "not re-run")'}`,
-    `tiers: ${(['economy', 'standard', 'frontier'] as const).map(t => `${t}→${cfg.tierMap[t]}`).join(', ')} · max workers ${maxWorkersSourcedText(cfg.maxWorkers, cfg.maxWorkersByTier, resolvedNow?.sources)} · git guard ${cfg.gitGuard ? `on (${cfg.guardBranches.join(', ')})` : 'off'} · eval ${cfg.autoEval ? 'on' : 'off'}`,
+    `tiers: ${(['economy', 'standard', 'frontier'] as const).map(t => `${t}→${cfg.tierMap[t]}`).join(', ')} · max workers ${maxWorkersSourcedText(cfg.maxWorkers, cfg.maxWorkersByTier, resolvedNow?.sources)} · git guard ${cfg.gitGuard ? `on (${cfg.guardBranches.join(', ')})` : 'off'}`,
     effortText(cfg.effortByTier, cfg.reviewEffort, cfg.maxEffort),
     nudgeText(cfg.effortNudge),
     ...(cfg.review !== 'off' ? [`review: ${cfg.review} · ${cfg.reviewTier ? `reviewer at ${cfg.reviewTier}` : "reviewer one tier below the worker's"}${(await reviewByMod($)) ? ' · started by the mod' : ''}`] : []),

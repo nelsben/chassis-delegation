@@ -1,7 +1,7 @@
 import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
 import { world, spawnInput, sessionStart, ROOT, HOME } from './harness'
-import { DEFAULT_DOMAINS, DEFAULT_IGNORE, isGitRef, manifestRepo, mergeConfig, parseRepoConfig, resolveIssueRepo, settingsLayer, REPO_CONFIG_FILE } from '../hooks/lib/repoconfig'
+import { DEFAULT_DOMAINS, DEFAULT_IGNORE, isGitRef, manifestRepo, mergeConfig, parseRepoConfig, resolveIssueRepo, settingsLayer, REPO_CONFIG_FILE, RETIRED_REPO_KEYS } from '../hooks/lib/repoconfig'
 
 describe('5B: the repo file .chassis-delegation.json', () => {
   test('is named .chassis-delegation.json; _comment keys are ignored at every level', () => {
@@ -15,8 +15,6 @@ describe('5B: the repo file .chassis-delegation.json', () => {
         domains: ['web', 'api'],
         briefExtra: 'Run make setup first.',
         worktreeRoot: '/w',
-        evalCommand: 'npm run eval',
-        autoEval: true,
       }),
     )
     expect(errors).toEqual([])
@@ -27,13 +25,11 @@ describe('5B: the repo file .chassis-delegation.json', () => {
       domains: ['web', 'api'],
       briefExtra: 'Run make setup first.',
       worktreeRoot: '/w',
-      evalCommand: 'npm run eval',
-      autoEval: true,
     })
   })
   test('bad values are named and dropped; the rest stands', () => {
     const { config, errors } = parseRepoConfig(
-      JSON.stringify({ gateMap: { ok: 'npm test', bad: 3 }, maxWorkers: 0, tierMap: { economy: 'gpt' }, domains: 'web, Bad Domain', nope: 1, evalCommand: '' }),
+      JSON.stringify({ gateMap: { ok: 'npm test', bad: 3 }, maxWorkers: 0, tierMap: { economy: 'gpt' }, domains: 'web, Bad Domain', nope: 1, briefExtra: '' }),
     )
     expect(config).toEqual({ gateMap: { ok: 'npm test' }, domains: ['web'] })
     expect(errors).toEqual([
@@ -43,6 +39,12 @@ describe('5B: the repo file .chassis-delegation.json', () => {
       'domains: "Bad Domain" is not a lowercase word (ignored)',
       'nope: unknown key (ignored)',
     ])
+  })
+  test('MOD-519 (#743): a repo file that still sets the retired eval keys parses in strict mode with no error line, and the config holds none of them', () => {
+    const { config, errors } = parseRepoConfig(JSON.stringify({ gateMap: { test: 'npm test' }, evalCommand: 'npm run eval', autoEval: true, evalLiveCommand: 'npm run live' }))
+    expect(errors).toEqual([])
+    expect(config).toEqual({ gateMap: { test: 'npm test' } })
+    expect(RETIRED_REPO_KEYS).toEqual(['evalCommand', 'autoEval', 'evalLiveCommand'])
   })
   test('GH-12: cardDir is a relative folder, validated like worktreeRoot would be; default agents/tasks', () => {
     expect(parseRepoConfig(JSON.stringify({ cardDir: 'docs/cards/' })).config).toEqual({ cardDir: 'docs/cards' })
@@ -66,30 +68,26 @@ describe('5B: precedence defaults < repo file < user settings', () => {
     expect(e.domains).toEqual(['frontend', 'backend', 'ops', 'dispatcher', 'cross', 'shared'])
     expect(e.maxWorkers).toBe(2)
     expect(e.worktreeRoot).toBe('')
-    expect(e.evalCommand).toBe('')
-    expect(e.autoEval).toBe(false)
+    expect(e.briefExtra).toBe('')
     // no repo's subagent types are built in (a domain falls to its own type when offered, else general-purpose)
     expect(e.agentTypes).toEqual({})
     expect(e.sources.maxWorkers).toBe('default')
   })
   test('the repo file beats the defaults; settings beat the repo file; maps merge per key', () => {
-    const repo = parseRepoConfig(JSON.stringify({ gateMap: { test: 'npm test', lint: 'npm run lint' }, tierMap: { economy: 'sonnet' }, maxWorkers: 3, evalCommand: 'npm run eval' })).config
-    const settings = settingsLayer({ gateMap: '{"lint":"pnpm lint"}', tierMap: '', maxWorkers: 4, evalCommand: '', domains: '', agentTypes: '', briefTemplate: '', briefExtra: '', worktreeRoot: '', evalLiveCommand: '', autoEval: false })
+    const repo = parseRepoConfig(JSON.stringify({ gateMap: { test: 'npm test', lint: 'npm run lint' }, tierMap: { economy: 'sonnet' }, maxWorkers: 3, briefExtra: 'npm run eval' })).config
+    const settings = settingsLayer({ gateMap: '{"lint":"pnpm lint"}', tierMap: '', maxWorkers: 4, domains: '', agentTypes: '', briefTemplate: '', briefExtra: '', worktreeRoot: '' })
     const e = mergeConfig(repo, settings.config)
     expect(e.gateMap).toEqual({ test: 'npm test', lint: 'pnpm lint' })
     expect(e.tierMap.economy).toBe('sonnet')
     expect(e.tierMap.standard).toBe('sonnet')
     expect(e.maxWorkers).toBe(4)
-    expect(e.evalCommand).toBe('npm run eval')
-    expect(e.sources).toMatchObject({ gateMap: 'settings', maxWorkers: 'settings', evalCommand: 'repo', tierMap: 'repo', domains: 'default' })
+    expect(e.briefExtra).toBe('npm run eval')
+    expect(e.sources).toMatchObject({ gateMap: 'settings', maxWorkers: 'settings', briefExtra: 'repo', tierMap: 'repo', domains: 'default' })
   })
-  test('settings: empty strings and 0 mean unset; JSON strings parse; autoEval true turns eval on', () => {
-    const s = settingsLayer({ gateMap: 'nope', agentTypes: '{"web":"frontend"}', domains: 'web,api', maxWorkers: 0, autoEval: true, tierMap: '{"frontier":"fable"}' })
-    expect(s.config).toEqual({ agentTypes: { web: 'frontend' }, domains: ['web', 'api'], autoEval: true, tierMap: { frontier: 'fable' } })
+  test('settings: empty strings and 0 mean unset; JSON strings parse', () => {
+    const s = settingsLayer({ gateMap: 'nope', agentTypes: '{"web":"frontend"}', domains: 'web,api', maxWorkers: 0, tierMap: '{"frontier":"fable"}' })
+    expect(s.config).toEqual({ agentTypes: { web: 'frontend' }, domains: ['web', 'api'], tierMap: { frontier: 'fable' } })
     expect(s.errors).toEqual(['gateMap (settings): not valid JSON (ignored)'])
-    expect(mergeConfig({ autoEval: true }, {}).autoEval).toBe(true)
-    // settings cannot turn a repo's autoEval off with the default false: false is "unset" there
-    expect(mergeConfig({ autoEval: true }, settingsLayer({ autoEval: false }).config).autoEval).toBe(true)
   })
 })
 
