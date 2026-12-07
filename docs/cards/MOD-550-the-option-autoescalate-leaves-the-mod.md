@@ -80,6 +80,19 @@ The texts:
 - The hand-back states the size of `hooks/register.ts` in bytes before and after; it does not grow.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/options.test.ts: a user options value autoEscalate set to true, with no early list, loads with no error and a verdict refuted on the gate sends the worker nothing
+- Red test: failed before the change (.delegation/MOD-550/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2664 pass, 0 fail, 1496 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 3 s · verify pass reused at merge
+- Gate test: pass · 2613 pass, 0 fail, Ran 2613 tests across 142 files. [114.71s] · 1.9 min · verify pass reused at merge
+- Test files changed: 13 (tests/automode.test.ts, tests/configcmd.test.ts, tests/hooks.test.ts, tests/hooks2-queue.test.ts, tests/hooks2-spend.test.ts, tests/hooks3-workers.test.ts, tests/hooks4-review.test.ts, tests/hooks4-verdict.test.ts, +5 more); tests added: 41
+- Worker ran:
+  - `rg autoEscalate` across hooks, .claude-plugin, docs, tests -> only the red test names it, plus docs/cards, docs/spikes and released CHANGELOG sections
+  - the node suite, typecheck and validate again after the last edit -> all clean
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line of hooks/, .claude-plugin/plugin.json and the docs at db8122b, and the test diffs of tests/options, hooks2-spend, hooks4-review and automode. The option autoEscalate is gone from the manifest, the config table, the Config type and the config read. The send in finalizeOnce is now switched by modResume in early alone, with the one wording; the review-refute send, reviewResumeText and the performed flag are removed, so a review refute always goes to the main assistant. Tests follow the card's letters: gate, red, sha and prove resumes name modResume; no-report and review-refute cases assert nothing sent and the plain advice; tests that only used the resume to reach later assertions send it as the main assistant. Two config counts move 65 to 64 with the removed row. One Sonnet attempt; review 19 confirmed, 2 unverifiable, 1 misreported (two store-before-rename tests changed, not three), none refuted. Gates: validate 0, node 2664, typecheck 0, engine 2613. hooks/register.ts 693,602 to 692,769 bytes.
