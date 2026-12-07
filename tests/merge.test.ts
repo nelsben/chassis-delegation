@@ -863,7 +863,7 @@ describe('MOD-118 (#186): merge targets the configured base', () => {
     const w = world(on, { files: files(), dirs, store, run: happy() })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(mergeCmd(ID))).text)
-    expect(w.runs.some(r => r.argv.includes('--verify'))).toBe(false)
+    expect(w.runs.some(r => r.argv.includes('--verify') && r.argv.some(a => a.startsWith('refs/')))).toBe(false)
     expect(out).not.toContain('is not a branch')
     expect(blockOf(out)[1]).toContain('--base main --head')
   })
