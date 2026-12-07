@@ -908,7 +908,7 @@ async function pruneOnce($: Host, at: 'start' | 'verdict'): Promise<void> {
     for (const key of plan.delete) {
       try {
         // MOD-186: a research card's listing file goes with its record
-        if (outsideFiles.has(key)) await dropOutsideFile($, OUTSIDE_DEPS, outsideFiles.get(key))
+        if (outsideFiles.has(key)) await dropOutsideFile($, outsideDeps($), outsideFiles.get(key))
         await $.store.delete(key)
         agentKeyChanged(key)
         n += 1
@@ -1929,7 +1929,7 @@ async function snapBeforeBash($: Host, e: { tool: unknown; agentId?: string; com
   try {
     const spawn = await spawnByAgent($, e.agentId)
     if (!spawn || spawn.adhoc || spawn.review) return undefined
-    const listing = await outsideFor($, OUTSIDE_DEPS, spawn.task, spawn.repo)
+    const listing = await outsideFor($, outsideDeps($), spawn.task, spawn.repo)
     const roots = (listing?.before ?? []).filter(l => 'entries' in l).map(l => l.root)
     if (spawn.here === undefined && roots.length === 0) return undefined
     const snap = await takeDeltaSnap($, spawn.here, roots)
@@ -6489,8 +6489,8 @@ async function takeEngineTurn($: Host, label: string, progressKey?: string, maxW
 }
 
 // ---- MOD-22: research cards, the folders outside the repo ----------------------------------
-/** MOD-525: the three helpers of this file that the listing code in ./lib/outside calls, passed as one parameter. */
-const OUTSIDE_DEPS: OutsideDeps = { cardRepo, sessionRootOf, storeSet }
+/** MOD-525: the three helpers of this file that the listing code in ./lib/outside calls, bound to `$` and passed as one parameter. */
+const outsideDeps = ($: Host): OutsideDeps => ({ cardRepo: repo => cardRepo($, repo), sessionRootOf: () => sessionRootOf($), storeSet: (key, value) => storeSet($, key, value) })
 
 /** What is at an artefact path: missing, or its size (a folder: its entry count). */
 async function statArtefact($: Host, path: string): Promise<ArtefactStat> {
@@ -6629,7 +6629,7 @@ async function runVerify($: Host, spawn: SpawnRecord, block: string, text: strin
   const priorRed = priorRedHashes(prior, spawn.subtask, spawn.attempt, laneOf(spawn))
   const round = roundBase(prior, spawn.subtask, spawn.attempt, laneOf(spawn))
   const others = here ? (await inFlightHere($, root, taskLabel(spawn.task, spawn.subtask))).map(c => ({ card: c.label, files: c.files, scope: c.scope })) : []
-  const outside = await outsideFor($, OUTSIDE_DEPS, spawn.task, other?.path)
+  const outside = await outsideFor($, outsideDeps($), spawn.task, other?.path)
   // MOD-152 (#246): a worktree is locked while the verifier judges it, so a plain `worktree remove --force` refuses it
   const taskRepo = (other?.path ?? root).replace(/\/+$/, '')
   const lockPath = repo.replace(/\/+$/, '')
@@ -6708,7 +6708,7 @@ async function verifyNoRepo($: Host, briefText: string, report: ReturnType<typeo
   const absScope = contract.scope.filter(isAbsolute)
   const absForbid = contract.forbid.filter(isAbsolute)
   const watched = outsideRoots(absScope, absForbid)
-  const baseline = await outsideFor($, OUTSIDE_DEPS, task, repo, watched)
+  const baseline = await outsideFor($, outsideDeps($), task, repo, watched)
   // MOD-185: the mod's .delegation/ and the cards folder in the session checkout are written during a run, never by the worker
   const outside = await outsideCheck(absScope, absForbid, baseline && (writes || foreignLog) ? { ...baseline, ...(writes ? { writes } : {}), ...(foreignLog ? { foreign: foreignLog } : {}) } : baseline, [`${root.replace(/\/+$/, '')}/.delegation`, cardDirPath(root, cfg.cardDir)])
   const artefacts = await artefactsCheck(reportArtefacts(report.artefacts), contract.outdir ?? scopeRoot, path => statArtefact($, path))
@@ -9171,7 +9171,7 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
     const seat = await seatLine($, `dispatch ${id}`)
     if (seat !== undefined) out.push(`   ${seat}`)
   }
-  const listedOutside = await recordOutside($, OUTSIDE_DEPS, id, briefPath, reused, target?.path)
+  const listedOutside = await recordOutside($, outsideDeps($), id, briefPath, reused, target?.path)
   if (listedOutside) out.push(`   ${listedOutside}`)
 
   if (here) out.push(`3. no worktree (repo=here): the worker shares ${root}`)
