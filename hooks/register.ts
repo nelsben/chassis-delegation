@@ -351,7 +351,7 @@ import {
   type Verdict,
   type WorkPresent,
 } from './lib/verify'
-import { briefHasEngineGate, engineLanesLine, heldLoadLine, isLoaded, loadedWords, throttledSlots, NPROC_ARGV, parseProcLoad, parseSysctlLoad, PROC_LOADAVG, SYSCTL_LOAD_ARGV, type LoadReading } from './lib/load'
+import { briefHasEngineGate, engineLanesLine, isLoaded, loadedWords, NPROC_ARGV, parseProcLoad, parseSysctlLoad, PROC_LOADAVG, SYSCTL_LOAD_ARGV, type LoadReading } from './lib/load'
 import { listRoot, tmpDirOf, outsideFor, dropOutsideFile, recordOutside, type OutsideDeps } from './lib/outside'
 import { isGateRun, newStepRecord, outsideTargets, seenOf, stepAfter, stepOf, type StepRecord } from './lib/steps'
 import { BASE_REFS, briefContract, newestBase, briefWantsRed, isMalformedReport, porcelainPaths, STATUS_ARGS, verifyCardless, verifyNative, type RedEvidence } from './lib/verify-native'
@@ -572,7 +572,6 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       landNudge: o.landNudge !== false,
       landAuto: o.landAuto === true || o.landAuto === 'on',
       allowFable: o.allowFable === true || o.allowFable === 'on',
-      loadThrottle: o.loadThrottle === true || o.loadThrottle === 'on',
       treeImportBatch: treeBatch(o.treeImportBatch),
       postFindings: parsePostMode(o.postFindings),
       readyFallbackMs: parseReadyFallbackMinutes(o.readyFallbackMinutes) * MIN_MS,
@@ -2410,12 +2409,7 @@ async function claimSlot($: Host, item: QueuedSpawn, label: string, claim = true
     const blocked = resourceBlock(wants, heldResources(live.workers), label)
     // MOD-131 (#219): the workers of each tier running or starting (a spawn's own token is not counted against it)
     const heldByTier = countTiers([...live.workers.map(w => w.spawn.tier), ...[...starting.entries()].filter(([, l]) => l !== label).flatMap(([token]) => startingTiers.get(token) ?? [])])
-    // MOD-252: read lazily, only with loadThrottle on; a loaded machine allows half the slots (at least 1). A running worker is never evicted.
-    const reading = cfg.loadThrottle ? await step(readMachineLoad($)) : undefined
-    const throttled = isLoaded(reading) && throttledSlots(cfg.maxWorkers) < cfg.maxWorkers
-    const slotsNow = throttled ? throttledSlots(cfg.maxWorkers) : cfg.maxWorkers
-    const totalFree = hasSlot(live.workers.length, others.length, slotsNow)
-    const heldByLoad = throttled && !totalFree && hasSlot(live.workers.length, others.length, cfg.maxWorkers) ? heldLoadLine(reading as LoadReading) : undefined
+    const totalFree = hasSlot(live.workers.length, others.length, cfg.maxWorkers)
     // the tier's own cap is what holds it only when the total has room
     const tierHolds = totalFree && tierFull(tier, cfg.maxWorkersByTier, heldByTier)
     if (!blocked && totalFree && !tierHolds) {
@@ -2437,7 +2431,7 @@ async function claimSlot($: Host, item: QueuedSpawn, label: string, claim = true
     if (entered.existing) {
       const kept = entered.existing
       const again = blocked ? resourceDeny(shown, blocked.resource, blocked.holder, kept) : alreadyQueuedDeny(shown, kept.at, kept.position, slotTier, limit, capHeld(kept.position, queue.length))
-      return { deny: heldByLoad && !blocked && !slotTier ? `${again} — ${heldByLoad}` : again }
+      return { deny: again }
     }
     await writeQueue($, entered.queue)
     if (blocked) {
@@ -2446,7 +2440,7 @@ async function claimSlot($: Host, item: QueuedSpawn, label: string, claim = true
     }
     debug($, slotTier ? `queued ${label}: ${heldByTier[slotTier] ?? 0} workers hold the ${cfg.maxWorkersByTier[slotTier]} ${slotTier} slots` : `queued ${label}: ${holders.length} workers hold the ${cfg.maxWorkers} slots`)
     const denyText = queuedDeny(shown, holders, entered.queue.map(q => withRepoName(taskLabel(q.task, q.subtask ?? 'main'), q.repo, sessionRoot)), slotTier, limit, capHeld(queuedIndex(entered.queue, item.task, item.subtask ?? 'main') + 1, entered.queue.length))
-    return { deny: heldByLoad && !slotTier ? `${denyText} — ${heldByLoad}` : denyText }
+    return { deny: denyText }
   })
 }
 
