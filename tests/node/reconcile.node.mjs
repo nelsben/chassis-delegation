@@ -398,3 +398,55 @@ describe('MOD-446: broad overlap, reopened, partly done, titles, confirm line', 
     expect(last({ noMatch: [{ number: 9, title: 'N' }] }, 3).startsWith('--confirm')).toBe(false)
   })
 })
+
+// MOD-541: an epic root is never a live close: its close is printed as two comment lines for a person to run.
+describe('MOD-541: an epic root', () => {
+  const closedSubs = [{ number: 70, title: 'A', state: 'CLOSED' }, { number: 71, title: 'B', state: 'CLOSED' }]
+  const run = (extra = {}) => lib().then(({ reconcileOf }) => reconcileOf({ subs: closedSubs, inFlight: new Set(), merged: [], ...extra }))
+  const epicLine = "# epic #50: all 2 children closed; it closes on the owner's yes"
+  const closeLine = "# gh issue close 50 --repo o/r --comment 'all 2 sub-issues done'"
+  test('a root given epic true and every sub-issue closed gets the two comment lines in the close lines and no live gh issue close line', async () => {
+    const { reconcileText } = await lib()
+    const r = await run({ root: { number: 50, title: 'Epic', state: 'OPEN', epic: true } })
+    expect(r.root).toEqual({ number: 50, title: 'Epic', total: 2, after: [], epic: true })
+    const lines = reconcileText(r, 'o/r', 50).split('\n')
+    expect(lines).toContain(epicLine)
+    expect(lines.indexOf(closeLine)).toBe(lines.indexOf(epicLine) + 1)
+    expect(lines.some(l => l.startsWith('gh issue close 50'))).toBe(false)
+  })
+  test('the row and the counts line are unchanged by epic', async () => {
+    const { reconcileText } = await lib()
+    const root = { number: 50, title: 'Epic', state: 'OPEN' }
+    const plain = reconcileText(await run({ root }), 'o/r', 50).split('\n')
+    const epic = reconcileText(await run({ root: { ...root, epic: true } }), 'o/r', 50).split('\n')
+    expect(epic.slice(0, 2)).toEqual(plain.slice(0, 2))
+    expect(epic[0]).toBe('#50 Epic — open, all 2 sub-issues closed')
+  })
+  test('a root without epic has no epic key and gets its live close line', async () => {
+    const { reconcileText } = await lib()
+    const r = await run({ root: { number: 50, title: 'Epic', state: 'OPEN', epic: false } })
+    expect('epic' in r.root).toBe(false)
+    expect(reconcileText(r, 'o/r', 50)).toContain("\ngh issue close 50 --repo o/r --comment 'all 2 sub-issues done'")
+  })
+  test('a report whose only proposal is an epic root prints no --confirm hint; a plain root does', async () => {
+    const { reconcileText } = await lib()
+    const epic = reconcileText(await run({ root: { number: 50, title: 'Epic', state: 'OPEN', epic: true } }), 'o/r', 50)
+    expect(epic).not.toContain('--confirm')
+    const plain = reconcileText(await run({ root: { number: 50, title: 'Epic', state: 'OPEN' } }), 'o/r', 50)
+    expect(plain.split('\n').at(-1)).toBe('--confirm runs this close in one call')
+  })
+  test('with a live close below the epic root, the hint counts only that close', async () => {
+    const { reconcileText } = await lib()
+    const subs = [{ number: 70, title: 'A', state: 'CLOSED' }, { number: 71, title: 'B', state: 'OPEN' }]
+    const r = await run({ subs, merged: [{ id: 'MOD-2', issue: 71, scope: ['a'] }], root: { number: 50, title: 'Epic', state: 'OPEN', epic: true } })
+    const lines = reconcileText(r, 'o/r', 50).split('\n')
+    expect(lines.at(-1)).toBe('--confirm runs this close in one call')
+    expect(lines).toContain("# epic #50: all 2 children closed; it closes on the owner's yes")
+  })
+  test('a reopened or blocked epic root gives no root and no epic lines', async () => {
+    const { reconcileText } = await lib()
+    const r = await run({ root: { number: 50, title: 'Epic', state: 'OPEN', epic: true, reopened: true } })
+    expect(r.root).toBeUndefined()
+    expect(reconcileText(r, 'o/r', 50)).not.toContain('# epic')
+  })
+})

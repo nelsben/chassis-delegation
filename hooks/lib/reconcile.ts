@@ -21,7 +21,7 @@ export type Reconciled = {
   closedOpen: { number: number; title: string; open: number[] }[]
   noMatch: { number: number; title: string; overlap?: string }[]
   notRead: number[]
-  root?: { number: number; title: string; total: number; after: number[] } // MOD-362
+  root?: { number: number; title: string; total: number; after: number[]; epic?: true } // MOD-362; MOD-541: an epic root is never a live close
 }
 
 /** MOD-362: the comment a close of a parent whose sub-issues are all closed carries (the words a finish writes on an ancestor). */
@@ -83,7 +83,7 @@ export function reconcileOf(o: {
   inFlight: ReadonlySet<number>
   merged: readonly MergedCard[]
   openParents?: ReadonlyMap<number, readonly string[]>
-  root?: { number: number; title: string; state: string; partial?: boolean; reopened?: boolean }
+  root?: { number: number; title: string; state: string; partial?: boolean; reopened?: boolean; epic?: boolean }
 }): Reconciled {
   const out: Reconciled = { done: [], childrenDone: [], cardsDone: [], openCards: [], partlyDone: [], reopened: [], broad: [], closedOpen: [], noMatch: [], notRead: [] }
   const openParents = o.openParents ?? new Map<number, readonly string[]>()
@@ -153,7 +153,7 @@ export function reconcileOf(o: {
     const listed = new Set([...out.done, ...out.childrenDone].map(x => x.number)) // MOD-364: cardsDone and openCards stay open and unlisted, so they block the root
     if (o.subs.every(s => s.state.toUpperCase() === 'CLOSED' || listed.has(s.number))) {
       if (r.reopened === true) out.reopened.push({ number: r.number, title: r.title, why: `all ${o.subs.length} sub-issues closed` }) // MOD-446: listed last
-      else out.root = { number: r.number, title: r.title, total: o.subs.length, after: [...listed].sort((a, b) => a - b) }
+      else out.root = { number: r.number, title: r.title, total: o.subs.length, after: [...listed].sort((a, b) => a - b), ...(r.epic === true ? { epic: true as const } : {}) }
     }
   }
   return out
@@ -175,7 +175,7 @@ const idsOf = (ids: readonly string[]): string => `${ids.slice(0, 3).join(', ')}
 const titleCut = (t: string): string => (t.length > 80 ? `${t.slice(0, 80)}…` : t)
 
 /** MOD-446: the live close lines of a report: done, childrenDone and the root (the commented cardsDone lines are not live). */
-const liveCloses = (r: Reconciled): number => r.done.length + r.childrenDone.length + (r.root ? 1 : 0)
+const liveCloses = (r: Reconciled): number => r.done.length + r.childrenDone.length + (r.root && r.root.epic !== true ? 1 : 0)
 
 /** MOD-446: the last line of a dry run: how many confirm calls the live closes take at the cap; none without a live close. */
 const confirmLine = (n: number, cap: number): string[] => {
@@ -207,11 +207,17 @@ function rowsOf(r: Reconciled, epic?: number): string[] {
   return [...rows, counts]
 }
 
+/** MOD-541: the two comment lines that stand in for an epic root's close: its owner closes it. */
+export const epicLines = (root: { number: number; total: number }, repo: string): string[] => [
+  `# epic #${root.number}: all ${root.total} children closed; it closes on the owner's yes`,
+  `# gh issue close ${root.number} --repo ${repo} --comment '${childrenComment(root.total)}'`,
+]
+
 /** The live close lines for open parents and done-elsewhere issues (MOD-362: sub-issues, then the root), then the commented lines for cardsDone (MOD-364). A no-match row has no close line (MOD-446). */
 const closeLinesOf = (r: Reconciled, repo: string): string[] => [
   ...r.done.map(d => `gh issue close ${d.number} --repo ${repo} --comment '${doneComment(d.card, d.pr)}'`),
   ...r.childrenDone.map(c => `gh issue close ${c.number} --repo ${repo} --comment '${childrenComment(c.total)}'`),
-  ...(r.root ? [`gh issue close ${r.root.number} --repo ${repo} --comment '${childrenComment(r.root.total)}'`] : []),
+  ...(r.root ? (r.root.epic === true ? epicLines(r.root, repo) : [`gh issue close ${r.root.number} --repo ${repo} --comment '${childrenComment(r.root.total)}'`]) : []),
   ...r.cardsDone.map(c => `# gh issue close ${c.number} --repo ${repo} --comment '${cardsComment(c.cards)}'`),
 ]
 

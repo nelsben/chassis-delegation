@@ -130,9 +130,11 @@ describe('MOD-362: an open parent whose sub-issues are all closed', () => {
     })
   let parentTotal = 2
   let ownTotal = 2
+  let second: 'epic' | 'child' = 'epic' // MOD-541: how the root's second read (with `parent`) answers
   const build = (on: any, failOn?: number) => {
     parentTotal = 2
     ownTotal = 2
+    second = 'epic'
     const w = world(on, {
       files: {
         [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], cardDir: 'docs/cards' }),
@@ -143,6 +145,7 @@ describe('MOD-362: an open parent whose sub-issues are all closed', () => {
         if (argv[0] !== 'gh') return undefined
         if (argv[2] === 'view') {
           const n = Number(argv[3])
+          if (n === 60 && argv.at(-1)!.endsWith(',parent')) return { exitCode: 0, stdout: JSON.stringify({ ...JSON.parse(parentView(parentTotal)), ...(second === 'child' ? { parent: { number: 5 } } : {}) }) }
           return { exitCode: 0, stdout: n === 60 ? parentView(parentTotal) : JSON.stringify({ number: n, title: 't', state: 'OPEN', labels: [], body: '', subIssues: { nodes: NODES, totalCount: ownTotal } }) }
         }
         if (argv[2] === 'close' && Number(argv[3]) === failOn) return { exitCode: 1, stdout: '', stderr: 'boom' }
@@ -152,19 +155,21 @@ describe('MOD-362: an open parent whose sub-issues are all closed', () => {
     return w
   }
   const confirm = async ($: any) => String((await $.command.run({ command: 'delegation', args: 'tree reconcile 60 --confirm', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as never)).text)
-  test('the dry run prints both rows and both live close lines and closes nothing', async ($, on) => {
+  test('the dry run prints both rows, the sub-issue live close line and the root two epic comment lines (MOD-541), and closes nothing', async ($, on) => {
     const w = build(on)
     await $.session.start(sessionStart)
     const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 60, reconcile: true } as never))
     expect(out).toContain('#61 Open leaf parent — open, all 2 sub-issues closed')
     expect(out).toContain('#60 Parent story — open, all 2 sub-issues closed once the closes above run')
     expect(out).toContain("gh issue close 61 --repo o/r --comment 'all 2 sub-issues done'")
-    expect(out).toContain("gh issue close 60 --repo o/r --comment 'all 2 sub-issues done'")
+    expect(out).toContain("# epic #60: all 2 children closed; it closes on the owner's yes\n# gh issue close 60 --repo o/r --comment 'all 2 sub-issues done'")
+    expect(out.split('\n').some(l => l.startsWith('gh issue close 60'))).toBe(false)
     expect(out).not.toContain('not planned')
     expect(closes(w)).toEqual([])
   })
-  test('confirm closes the sub-issue, then the parent', async ($, on) => {
+  test('confirm closes the sub-issue, then the parent (its second read answers with a parent: not an epic)', async ($, on) => {
     const w = build(on)
+    second = 'child'
     await $.session.start(sessionStart)
     const out = await confirm($)
     expect(closes(w)).toEqual([
@@ -173,6 +178,7 @@ describe('MOD-362: an open parent whose sub-issues are all closed', () => {
     ])
     expect(out).toContain('closed #61')
     expect(out).toContain('closed #60')
+    expect(w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[2] === 'view' && a[3] === '60').map((a: string[]) => a.at(-1))).toEqual(['number,title,state,labels,body,subIssues,stateReason', 'number,title,state,labels,body,subIssues,parent'])
   })
   test('a failed sub-issue close leaves the parent untried and says so', async ($, on) => {
     const w = build(on, 61)
@@ -314,6 +320,95 @@ describe('MOD-446: a sub-issue reopened by hand', () => {
     const w = reopenedWorld(on)
     await $.session.start(sessionStart)
     await $.command.run({ command: 'delegation', args: 'tree reconcile 50 --confirm', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as never)
+    expect(closes(w)).toEqual([])
+  })
+})
+
+// MOD-541: tree reconcile never closes an epic: the root's close is two comment lines for a person to run.
+describe('MOD-541: an epic root is never closed by reconcile', () => {
+  const EPIC_LINE = "# epic #60: all 2 children closed; it closes on the owner's yes"
+  const CLOSE_LINE = "# gh issue close 60 --repo o/r --comment 'all 2 sub-issues done'"
+  const SECOND = 'number,title,state,labels,body,subIssues,parent'
+  type Opts = { labels?: { name: string }[]; second?: 'epic' | 'child' | 'fail'; openLeaf?: boolean }
+  const build = (on: any, o: Opts = {}) =>
+    world(on, {
+      files: {
+        [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], cardDir: 'docs/cards' }),
+        ...gitCfg('https://github.com/o/r.git'),
+      },
+      run: async (argv: string[]) => {
+        if (argv[0] === 'sleep') return { exitCode: 0, stdout: '' }
+        if (argv[0] !== 'gh') return undefined
+        if (argv[2] === 'view') {
+          const n = Number(argv[3])
+          if (n !== 60) return { exitCode: 0, stdout: JSON.stringify({ number: n, title: 'Leaf', state: 'OPEN', labels: [], body: '', subIssues: { nodes: [{ number: 63, title: 'a', state: 'CLOSED' }], totalCount: 1 } }) }
+          const nodes = o.openLeaf ? [{ number: 61, title: 'Open leaf', state: 'OPEN' }, { number: 62, title: 'Done leaf', state: 'CLOSED' }] : [{ number: 62, title: 'Done leaf', state: 'CLOSED' }, { number: 64, title: 'Done too', state: 'CLOSED' }]
+          const view = { number: 60, title: 'Parent story', state: 'OPEN', labels: o.labels ?? [], body: '', subIssues: { nodes, totalCount: 2 } }
+          if (argv.at(-1) === SECOND) {
+            if (o.second === 'fail') return { exitCode: 1, stdout: '', stderr: 'boom' }
+            return { exitCode: 0, stdout: JSON.stringify({ ...view, ...(o.second === 'child' ? { parent: { number: 5 } } : {}) }) }
+          }
+          return { exitCode: 0, stdout: JSON.stringify(view) }
+        }
+        return { exitCode: 0, stdout: '' }
+      },
+    })
+  const rootViews = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh' && a[2] === 'view' && a[3] === '60')
+  const confirm = async ($: any, args = 'tree reconcile 60 --confirm') => String((await $.command.run(confirmArgs(args) as never)).text)
+  const EPIC = [{ name: 'type:epic' }]
+
+  test('confirm on a root with the type:epic label: no close of it, the two comment lines, and no second view', async ($, on) => {
+    const w = build(on, { labels: EPIC })
+    await $.session.start(sessionStart)
+    const out = await confirm($)
+    expect(closes(w)).toEqual([])
+    expect(out).toContain(`${EPIC_LINE}\n${CLOSE_LINE}`)
+    expect(rootViews(w).length).toBe(1)
+  })
+  test('an unlabelled root with sub-issues is read once more with parent; with no parent it is not closed and the comment lines print', async ($, on) => {
+    const w = build(on, { second: 'epic' })
+    await $.session.start(sessionStart)
+    const out = await confirm($)
+    expect(closes(w)).toEqual([])
+    expect(out).toContain(`${EPIC_LINE}\n${CLOSE_LINE}`)
+    expect(rootViews(w).map((a: string[]) => a.at(-1))).toEqual(['number,title,state,labels,body,subIssues,stateReason', SECOND])
+  })
+  test('with a parent the second read says not an epic: the root is closed as today', async ($, on) => {
+    const w = build(on, { second: 'child' })
+    await $.session.start(sessionStart)
+    const out = await confirm($)
+    expect(closes(w)).toEqual([['gh', 'issue', 'close', '60', '--repo', 'o/r', '--comment', 'all 2 sub-issues done']])
+    expect(out).toContain('closed #60')
+    expect(out).not.toContain('# epic')
+  })
+  test('a second read that fails counts as an epic: the root is not closed', async ($, on) => {
+    const w = build(on, { second: 'fail' })
+    await $.session.start(sessionStart)
+    const out = await confirm($)
+    expect(closes(w)).toEqual([])
+    expect(out).toContain(`${EPIC_LINE}\n${CLOSE_LINE}`)
+  })
+  test('confirm --only 60 on an epic: no close call for it', async ($, on) => {
+    const w = build(on, { labels: EPIC })
+    await $.session.start(sessionStart)
+    const out = await confirm($, 'tree reconcile 60 --confirm --only 60')
+    expect(closes(w)).toEqual([])
+    expect(out).toContain(`${EPIC_LINE}\n${CLOSE_LINE}`)
+  })
+  test('a close below the epic runs as today; the epic itself is left, with its two lines', async ($, on) => {
+    const w = build(on, { labels: EPIC, openLeaf: true })
+    await $.session.start(sessionStart)
+    const out = await confirm($)
+    expect(closes(w)).toEqual([['gh', 'issue', 'close', '61', '--repo', 'o/r', '--comment', 'all 1 sub-issues done']])
+    expect(out).toContain('closed #61')
+    expect(out).toContain(`${EPIC_LINE}\n${CLOSE_LINE}`)
+  })
+  test('the dry run of an epic whose only proposal is the root prints no --confirm hint', async ($, on) => {
+    const w = build(on, { labels: EPIC })
+    await $.session.start(sessionStart)
+    const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 60, reconcile: true } as never))
+    expect(out).toContain(`${EPIC_LINE}\n${CLOSE_LINE}`)
+    expect(out).not.toContain('--confirm')
     expect(closes(w)).toEqual([])
   })
 })
