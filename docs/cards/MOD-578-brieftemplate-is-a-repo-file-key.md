@@ -69,6 +69,16 @@ Read first: the `briefTemplate` entry of `.claude-plugin/plugin.json`; its row i
 
 - See the card body.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs tests/node/nobrieftemplateopt.node.mjs
+- Red test: failed before the change (.delegation/MOD-578/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 16 s
+- Gate node: pass · 2833 pass, 0 fail, 1560 skipped (engine tests: claude plugin test runs them) · 30 s
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 11 s
+- Gate test: pass · 2676 pass, 0 fail, Ran 2676 tests across 150 files. [142.58s] · 3.9 min
+- Test files changed: 3 (tests/configcmd.test.ts, tests/node/nobrieftemplateopt.node.mjs, tests/options.test.ts); tests added: 6
+
 ## Review
 
 Brain review (Opus 5.5): the diff matches the card. briefTemplate leaves the manifest, the config table and the configcmd case; REPO_KEYS, the parser case, mergeConfig, regtypes, register.ts and init.ts are untouched, and RETIRED_REPO_KEYS does not name it. configuration.md row and the 52 to 51 counts carry the card's words; the CHANGELOG Removed entry is word for word. The options.test.ts /config case is deleted; configcmd.test.ts counts move to 51. New node test holds the five assertions. Review 10 confirmed, 1 unverifiable, 1 misreported (the hand-back counted two changed strings in configcmd.test.ts where there are three; the changes themselves are right). Hygiene scan clean.
