@@ -69,6 +69,19 @@ Read first: `Seen`, `seenOf` and the `background` field of `StepRecord` in `hook
 - No existing test is deleted, weakened or inverted
 - The gates pass: validate, node, typecheck, test
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-572/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 15 s
+- Gate node: pass · 2816 pass, 0 fail, 1556 skipped (engine tests: claude plugin test runs them) · 30 s
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 10 s
+- Gate test: pass · 2672 pass, 0 fail, Ran 2672 tests across 150 files. [144.34s] · 3.9 min
+- Test files changed: 2 (tests/node/steps.node.mjs, tests/steps.test.ts); tests added: 2
+- Worker ran:
+  - node suite -> 2816 pass, 0 fail (after the matcher change).
+  - engine test on the new engine test -> passed (MOD-543 verdict row background test).
+
 ## Review
 
 Brain review (Opus 5.5): the diff matches the card. Seen gains background?: number, and seenOf writes it only when above zero, after outside and before partial. stepAfter already sets the count only on a background call. The internals.md sentence and the CHANGELOG Added entry carry the card's words. The node negative check uses `in`, because the kit has no toHaveProperty; that is a fair choice. register.ts is untouched. The hygiene scan is clean. Review: 13 confirmed, 0 refuted, 2 unverifiable (edit order, push state).
