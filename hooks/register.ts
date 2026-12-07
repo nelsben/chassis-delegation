@@ -285,7 +285,7 @@ import {
   outdirRule,
   reviewReadable,
 } from './lib/review'
-import { alreadyQueuedDeny, countTiers, limitSourceText, maxWorkersSourcedText, enqueue, fallbackDelay, fallbackDue, fallbackKind, fallbackRow, hasSlot, isFinalDeny, isQueuedDeny, parseReadyFallbackMinutes, planQueue, promptKey, selfKey, nearOwnPrompt, heldLine, modNotStartedRow, modReadyLine, modStartedRow, queuedDeny, queuedIndex, queuedText, readyCount, readyLine, readyWaitLine, resourceBlock, resourceDeny, runningDeny, startingOthers, tierFree, tierFull, waitedMinutes, waitsText, type FallbackKind, type ResourceWait, type TierCounts, type Wanting } from './lib/scheduler'
+import { alreadyQueuedDeny, countTiers, limitSourceText, maxWorkersSourcedText, enqueue, fallbackDelay, fallbackDue, fallbackKind, fallbackKindOn, fallbackRow, hasSlot, isFinalDeny, isQueuedDeny, parseReadyFallbackMinutes, planQueue, promptKey, selfKey, nearOwnPrompt, heldLine, modNotStartedRow, modReadyLine, modStartedRow, queuedDeny, queuedIndex, queuedText, readyCount, readyLine, readyWaitLine, resourceBlock, resourceDeny, runningDeny, startingOthers, tierFree, tierFull, waitedMinutes, waitsText, type FallbackKind, type ResourceWait, type TierCounts, type Wanting } from './lib/scheduler'
 import {
   aliasOf,
   CLASSIFIER_LABELS,
@@ -2650,10 +2650,15 @@ async function armFallback($: Host): Promise<void> {
 /** MOD-15: what kind of brief a queued row names: the header in its prompt, else the brief file's. */
 async function queuedKind($: Host, q: QueuedSpawn): Promise<FallbackKind> {
   const inline = parseHeader(q.prompt)
-  if (inline) return fallbackKind(inline)
-  const path = findBriefPath(q.prompt)
-  const text = path ? await readText($, path) : undefined
-  return fallbackKind(text !== undefined ? parseHeader(text) : undefined)
+  let kind: FallbackKind
+  if (inline) kind = fallbackKind(inline)
+  else {
+    const path = findBriefPath(q.prompt)
+    const text = path ? await readText($, path) : undefined
+    kind = fallbackKind(text !== undefined ? parseHeader(text) : undefined)
+  }
+  // MOD-470: below 2.1.332 the mod's hooks do not reach a worker it starts, so a worktree row is not the fallback's to start
+  return fallbackKindOn(kind, engineAtLeast(await engineVersionOnce($), REVIEW_SPAWN_MIN))
 }
 
 /**
@@ -2679,7 +2684,7 @@ async function fallbackCheck($: Host): Promise<void> {
       const kind = await queuedKind($, due)
       if (kind !== 'worktree') {
         fallbackSkipped.add(label)
-        debug($, `ready ${label} waited past readyFallbackMinutes; it is a ${kind === 'unknown' ? 'brief the mod could not read' : `repo=${kind} brief`}, so the mod does not start it`)
+        debug($, kind === 'unhooked' ? `ready ${label} waited past readyFallbackMinutes; this engine is below 2.1.332, so the mod does not start it` : `ready ${label} waited past readyFallbackMinutes; it is a ${kind === 'unknown' ? 'brief the mod could not read' : `repo=${kind} brief`}, so the mod does not start it`)
         continue
       }
       const started = await selfSpawnReady($, due, waitedMinutes(readySince.get(label) ?? t, t))
@@ -11301,9 +11306,8 @@ async function prepareSpawn($: Host, o: { briefPath: string; subagentType: strin
  * agent it spawns, so a worker never did; from 2.1.332 the mod's own hooks hear
  * and see an agent the mod starts (MOD-431: the reviewer under reviewSpawn mod),
  * and this function is unchanged. MOD-15: the fallback (selfSpawnReady) starts a
- * ready worktree row the brain left unclaimed; below 2.1.332 that worker runs
- * outside the mod's hooks (no git guard, no effort setting, cost only at the
- * end), from 2.1.332 the hooks reach it (MOD-440). Should the
+ * ready worktree row the brain left unclaimed; below 2.1.332 the fallback
+ * starts nothing (MOD-470), from 2.1.332 the hooks reach it (MOD-440). Should the
  * engine route it back through this plugin's spawn hook, the hook passes it
  * through untouched (it is decided already) and reports the agent id it saw;
  * else the id comes from the call's result, else from `$.agent.list()` (the
@@ -11343,8 +11347,8 @@ async function spawnSelf($: Host, input: { prompt: string; description: string; 
  * readyFallbackMinutes is started the way every queued row was before MOD-12:
  * `spawnSelf` with the row's own prompt and folder, the same tier, budget, slot
  * and record as the brain's spawn, recorded with source `fallback`. Below 2.1.332
- * the worker runs outside the mod's hooks, and the row posted says so; from
- * 2.1.332 the hooks reach it and the row says its hand-back wakes this session. Refused (the engine
+ * it starts nothing (queuedKind says `unhooked`); from 2.1.332 the hooks reach the
+ * worker and the row says its hand-back wakes this session. Refused (the engine
  * busy, a budget spent, work present), nothing starts; a refusal retrying cannot
  * cure took the row off the queue (gateSpawn), and the brain is told. True when started.
  */
@@ -11364,8 +11368,7 @@ async function selfSpawnReady($: Host, head: QueuedSpawn, waited: number): Promi
     return false
   }
   const spawn = await spawnByAgent($, res.agentId)
-  const inHooks = engineAtLeast(await engineVersionOnce($), REVIEW_SPAWN_MIN)
-  await appendRow($, fallbackRow({ label, waited, attempt: spawn?.attempt ?? 1, budget: spawn?.budget ?? cfg.defaultBudget, ...(res.agentId ? { agentId: res.agentId } : {}), ...(spawn?.alias ? { alias: spawn.alias } : {}), ...(inHooks ? { inHooks: true } : {}) }))
+  await appendRow($, fallbackRow({ label, waited, attempt: spawn?.attempt ?? 1, budget: spawn?.budget ?? cfg.defaultBudget, ...(res.agentId ? { agentId: res.agentId } : {}), ...(spawn?.alias ? { alias: spawn.alias } : {}) }))
   return true
 }
 

@@ -307,8 +307,8 @@ describe('MOD-439: the workerSpawn repo key', () => {
     expect(config.workerSpawn).toBeUndefined()
     expect(errors.join('\n')).toContain('workerSpawn: needs brain or mod (ignored)')
   })
-  test('resolves to brain by default', () => {
-    expect(mergeConfig({}, {}, {}).workerSpawn).toBe('brain')
+  test('resolves to mod by default', () => {
+    expect(mergeConfig({}, {}, {}).workerSpawn).toBe('mod')
   })
 })
 

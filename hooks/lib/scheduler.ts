@@ -192,14 +192,22 @@ export const fallbackDelay = (since: number, now: number, minutes: number): numb
  * checkout and `repo=none` has no worktree, so those wait for the brain; a
  * header that could not be read is not guessed at.
  */
-export type FallbackKind = 'worktree' | 'here' | 'none' | 'unknown'
+export type FallbackKind = 'worktree' | 'here' | 'none' | 'unknown' | 'unhooked'
 export const fallbackKind = (header: { repo?: string } | undefined): FallbackKind =>
   header === undefined ? 'unknown' : header.repo === 'here' ? 'here' : header.repo === 'none' ? 'none' : 'worktree'
+
+/**
+ * MOD-470: a worktree row is started by the fallback only where the mod's hooks
+ * reach the worker (`inHooks`: Claude Code 2.1.332 or later); on an older engine
+ * it is `unhooked` and waits for the brain. Every other kind is unchanged.
+ */
+export const fallbackKindOn = (kind: FallbackKind, inHooks: boolean): FallbackKind => (kind === 'worktree' && !inHooks ? 'unhooked' : kind)
 
 const NEVER_STARTS: Readonly<Record<Exclude<FallbackKind, 'worktree'>, string>> = {
   here: 'a repo=here worker shares your checkout, so the mod never starts it',
   none: 'a repo=none worker has no worktree, so the mod never starts it',
   unknown: 'its brief could not be read, so the mod never starts it',
+  unhooked: 'this Claude Code is older than 2.1.332, where a worker the mod starts runs outside its hooks, so the mod does not start it',
 }
 
 /** The ready line of a row the fallback will never start, once it has waited past the timeout: it says how long. */
@@ -207,13 +215,13 @@ export const readyWaitLine = (label: string, task: string, waited: number, kind:
   `${readyLine(label, task)} — waited ${waited} min; ${NEVER_STARTS[kind]}`
 
 /**
- * The row posted when the fallback started a ready worktree row itself. Below
- * Claude Code 2.1.332 it ran outside the mod's hooks and the brain should know
- * what that costs; with `inHooks` (2.1.332 or later) the hooks reach it.
+ * The row posted when the fallback started a ready worktree row itself. The
+ * fallback starts a row only where the mod's hooks reach the worker (MOD-470),
+ * so the row always says its hand-back wakes this session.
  */
-export const fallbackRow = (v: { label: string; waited: number; attempt: number; budget: number; agentId?: string; alias?: string; inHooks?: boolean }): string =>
+export const fallbackRow = (v: { label: string; waited: number; attempt: number; budget: number; agentId?: string; alias?: string }): string =>
   `chassis-delegation: ${v.label} was ready for ${v.waited} min and the brain had not spawned it; the mod started it itself (attempt ${attemptOf(v.attempt, v.budget)}${v.alias ? `, ${v.alias}` : ''}${v.agentId ? `, agent ${v.agentId}` : ''}). ` +
-  (v.inHooks ? 'Its hand-back wakes this session.' : "It runs outside the mod's hooks: no git guard, no effort setting, cost known only at the end.")
+  'Its hand-back wakes this session.'
 
 // ---- MOD-440: a ready worktree row the mod starts at once (workerSpawn mod) ---------------------
 

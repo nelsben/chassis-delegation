@@ -234,7 +234,7 @@ export type Config = {
   review: ReviewMode
   /** MOD-431: who starts the reviewer: the brain (default) or the mod (Claude Code 2.1.332 or later). */
   reviewSpawn: ReviewSpawnMode
-  /** MOD-439: who starts a dispatched worker: the brain (default) or the mod (Claude Code 2.1.332 or later). */
+  /** MOD-439: who starts a dispatched worker: the brain or the mod (default, Claude Code 2.1.332 or later). */
   workerSpawn: WorkerSpawnMode
   /** MOD-21: the reviewer's tier; '' = one below the worker's. */
   reviewTier: Tier | ''

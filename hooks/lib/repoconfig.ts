@@ -140,7 +140,7 @@ export type RepoConfig = {
   reviewTier?: Tier
   /** MOD-431: brain (default) or mod: the mod starts the reviewer itself on Claude Code 2.1.332 or later. */
   reviewSpawn?: ReviewSpawnMode
-  /** MOD-439: brain (default) or mod: the mod starts a dispatched worktree worker itself on Claude Code 2.1.332 or later. */
+  /** MOD-439: brain or mod (default): the mod starts a dispatched worktree worker itself on Claude Code 2.1.332 or later. */
   workerSpawn?: WorkerSpawnMode
   /** MOD-271: the effort a reviewer steps at; "" = the engine's default; unset = medium. */
   reviewEffort?: Effort | ''
@@ -727,7 +727,7 @@ export function mergeConfig(repo: RepoConfig, settings: RepoConfig, user: RepoCo
     review: pick('review', 'on'),
     reviewTier: settings.reviewTier ?? user.reviewTier ?? repo.reviewTier ?? '',
     reviewSpawn: pick('reviewSpawn', 'brain'),
-    workerSpawn: pick('workerSpawn', 'brain'),
+    workerSpawn: pick('workerSpawn', 'mod'),
     reviewEffort: pick('reviewEffort', DEFAULT_REVIEW_EFFORT),
     explore: pick('explore', DEFAULT_EXPLORE),
     maxFrontierShare: pick('maxFrontierShare', 0),

@@ -3,7 +3,7 @@
 import { expect, describe } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import { test } from './harness'
-import { world, sessionStart, spawnInput, turnInput, ROOT } from './harness'
+import { world, sessionStart, spawnInput, turnInput, composeInput, ROOT } from './harness'
 import { FIXTURE_CARD, FIXTURE_CARD_NAME } from './fixtures/sample-card'
 
 const TOOL = 'mcp__chassis-delegation__dispatch'
@@ -37,6 +37,16 @@ describe('MOD-439: workerSpawn mod', () => {
     expect(w.spawns[0]).toMatchObject({ cwd: `${ROOT}-BE-101`, model: 'opus' })
     const recs = (w.store.get(`delegation.tasks.BE-101@${ROOT}`) ?? []) as Record<string, unknown>[]
     expect(recs[0]).toMatchObject({ attempt: 1, kind: 'spawn', agentId: 'agent-318', startedBy: 'mod' })
+  })
+
+  test('MOD-470: with no workerSpawn set anywhere, at 2.1.332, a real dispatch of a worktree card answers 4. started with the agent id', BRIEFS, async ($, on) => {
+    on('session.version' as never, (() => ({ value: { version: '2.1.332' } })) as never)
+    const w = world(on as never, { files: cardFiles(), dirs: cardDirs, run: () => undefined, agentId: 'agent-318', store: offered })
+    await $.session.start(sessionStart)
+    const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
+    expect(text).toContain(`${STARTED} · agent agent-318`)
+    expect(text).not.toContain(SPAWN_BLOCK)
+    expect(w.spawns).toHaveLength(1)
   })
 
   test('brain at 2.1.332: the dispatch answers with the spawn block and calls no spawn', BRIEFS, async ($, on) => {
@@ -104,6 +114,8 @@ describe('MOD-440 (#635): a ready worktree row is started by the mod under worke
   const records = (w: { store: Map<string, unknown> }, task: string) => (w.store.get(`delegation.tasks.${task}@${ROOT}`) ?? []) as Record<string, unknown>[]
   const rows = (w: { appended: { text: string }[] }) => w.appended.map(a => a.text).join('\n')
   const OPTS = (mode: string) => ({ options: { maxWorkers: 1, workerSpawn: mode } })
+  // MOD-470: `brain` through the options means "not set" (the default is mod), so brain is said in the repo file
+  const BRAIN_REPO = { [`${ROOT}/.chassis-delegation.json`]: '{"workerSpawn":"brain"}' }
 
   /** A runs, B waits behind the one slot; A's hand-back frees it. */
   const handBackA = async ($: Tester, w: { state: Map<string, unknown> }) => {
@@ -135,7 +147,7 @@ describe('MOD-440 (#635): a ready worktree row is started by the mod under worke
 
   test('brain at 2.1.332: the verdict row carries today\'s ready line and nothing is started before readyFallbackMinutes', OPTS('brain'), async ($, on) => {
     on('session.version' as never, (() => ({ value: { version: '2.1.332' } })) as never)
-    const w = world(on as never, { listAgents: true })
+    const w = world(on as never, { listAgents: true, files: BRAIN_REPO })
     await $.session.start(sessionStart)
     await handBackA($, w)
     expect(rows(w)).toContain('ready: T-2 — run its spawn block (/dispatch T-2 prints it again)')
@@ -168,9 +180,9 @@ describe('MOD-440 (#635): a ready worktree row is started by the mod under worke
     expect(w.spawns).toHaveLength(1)
   })
 
-  test('the fallback row at 2.1.332 says its hand-back wakes this session', { options: { maxWorkers: 1, workerSpawn: 'brain', readyFallbackMinutes: 1 } }, async ($, on) => {
+  test('the fallback row at 2.1.332 with workerSpawn brain says its hand-back wakes this session', { options: { maxWorkers: 1, readyFallbackMinutes: 1 } }, async ($, on) => {
     on('session.version' as never, (() => ({ value: { version: '2.1.332' } })) as never)
-    const w = world(on as never, { listAgents: true })
+    const w = world(on as never, { listAgents: true, files: BRAIN_REPO })
     await $.session.start(sessionStart)
     await handBackA($, w)
     await w.clock.advance(60_000)
@@ -178,6 +190,19 @@ describe('MOD-440 (#635): a ready worktree row is started by the mod under worke
     const row = w.appended.map(a => a.text).find(t => t.includes('the mod started it itself')) ?? ''
     expect(row.endsWith('Its hand-back wakes this session.')).toBe(true)
     expect(row).not.toContain("outside the mod's hooks")
+  })
+
+  test('MOD-470: with no engine version set a ready worktree row left unclaimed starts no worker, posts no fallback row, and its ready line says why', { options: { maxWorkers: 1, readyFallbackMinutes: 1 } }, async ($, on) => {
+    const w = world(on as never, { listAgents: true, files: BRAIN_REPO })
+    await $.session.start(sessionStart)
+    await handBackA($, w)
+    await w.clock.advance(2 * 60_000)
+    expect(w.spawns).toHaveLength(1)
+    expect(rows(w)).not.toContain('the mod started it itself')
+    expect(queueOf(w).map(q => q.task)).toEqual(['T-2'])
+    const state = String((await $.prompt.compose(composeInput(['Agent']))).sections.find(x => x.id === 'chassis-delegation:state')?.text ?? '')
+    const line = state.split('\n').find(l => l.includes('- ready: T-2')) ?? ''
+    expect(line.endsWith('waited 2 min; this Claude Code is older than 2.1.332, where a worker the mod starts runs outside its hooks, so the mod does not start it')).toBe(true)
   })
 })
 

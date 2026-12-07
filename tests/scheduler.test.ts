@@ -2,7 +2,7 @@ import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
 import * as sched from '../hooks/lib/scheduler'
 import { mergeConfig, parseRepoConfig, settingsLayer } from '../hooks/lib/repoconfig'
-import { startingOthers, hasSlot, queuedDeny, isQueuedDeny, alreadyQueuedDeny, alreadyQueuedPart, enqueue, dequeue, promptKey, queuedText, parseMaxWorkers, readyCount, readyLine, runningDeny, parseReadyFallbackMinutes, DEFAULT_READY_FALLBACK_MINUTES, fallbackDue, fallbackDelay, fallbackKind, readyWaitLine, fallbackRow, modReadyLine, modStartedRow, modNotStartedRow, limitSourceText, maxWorkersSourcedText } from '../hooks/lib/scheduler'
+import { startingOthers, hasSlot, queuedDeny, isQueuedDeny, alreadyQueuedDeny, alreadyQueuedPart, enqueue, dequeue, promptKey, queuedText, parseMaxWorkers, readyCount, readyLine, runningDeny, parseReadyFallbackMinutes, DEFAULT_READY_FALLBACK_MINUTES, fallbackDue, fallbackDelay, fallbackKind, fallbackKindOn, readyWaitLine, fallbackRow, modReadyLine, modStartedRow, modNotStartedRow, limitSourceText, maxWorkersSourcedText } from '../hooks/lib/scheduler'
 
 const item = (task: string) => ({ prompt: `Your brief is the file /s/briefs/${task}.brief.md.`, description: task, subagentType: 'backend', task, at: 1 })
 
@@ -131,22 +131,25 @@ describe('MOD-15: a ready row the brain leaves unclaimed', () => {
     expect(readyWaitLine('T-8', 'T-8', 12, 'here')).toBe('ready: T-8 — run its spawn block (/dispatch T-8 prints it again) — waited 12 min; a repo=here worker shares your checkout, so the mod never starts it')
     expect(readyWaitLine('T-1/ui', 'T-1', 3, 'none')).toContain('waited 3 min; a repo=none worker has no worktree')
     expect(readyWaitLine('T-8', 'T-8', 3, 'unknown')).toContain('its brief could not be read')
+    expect(readyWaitLine('T-9', 'T-9', 12, 'unhooked').endsWith('waited 12 min; this Claude Code is older than 2.1.332, where a worker the mod starts runs outside its hooks, so the mod does not start it')).toBe(true)
   })
 
-  test('the row after a fallback spawn says it ran outside the mod hooks and what that costs', () => {
+  test("below the engine floor a worktree row is 'unhooked'; every other kind is unchanged", () => {
+    expect(fallbackKindOn('worktree', false)).toBe('unhooked')
+    expect(fallbackKindOn('worktree', true)).toBe('worktree')
+    for (const k of ['here', 'none', 'unknown'] as const) {
+      expect(fallbackKindOn(k, false)).toBe(k)
+      expect(fallbackKindOn(k, true)).toBe(k)
+    }
+  })
+
+  test('the row after a fallback spawn says its hand-back wakes this session and never that it runs outside the hooks', () => {
     const row = fallbackRow({ label: 'T-9', waited: 10, attempt: 1, budget: 3, agentId: 'agent-3', alias: 'sonnet' })
     expect(row).toBe(
-      "chassis-delegation: T-9 was ready for 10 min and the brain had not spawned it; the mod started it itself (attempt 1/3, sonnet, agent agent-3). It runs outside the mod's hooks: no git guard, no effort setting, cost known only at the end.",
+      'chassis-delegation: T-9 was ready for 10 min and the brain had not spawned it; the mod started it itself (attempt 1/3, sonnet, agent agent-3). Its hand-back wakes this session.',
     )
-    expect(fallbackRow({ label: 'T-9', waited: 10, attempt: 2, budget: 3 })).toContain('(attempt 2/3)')
-  })
-
-  test('with inHooks the row ends Its hand-back wakes this session. and does not say it runs outside the hooks', () => {
-    const row = fallbackRow({ label: 'T-9', waited: 10, attempt: 1, budget: 3, agentId: 'agent-3', alias: 'sonnet', inHooks: true })
-    expect(row.endsWith('Its hand-back wakes this session.')).toBe(true)
     expect(row).not.toContain("outside the mod's hooks")
-    expect(row).toBe('chassis-delegation: T-9 was ready for 10 min and the brain had not spawned it; the mod started it itself (attempt 1/3, sonnet, agent agent-3). Its hand-back wakes this session.')
-    expect(fallbackRow({ label: 'T-9', waited: 10, attempt: 1, budget: 3, inHooks: false })).toContain("outside the mod's hooks")
+    expect(fallbackRow({ label: 'T-9', waited: 10, attempt: 2, budget: 3 })).toContain('(attempt 2/3)')
   })
 
   test('the mod-start texts are pinned', () => {

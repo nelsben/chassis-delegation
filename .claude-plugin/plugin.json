@@ -397,7 +397,7 @@
     "workerSpawn": {
       "type": "string",
       "title": "Worker start (brain | mod)",
-      "description": "Who starts a dispatched worker. brain (the default): dispatch prints the worker's Agent call for the brain to make. mod: on Claude Code 2.1.332 or later a real dispatch of a worktree card starts the worker itself and answers with its agent id; repo=here, repo=none, a dry run, a queued card, an older engine, an unreadable version or a refused start keep the Agent call. A value here wins over the repo file (.chassis-delegation.json)",
+      "description": "Who starts a dispatched worker. mod (the default): on Claude Code 2.1.332 or later a real dispatch of a worktree card starts the worker itself and answers with its agent id; repo=here, repo=none, a dry run, a queued card, an older engine, an unreadable version or a refused start keep the Agent call. brain: dispatch prints the worker's Agent call for the brain to make. brain here means not set; to keep the brain's call, put \"workerSpawn\": \"brain\" in the repo file (.chassis-delegation.json)",
       "options": [
         "brain",
         "mod"
@@ -426,7 +426,7 @@
     "readyFallbackMinutes": {
       "type": "number",
       "title": "Ready fallback minutes",
-      "description": "A queued row the mod said ready: for that the brain has not spawned after this many minutes is started by the mod itself, but only a worktree brief (repo=here and repo=none always wait for the brain, and the ready line says how long). Below Claude Code 2.1.332 a mod-started worker runs outside the mod's hooks (no git guard, no effort setting, cost known only at the end); from 2.1.332 the hooks reach it. With workerSpawn mod a ready worktree row is started at once, not after this wait. 0 = off",
+      "description": "A queued row the mod said ready: for that the brain has not spawned after this many minutes is started by the mod itself, but only a worktree brief (repo=here and repo=none always wait for the brain, and the ready line says how long), and only on Claude Code 2.1.332 or later, where the mod's hooks reach a worker it starts; on an older engine the row waits for the brain. With workerSpawn mod (the default) a ready worktree row is started at once, not after this wait. 0 = off",
       "default": 10
     },
     "waitStallMin": {
