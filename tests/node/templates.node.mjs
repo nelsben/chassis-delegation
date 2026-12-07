@@ -60,9 +60,9 @@ describe('5C: hooks/templates/brief.md is repo-neutral', () => {
     }
   })
 
-  test('GH-20: it says to save the red output before any source change, a NEW file per attempt, and to name it red= in the report', () => {
+  test('GH-20: it says to save the red output before any source change, one proof of red per task, and to name it red= in the report', () => {
     const t = read('hooks/templates/brief.md')
-    for (const want of ['before you change any source', '.delegation/{{id}}/red-<attempt>.txt', 'make the folder', 'gitignored', 'the verifier reads the tree, not git', 'NEW file', 'red=<path>']) {
+    for (const want of ['before you change any source', '.delegation/{{id}}/red-<attempt>.txt', 'make the folder', 'gitignored', 'the verifier reads the tree, not git', 'one proof of red per task', 'red=<path>']) {
       expect(t.includes(want)).toBe(true)
     }
     const reportLine = t.split('\n').find(l => l.startsWith('[[report v=1 task={{id}}')) ?? ''
