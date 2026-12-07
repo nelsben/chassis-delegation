@@ -24,7 +24,6 @@ export type StateSnapshot = {
   /** MOD-4: owed tasks checked and older than 24 hours: counted on one line, not printed. */
   owedOlder?: string[]
   debrief?: { at: number; agentId?: string; path?: string; finishedAt?: number }
-  eval?: { tier: string; sha: string; pass?: number; total?: number; at: number; running?: boolean; agentId?: string }
   /** PRs the workers' reports named. */
   prs: string[]
   /** MOD-31: a debrief's post-findings question is waiting for the person's answer. */
@@ -106,7 +105,7 @@ export const stamp = (ms: number): string => `${new Date(ms).toISOString().slice
  * The state, one line per fact, `HEADER` first, at most 40 lines: running
  * workers, pending verdicts, queued spawns and what is owed come first (they
  * are what the brain acts on), then the last 5 verdicts, then the last debrief
- * and eval and the PRs reports named.
+ * and the PRs reports named.
  */
 export function renderState(s: StateSnapshot, reserve = 0): string[] {
   const live = [
@@ -123,13 +122,6 @@ export function renderState(s: StateSnapshot, reserve = 0): string[] {
     ...(s.debrief
       ? [`- last debrief: ${stamp(s.debrief.at)}${s.debrief.agentId ? ` agent ${s.debrief.agentId}` : ''} — ${s.debrief.path ?? (s.debrief.finishedAt ? 'finished' : 'running')}`]
       : []),
-    ...(s.eval
-      ? [
-          s.eval.running
-            ? `- eval running: ${s.eval.tier} at ${s.eval.sha.slice(0, 8)}${s.eval.agentId ? ` agent ${s.eval.agentId}` : ''}`
-            : `- last eval: ${s.eval.tier} ${s.eval.pass ?? '?'}/${s.eval.total ?? '?'} at ${s.eval.sha.slice(0, 8)} (${stamp(s.eval.at)})`,
-        ]
-      : []),
     ...(s.prs.length > 0 ? [`- PRs named in reports: ${s.prs.join(', ')}`] : []),
   ]
   const room = MAX_LINES - 1 - reserve - tail.length
@@ -145,7 +137,7 @@ export const appendInstructions = (existing: string | undefined, block: string):
 /** What a compaction is told to keep: KEEP VERBATIM, the release recipe pointer, the state. */
 export function compactBlock(s: StateSnapshot, scratchpad?: string): string {
   const recipe = scratchpad ? [`Release recipe: the FOLDnn scripts in ${scratchpad}`] : []
-  const state = isEmptyState(s) && (s.proposalsOpen ?? 0) === 0 && s.recent.length === 0 && !s.debrief && !s.eval ? [`${HEADER} nothing running, nothing owed.`] : renderState(s)
+  const state = isEmptyState(s) && (s.proposalsOpen ?? 0) === 0 && s.recent.length === 0 && !s.debrief ? [`${HEADER} nothing running, nothing owed.`] : renderState(s)
   return [KEEP_VERBATIM, ...recipe, ...state].join('\n')
 }
 

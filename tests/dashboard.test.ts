@@ -27,7 +27,6 @@ const items: BandItem[] = [
   { kind: 'running', task: 'BE-1', tier: 'frontier', alias: 'opus', at: NOW - 65_000, phase: 'verifying' },
   { kind: 'decision', task: 'OPS-230', text: 'refuted on scope · resume advised', next: 'resume agent=a9 — SendMessage it the verifier lines below' },
   { kind: 'queued', task: 'BE-301', position: 1 },
-  { kind: 'eval-failed', tier: 'T1', pass: 61, total: 63, at: NOW - 1000, sha: 'abcdef12' },
   { kind: 'runner', what: 'debrief', at: NOW - 30_000 },
 ]
 
@@ -42,13 +41,14 @@ describe('4A: the band lines', () => {
       '▸ BE-1    · frontier/opus   · 01:05 · $–    · verifying',
       '▸ OPS-230 · refuted on scope · resume advised',
       '▸ queued: BE-301 (pos 1)',
-      '▸ eval T1 61/63 — see transcript',
       '▸ debrief running · 00:30',
     ])
   })
-  test('the eval-failed line carries a clear', () => {
-    const lines = bandLines(items, NOW, 100)
-    expect(lines.filter(l => l.clear).map(l => l.key)).toEqual(['eval-failed'])
+  test('MOD-520: an owed item of the removed kind eval-failed, saved by an older version, is passed over', () => {
+    const old = { kind: 'eval-failed', tier: 'T1', pass: 61, total: 63, at: NOW - 1000, sha: 'abcdef12' } as unknown as BandItem
+    const withOld = [...items.slice(0, 2), old, ...items.slice(2)]
+    expect(bandLines(withOld, NOW, 100).map(l => l.text)).toEqual(bandLines(items, NOW, 100).map(l => l.text))
+    expect(openItemLines(withOld, NOW)).toEqual(openItemLines(items, NOW))
   })
   test('sized to the band: a long line is cut with an ellipsis', () => {
     const lines = bandLines(items.slice(0, 1), NOW, 20)
@@ -72,18 +72,19 @@ describe('4A: the band lines', () => {
 
 describe('4B: the pane', () => {
   test('six blocks, each a heading, one number line and a series', () => {
-    const cur = { ...emptyMetrics(NOW), dispatches: 3, verdicts: { consistent: 4, unverified: 1, refuted: 2, falseRefuted: 1 }, spawns: { haiku: 1, sonnet: 4, opus: 2 }, escalations: { resume: 1, respawn: 0 }, debriefs: 1, evals: { run: 2, failed: 1 }, compactions: 2, usd: 4.21, consistentBy: { haiku: 0, sonnet: 3, opus: 1 } }
+    const cur = { ...emptyMetrics(NOW), dispatches: 3, verdicts: { consistent: 4, unverified: 1, refuted: 2, falseRefuted: 1 }, spawns: { haiku: 1, sonnet: 4, opus: 2 }, escalations: { resume: 1, respawn: 0 }, debriefs: 1, compactions: 2, usd: 4.21, consistentBy: { haiku: 0, sonnet: 3, opus: 1 } }
     const blocks = blocksFor({ history: [emptyMetrics(1), cur], current: cur, rateLimits: [{ kind: 'five_hour', percentUsed: 37 }], owedRows: ['debrief 14:02 — /h/d.json'] })
     expect(blocks.map(b => b.heading)).toEqual(['Steps saved', 'Verdicts', 'Tiers', 'Owed work that ran itself', 'Compaction', 'Spend'])
     expect(blocks.map(b => b.number)).toEqual([
       '3 dispatches · ~30 hand steps saved',
       '4 consistent · 1 unverified · 2 refuted (1 false)',
       'haiku 1 · sonnet 4 · opus 2 · resume 1 · respawn 0',
-      '1 debrief · 2 evals (1 failed)',
+      '1 debrief',
       '2 compactions served, state block attached',
       '$4.21 on workers · five_hour window 37%',
     ])
     expect(blocks[3]?.detail).toEqual(['debrief 14:02 — /h/d.json'])
+    expect(blocks[3]?.alt).toBe('debriefs per session')
     expect(blocks.every(b => b.series.length === 2)).toBe(true)
     expect(blocks[0]?.series).toEqual([0, 3])
   })
@@ -93,7 +94,6 @@ describe('4B: the pane', () => {
       'BE-1: verifying frontier/opus 01:05 — the verdict lands on its own',
       'OPS-230: resume agent=a9 — SendMessage it the verifier lines below',
       'BE-301: queued (position 1) — starts when a worker slot frees',
-      'eval T1 61/63 at abcdef12: read the failing names in the transcript, then press clear in the band',
       'debrief: running 00:30 — nothing to do',
     ])
   })
@@ -164,23 +164,22 @@ describe('3D: the status tool', () => {
     expect(STATUS_TOOL_NAME).toBe('mcp__chassis-delegation__status')
     expect(Object.keys(STATUS_TOOL.inputSchema.properties)).toEqual(['open'])
   })
-  test('the compose section, then the last 10 verdicts and the last eval and debrief rows', () => {
+  test('the compose section, then the last 10 verdicts and the last debrief row', () => {
     const verdicts = Array.from({ length: 12 }, (_, i) => `chassis-delegation: T-${i} attempt 1/3 consistent · sonnet · next=accept`)
-    const text = statusToolText('Delegation state (chassis-delegation):\n- running: X', { verdicts, eval: 'T1 63/63 at abcdef12 (2026-10-03 14:00Z)', debrief: '2026-10-03 14:00Z — /h/d.json' })
+    const text = statusToolText('Delegation state (chassis-delegation):\n- running: X', { verdicts, debrief: '2026-10-03 14:00Z — /h/d.json' })
     const lines = text.split('\n')
     expect(lines.slice(0, 2)).toEqual(['Delegation state (chassis-delegation):', '- running: X'])
     expect(lines).toContain('Last 10 verdicts:')
     expect(lines.filter(l => l.startsWith('- chassis-delegation: T-'))).toHaveLength(10)
     expect(lines).toContain('- chassis-delegation: T-11 attempt 1/3 consistent · sonnet · next=accept')
     expect(lines).not.toContain('- chassis-delegation: T-1 attempt 1/3 consistent · sonnet · next=accept')
-    expect(lines).toContain('Last eval: T1 63/63 at abcdef12 (2026-10-03 14:00Z)')
+    expect(lines.some(l => l.startsWith('Last eval'))).toBe(false)
     expect(lines).toContain('Last debrief: 2026-10-03 14:00Z — /h/d.json')
   })
   test('nothing running or owed still answers', () => {
     expect(statusToolText(undefined, { verdicts: [] }).split('\n')).toEqual([
       'Delegation state (chassis-delegation): nothing running, nothing owed.',
       'Last 10 verdicts: none this session',
-      'Last eval: none',
       'Last debrief: none this session',
     ])
   })
