@@ -82,6 +82,18 @@ Nothing beyond the order of the deletions.
 - The hand-back states the size of `hooks/register.ts` in bytes before and after.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/options.test.ts: /delegation config probeModels on answers that there is no option "probeModels"
+- Red test: failed before the change (.delegation/MOD-497/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2511 pass, 0 fail, 1308 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2437 pass, 0 fail, Ran 2437 tests across 132 files. [97.32s] · 1.6 min · verify pass reused at merge
+- Test files changed: 4 (tests/configcmd.test.ts, tests/live.test.ts, tests/options.test.ts, tests/watch.test.ts); tests added: 2
+- Worker ran:
+  - `claude plugin test` takes a folder, not a file, so I could not run one test file alone and ran the whole suite each time (about 90 s) -> the first full run sho
+
 ## Review
 
 Brain review (Fable 5.2): read the diff stat (12 files, +18/−157) and every added line in the largest file: two import lines shortened and two headings reworded, nothing else added. The Removed line sits under Unreleased. Review: 20 confirmed, 0 refuted, 2 unverifiable (the order of the worker's runs, which git cannot show). Worker choice accepted: a describe title trimmed to match what is left. The largest file went from 714,140 to 712,469 bytes.
