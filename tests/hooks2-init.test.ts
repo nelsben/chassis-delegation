@@ -130,25 +130,38 @@ describe('5D: the git guard on Bash', () => {
   })
 })
 
-describe('5B: /delegation init and the init tool', () => {
+describe('5B: /delegation setup --scaffold', () => {
   const delegation = (args: string) => ({ command: 'delegation', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } }) as never
 
-  test('init writes the four files and says so; a second init overwrites nothing', async ($, on) => {
+  test('setup --scaffold writes the four files where a check fails; a second run overwrites nothing', async ($, on) => {
     const w = world(on, { files: { [`${ROOT}/.gitignore`]: 'node_modules/\n' } })
     await $.session.start(sessionStart)
     expect(w.commands).toContain('delegation')
-    expect(w.tools).toContain('init')
-    const out = await $.command.run(delegation('init'))
+    expect(w.tools).not.toContain('init')
+    expect(w.tools).toHaveLength(9)
+    const out = await $.command.run(delegation('setup --scaffold'))
+    expect(out.text).toContain('✗ ')
+    expect(out.text).toContain(`chassis-delegation scaffold in ${ROOT}:`)
     expect(out.text).toContain(`wrote ${ROOT}/agents/tasks/README.md`)
     expect(out.text).toContain(`wrote ${ROOT}/agents/tasks/OPS-000-sample.md`)
     expect(out.text).toContain(`wrote ${ROOT}/.chassis-delegation.json`)
     expect(w.files.get(`${ROOT}/.gitignore`)).toBe('node_modules/\n.delegation/\n')
     expect(w.files.get(`${ROOT}/agents/tasks/OPS-000-sample.md`)).toContain('status: template')
     w.files.set(`${ROOT}/agents/tasks/README.md`, 'mine')
-    const again = await $.tool.call({ tool: 'mcp__chassis-delegation__init' } as never)
+    const again = await $.tool.call({ tool: 'mcp__chassis-delegation__setup', scaffold: true } as never)
     expect(resultText(again)).toContain(`left ${ROOT}/agents/tasks/README.md (exists; never overwritten)`)
     expect(w.files.get(`${ROOT}/agents/tasks/README.md`)).toBe('mine')
     expect(w.files.get(`${ROOT}/.gitignore`)).toBe('node_modules/\n.delegation/\n')
+  })
+
+  test('/delegation init and /delegation init <path> only point at setup --scaffold and write nothing', async ($, on) => {
+    const w = world(on, { files: { [`${ROOT}/.gitignore`]: 'node_modules/\n' } })
+    await $.session.start(sessionStart)
+    const before = new Map(w.files)
+    const POINTER = 'init has folded into setup: /delegation setup --scaffold [path] writes the same files'
+    expect((await $.command.run(delegation('init'))).text).toBe(POINTER)
+    expect((await $.command.run(delegation('init /other'))).text).toBe(POINTER)
+    expect(w.files).toEqual(before)
   })
 
   const localCardsLine = (ignored: boolean): TestBody => async ($, on) => {
@@ -165,7 +178,7 @@ describe('5B: /delegation init and the init tool', () => {
     const files = { [`${ROOT}/package.json`]: '{"scripts":{"test":"node --test"}}', '/usr/bin/git': '', '/usr/bin/node': '', '/usr/bin/npm': '' }
     const w = world(on, { run: ignoredWhen(ignored), files, dirs: { [ROOT]: ['package.json'] } })
     await $.session.start(sessionStart)
-    const init = String((await $.command.run(delegation('init'))).text)
+    const init = String((await $.command.run(delegation('setup --scaffold'))).text)
     const setup = String((await $.command.run(delegation('setup'))).text)
     expect(init.includes(LINE)).toBe(ignored)
     expect(setup.includes(LINE)).toBe(ignored)
@@ -285,10 +298,10 @@ describe('5B: /delegation init and the init tool', () => {
     const rel = resultText(await $.tool.call({ tool: 'mcp__chassis-delegation__setup', path: 'other' } as never))
     expect(rel).toContain('not an absolute path')
     expect(rel.trim().split('\n').length).toBe(1)
-    const none = resultText(await $.tool.call({ tool: 'mcp__chassis-delegation__init', path: '/nowhere' } as never))
+    const none = resultText(await $.tool.call({ tool: 'mcp__chassis-delegation__setup', path: '/nowhere', scaffold: true } as never))
     expect(none).toContain('is not a git checkout')
     expect([...w.files.keys()].filter(k => k.startsWith('/nowhere') || k.startsWith(`${ROOT}/`))).toEqual([])
-    const viaInit = resultText(await $.tool.call({ tool: 'mcp__chassis-delegation__init', path: '/other' } as never))
+    const viaInit = resultText(await $.tool.call({ tool: 'mcp__chassis-delegation__setup', path: '/other', scaffold: true } as never))
     expect(viaInit).toContain('left /other/.chassis-delegation.json (exists; never overwritten)')
   })
 

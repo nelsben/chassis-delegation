@@ -60,7 +60,7 @@ describe('5B: /delegation init scaffolds a repo that lacks the files', () => {
   })
   test('with a pending-update flag, init ends with the restart note; without, it does not', () => {
     const plan = initPlan(R, {})
-    const note = 'If Claude Code says an update is pending, restart the session once before dispatching; init itself needs no re-run.'
+    const note = 'If Claude Code says an update is pending, restart the session once before dispatching; the scaffold itself needs no re-run.'
     expect(initText(R, plan, {}, true).endsWith(note)).toBe(true)
     expect(initText(R, plan).includes('restart the session')).toBe(false)
   })

@@ -23,16 +23,16 @@ Load the mod, and what `/delegation setup` checks.
 
 3. **Restart Claude Code** after the flag or the setting.
 4. **Run `/delegation setup`** in your repo. It writes nothing until required
-   checks hold (see [Setup](#setup)). `/delegation init` is the bare scaffold.
+   checks hold (see [Setup](#setup)). `/delegation setup --scaffold` writes the scaffold even where a required check fails.
    Either adds these and never overwrites a file:
    - `agents/tasks/README.md`;
-   - `agents/tasks/OPS-000-sample.md` (bare init only);
+   - `agents/tasks/OPS-000-sample.md` (`--scaffold` only);
    - `.chassis-delegation.json`, every key with its default and a `_comment` (setup fills `gateMap`, `baseRef`, `cardDir`);
    - a `.delegation/` line in `.gitignore`.
 
    If an update is pending, restart once.
 
-In a plugin repo (`.claude-plugin/plugin.json`), init puts cards under
+In a plugin repo (`.claude-plugin/plugin.json`), the scaffold puts cards under
 `docs/cards/` and writes `"cardDir": "docs/cards"`, since the engine reads every
 `agents/*.md` as a subagent. `--replay` reads `agents/tasks/` at the base commit.
 
@@ -68,7 +68,7 @@ Advice (never blocks):
 
 Work view (`/delegation work`, read-only): one `gh issue list --repo <owner/repo> --state all --limit 300 --json number,title,state,labels,parent`, run when the command is first used and kept five minutes (`/delegation work refresh` reads again). Nothing is written.
 
-Tree (advice, never blocks; read-only `gh label list` and `gh issue list` reads of the origin repo, run by `/delegation setup` and the `setup` tool, not by `/delegation init`). When `gh` is not on PATH, origin is not a GitHub remote or a read fails, setup prints `tree checks skipped: <reason>` and nothing else changes:
+Tree (advice, never blocks; read-only `gh label list` and `gh issue list` reads of the origin repo, run by `/delegation setup` and the `setup` tool). When `gh` is not on PATH, origin is not a GitHub remote or a read fails, setup prints `tree checks skipped: <reason>` and nothing else changes:
 
 - the six labels `type:feature`, `type:epic`, `type:story`, `type:task`, `type:bug`, `type:spike` exist; each missing one gets `gh label create type:<x> --repo <owner/repo>`;
 - the `project` option is set (or the repo file says `none`); else `/delegation config project <owner>/<number>`;
@@ -77,7 +77,7 @@ Tree (advice, never blocks; read-only `gh label list` and `gh issue list` reads 
 
 Once required checks hold, setup:
 
-1. runs init (no sample card);
+1. writes the scaffold (no sample card);
 2. writes `.chassis-delegation.json` with `gateMap: {"test": "<detected>"}`; an existing config stays;
 3. writes `spendByTier`: economy 5, standard 15, frontier 35 if a gate command starts with `sf` or `sfdx` or names `deploy`, `--target-org`, `gcloud`, `aws`, `az` or `terraform`; else 3, 10, 25;
 4. prints a `config:` line per key set (`gateMap.test`, `baseRef`, `cardDir`, `spendByTier`);

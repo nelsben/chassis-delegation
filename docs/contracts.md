@@ -420,7 +420,7 @@ or a sha that resolves; the gate runs on the tree as it stands, the clean-tree r
 
 The verifier tells a path the worker wrote (its write log) from one a sibling or the brain changed, and lists the latter without judging them; still commit or stash an accepted repo=here card's files before the next hand-back,
 or add them to `ignore`. For a nested child repo, start the session in the child; the mod reads only
-`<root>/.chassis-delegation.json`, so `/delegation init` there writes the child's own files.
+`<root>/.chassis-delegation.json`, so `/delegation setup --scaffold` there writes the child's own files.
 
 ### Delegating into another repo
 
@@ -450,7 +450,7 @@ marked merged in place, and nothing is committed for it; the merge line says `ca
 marked merged`. Finish reads the issue and parent from that card and runs no `git show` or `git clean` for it.
 
 A relative path, the session's own repo, a folder with no `.git` or unsafe characters are refused in one line.
-`--replay` is not supported here. `/delegation setup <path>` and `/delegation init <path>` (the tools' `path`) check
+`--replay` is not supported here. `/delegation setup <path>` and `/delegation setup --scaffold <path>` (the setup tool's `path`) check
 and scaffold that checkout, write nothing in the session root, never overwrite, and end with
 `Next: call the card tool with repo set to <path>`.
 

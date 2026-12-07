@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **`init` has folded into `setup`.** The `init` tool is removed; `/delegation setup --scaffold` (the setup tool with `scaffold: true`) prints the checks and writes the same files, the sample card among them, even where a required check fails. `/delegation init` now answers one line that points there. The scaffold report's heading reads `chassis-delegation scaffold in <root>:`. (MOD-580, #873)
+
 ## 0.9.82 — 2026-12-07
 
 ### Added
