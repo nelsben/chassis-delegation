@@ -85,6 +85,19 @@ No other doc changes.
 - The hand-back states the size of hooks/register.ts in bytes before and after.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-569/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2808 pass, 0 fail, 1550 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2668 pass, 0 fail, Ran 2668 tests across 150 files. [120.42s] · 2 min · verify pass reused at merge
+- Test files changed: 4 (tests/node/reloadstate.node.mjs, tests/node/waitstep.node.mjs, tests/steps.test.ts, tests/waitstate.test.ts); tests added: 11
+- Worker ran:
+  - node suite and the full engine suite -> both green.
+  - the new `steps.test.ts` test shows ` · waiting` before the second call and ` · started` after it. I did not run it against the unfixed code, so I did not confir
+
 ## Review
 
 Brain review (Opus 5.5): read the source diff. endWait is the first statement of the no-matcher tool-call hook and does nothing for an agent with no wait state; clearWait also drops the said mark; waitStep's new said argument holds a first sighting; the stall timer is now armed for every new wait, spoken or silent; the snapshot carries waitSaid only when non-empty and an old snapshot reads as none said. Test diffs are additions only. The ReloadSnapshot widening lives in hooks/lib/reloadstate.ts because hooks/types was forbidden; moving the key into hooks/types is a later tidy. Hygiene scan clean. Review 19 confirmed, 2 unverifiable.
