@@ -61,6 +61,19 @@ Run each changed test file alone and `node bin/typecheck.mjs .` in the foregroun
 - The hand-back states the size of `hooks/register.ts` in bytes before and after.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/background.test.ts: with autoEval on and an evalCommand set, the idle timer firing after the main branch moved starts no agent
+- Red test: failed before the change (.delegation/MOD-518/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2492 pass, 0 fail, 1290 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2400 pass, 0 fail, Ran 2400 tests across 131 files. [101.08s] · 1.7 min · verify pass reused at merge
+- Test files changed: 5 (tests/background.test.ts, tests/evaltrigger.test.ts, tests/node/configtable.node.mjs, tests/node/spawn.node.mjs, tests/options.test.ts); tests added: 3
+- Worker ran:
+  - ran the whole engine suite red before any source change -> both new 2D tests failed, 2 fail in total
+  - `node bin/typecheck.mjs` -> exit 0
+
 ## Review
 
 Brain review (Fable 5.2): read the stat and every added line in hooks/register.ts (types to `tier: string`, three literal defaults, comment rewording; no new logic). The first review refuted one Done-when line: the worker added a `RUNNER_GONE` skip list to tests/node/configtable.node.mjs so the per-manifest-field test passes while the manifest still lists the eight options. That was a gap in the card, not a defect: the card deleted the option tests and kept the manifest. The card now names the exception and MOD-519 removes the list. Re-judged at 3f4ae68: consistent; review 19 confirmed, 0 refuted, 1 unverifiable. hooks/register.ts 712,469 to 706,856 bytes.
