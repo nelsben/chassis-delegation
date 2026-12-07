@@ -26,13 +26,13 @@ describe('MOD-271: pure', () => {
   })
   test('the /delegation effort line shows the reviewer level and the cap', () => {
     const table = { economy: 'low', standard: 'medium', frontier: 'high' } as const
-    expect(effortText(table, 'medium', 'high')).toBe('effort: economy low · standard medium · frontier high · review medium · cap high')
-    expect(effortText(table, '', 'max')).toBe('effort: economy low · standard medium · frontier high · review default · cap max')
+    expect(effortText(table, 'high')).toBe('effort: economy low · standard medium · frontier high · review medium · cap high')
+    expect(effortText(table, 'max')).toBe('effort: economy low · standard medium · frontier high · review medium · cap max')
   })
 })
 
 describe('MOD-271: engine', () => {
-  test('a reviewer\'s step is rewritten to reviewEffort (medium by default)', async ($, on) => {
+  test('a reviewer\'s step is rewritten to medium', async ($, on) => {
     const w = world(on, { agentId: 'agent-r' })
     await $.session.start(sessionStart)
     await reviewSpawn($)
@@ -41,20 +41,20 @@ describe('MOD-271: engine', () => {
     expect(w.notices.join('\n')).toContain('effort medium')
   })
 
-  test('an empty reviewEffort keeps the engine default for a reviewer', async ($, on) => {
-    const w = world(on, { agentId: 'agent-r', files: { [REPO_FILE]: JSON.stringify({ reviewEffort: '' }) } })
+  test('a repo file that still sets reviewEffort and reviewTier changes nothing', async ($, on) => {
+    const w = world(on, { agentId: 'agent-r', files: { [REPO_FILE]: JSON.stringify({ reviewEffort: 'max', reviewTier: 'frontier' }) } })
     await $.session.start(sessionStart)
     await reviewSpawn($)
     await runStep($, stepInput('agent-r', 'xhigh'))
-    expect(w.steps).toEqual([{ agentId: 'agent-r', effort: 'xhigh' }])
+    expect(w.steps).toEqual([{ agentId: 'agent-r', effort: 'medium' }])
   })
 
-  test('a reviewEffort above the cap is clamped to it', async ($, on) => {
-    const w = world(on, { agentId: 'agent-r', files: { [REPO_FILE]: JSON.stringify({ reviewEffort: 'max' }) } })
+  test('the reviewer\'s medium is held to a lower cap', { options: { maxEffort: 'low' } }, async ($, on) => {
+    const w = world(on, { agentId: 'agent-r' })
     await $.session.start(sessionStart)
     await reviewSpawn($)
-    await runStep($, stepInput('agent-r', 'low'))
-    expect(w.steps).toEqual([{ agentId: 'agent-r', effort: 'high' }])
+    await runStep($, stepInput('agent-r', 'xhigh'))
+    expect(w.steps).toEqual([{ agentId: 'agent-r', effort: 'low' }])
   })
 
   test('a card effort: max is clamped to high and the started row discloses it', async ($, on) => {

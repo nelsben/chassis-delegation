@@ -77,7 +77,7 @@
     "maxEffort": {
       "type": "string",
       "title": "Highest effort",
-      "description": "The highest effort the mod ever applies: a card's effort:, the card tool's effort, effortByTier and reviewEffort are clamped to it, and a clamp is shown once on the spawn row as 'effort high (capped from max)'. xhigh and max cost far more for little gain on carded, gated work, so the built in cap is high; raise it to let them through",
+      "description": "The highest effort the mod ever applies: a card's effort:, the card tool's effort, effortByTier and the reviewer's effort are clamped to it, and a clamp is shown once on the spawn row as 'effort high (capped from max)'. xhigh and max cost far more for little gain on carded, gated work, so the built in cap is high; raise it to let them through",
       "options": [
         "low",
         "medium",
@@ -284,7 +284,7 @@
     "allowFable": {
       "type": "boolean",
       "title": "Allow fable",
-      "description": "Off by default: a card or reviewer that asks for fable (tier premium, a model of fable, a tierMap entry of fable, a caller's model of fable, or reviewTier premium) runs on opus, and the spawn notice says so. On: it runs on fable, marked fable (break-glass) with the orange glyph on its rows. Fable costs about 2.5x opus; nothing else resolves to fable, and the per-attempt spend ceiling still applies (premium uses its own spendByTier entry, else the frontier's)",
+      "description": "Off by default: a card or reviewer that asks for fable (tier premium, a model of fable, a tierMap entry of fable, or a caller's model of fable) runs on opus, and the spawn notice says so. On: it runs on fable, marked fable (break-glass) with the orange glyph on its rows. Fable costs about 2.5x opus; nothing else resolves to fable, and the per-attempt spend ceiling still applies (premium uses its own spendByTier entry, else the frontier's)",
       "default": false
     },
     "landAuto": {
@@ -346,7 +346,7 @@
     "review": {
       "type": "string",
       "title": "Review (off | on | on-frontier)",
-      "description": "After a consistent verdict, a fresh read-only reviewer reads the hand-back against the diff and labels each claim confirmed, refuted or unverifiable; a refuted claim resumes the worker. on: every consistent verdict; on-frontier: only frontier and premium cards; off: nothing changes. The reviewer is one tier below the worker's (see reviewTier), never edits, and never counts against budget=. Empty or off = the repo file (.chassis-delegation.json), else on; a value here wins over it. The one way to switch it off is \"review\": \"off\" in the repo file (or /delegation config review off when that writes the repo file)",
+      "description": "After a consistent verdict, a fresh read-only reviewer reads the hand-back against the diff and labels each claim confirmed, refuted or unverifiable; a refuted claim resumes the worker. on: every consistent verdict; on-frontier: only frontier and premium cards; off: nothing changes. The reviewer is one tier below the worker's, never edits, and never counts against budget=. Empty or off = the repo file (.chassis-delegation.json), else on; a value here wins over it. The one way to switch it off is \"review\": \"off\" in the repo file (or /delegation config review off when that writes the repo file)",
       "options": [
         "off",
         "on",
@@ -373,25 +373,6 @@
         "mod"
       ],
       "default": "brain"
-    },
-    "reviewTier": {
-      "type": "string",
-      "title": "Reviewer tier",
-      "description": "The tier the reviewer runs at: economy, standard, frontier or premium (fable is never spawned; it becomes opus). Empty = one tier below the worker's, never below economy. Empty or 0 = the repo file (.chassis-delegation.json), else one below the worker's; a value here wins over it",
-      "default": ""
-    },
-    "reviewEffort": {
-      "type": "string",
-      "title": "Reviewer effort",
-      "description": "How hard the reviewer thinks at each step: low, medium, high, xhigh or max (levels above maxEffort are clamped to it). Built in: medium. The repo file (.chassis-delegation.json) may say \"reviewEffort\": \"\" to leave the engine's default; a value here wins over the repo file",
-      "options": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "default": "medium"
     },
     "readyFallbackMinutes": {
       "type": "number",

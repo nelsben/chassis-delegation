@@ -11,8 +11,8 @@ export const OTHER_GROUP = 'Other'
 /** Where a value came from, lowest first: the built-in, the repo file, the user options file, a /config row, a locked /config row. */
 export type Source = 'default' | 'repo' | 'yours' | 'host' | 'locked'
 
-/** How a value reads: on/off, a count, `20 min`, `6 h`, `$10`, `200K`, a map, the gate ids, a list, text, a choice, an agent type, a tier. */
-export type Render = 'bool' | 'count' | 'minutes' | 'hours' | 'dollars' | 'tokens' | 'map' | 'dollarMap' | 'effortMap' | 'countMap' | 'gates' | 'list' | 'text' | 'choice' | 'agent' | 'tier'
+/** How a value reads: on/off, a count, `20 min`, `6 h`, `$10`, `200K`, a map, the gate ids, a list, text, a choice, an agent type. */
+export type Render = 'bool' | 'count' | 'minutes' | 'hours' | 'dollars' | 'tokens' | 'map' | 'dollarMap' | 'effortMap' | 'countMap' | 'gates' | 'list' | 'text' | 'choice' | 'agent'
 
 export type TableEntry = { group: ConfigGroup; summary: string; render: Render; scope: 'repo' | 'user'; def: string | number | boolean; choices?: readonly string[] }
 
@@ -34,10 +34,8 @@ const ROWS_: readonly (readonly [string, ConfigGroup, string, Render, 'repo' | '
   ['applyAmends', 'Checking the work', 'Accept a worker\'s request to add files it may or may not touch; removals ask you', 'bool', 'user', true],
   ['scopeAmends', 'Checking the work', 'When a worker\'s scope widening applies: apply, new-files, ask or within-parent', 'choice', 'repo', 'apply', ['apply', 'new-files', 'ask', 'within-parent']],
   ['review', 'Checking the work', 'Have a second, read-only agent check what a worker says it did', 'choice', 'repo', 'on', ['off', 'on', 'on-frontier']],
-  ['reviewTier', 'Checking the work', 'How capable the second checker is; empty means one level below the worker', 'tier', 'repo', ''],
   ['reviewSpawn', 'Checking the work', 'Who starts the second checker: brain (default) or mod (Claude Code 2.1.332 or later)', 'choice', 'repo', 'brain', ['brain', 'mod']],
   ['workerSpawn', 'Checking the work', 'Who starts a dispatched worker: mod (default, on Claude Code 2.1.332 or later) or brain', 'choice', 'repo', 'mod', ['brain', 'mod']],
-  ['reviewEffort', 'Checking the work', 'How hard the second checker thinks, from low to max; the repo file may say empty', 'choice', 'repo', 'medium', ['low', 'medium', 'high', 'xhigh', 'max']],
   ['verdictVerbosity', 'Checking the work', 'How much detail shows when a worker\'s result is judged', 'choice', 'user', 'line', ['line', 'full', 'silent']],
   ['ledgerFile', 'Checking the work', 'Keep a log of every spawn and judged attempt inside the repo', 'bool', 'user', true],
   ['baseRef', 'Checking the work', 'The branch or commit that a worker\'s changes are compared against', 'text', 'repo', ''],

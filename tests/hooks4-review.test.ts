@@ -133,11 +133,6 @@ describe('MOD-21: an optional reviewer stage after a consistent verdict', () => 
     expect(spawnCallOf(delivered(w))?.description).toBe('T-4 review standard sonnet')
   })
 
-  test('reviewTier overrides the tier below the worker', { options: { review: 'on', reviewTier: 'frontier', ...FULL } }, async ($, on) => {
-    const w = await handBack($, on)
-    expect(spawnCallOf(delivered(w))?.model).toBe('opus')
-  })
-
   test('the repo file sets the option: review on in .chassis-delegation.json', { options: { ...FULL } }, async ($, on) => {
     const w = world(on, { files: { [BRIEF]: HEADER + '\nbody', [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ review: 'on' }) }, run: nativeRun({ gate: 0 }), agentId: 'agent-4' })
     await $.session.start(sessionStart)
@@ -173,7 +168,7 @@ describe('MOD-21: an optional reviewer stage after a consistent verdict', () => 
     expect(third.deny).toContain('budget exhausted for T-4 (2 attempts)')
   })
 
-  test('the reviewer runs where the worker ran and steps at reviewEffort (medium); the worker record is left as it was', ON, async ($, on) => {
+  test('the reviewer runs where the worker ran and steps at medium; the worker record is left as it was', ON, async ($, on) => {
     const wt = `${ROOT}-T-4`
     const w = await handBack($, on, { cwd: wt, dirs: { [wt]: [] } })
     await review($, w)

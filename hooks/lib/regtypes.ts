@@ -228,10 +228,6 @@ export type Config = {
   reviewSpawn: ReviewSpawnMode
   /** MOD-439: who starts a dispatched worker: the brain or the mod (default, Claude Code 2.1.332 or later). */
   workerSpawn: WorkerSpawnMode
-  /** MOD-21: the reviewer's tier; '' = one below the worker's. */
-  reviewTier: Tier | ''
-  /** MOD-271: the effort a reviewer steps at; '' = the engine's default. */
-  reviewEffort: Effort | ''
   /** MOD-275 */
   adaptive: AdaptiveMode
   /** MOD-271: the cap on every effort the mod applies. */
