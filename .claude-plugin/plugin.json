@@ -14,12 +14,6 @@
       "description": "Append the hand-back's scope+= / forbid+= amend blocks to the brief before verifying (the chassis amend protocol); a block with scope-= or forbid-= always waits for approval. Off lists every block on the verdict row instead",
       "default": true
     },
-    "defaultBudget": {
-      "type": "number",
-      "title": "Default budget",
-      "description": "Attempts per task when the brief names no budget=<n>-attempts: 3 covers a spawn, a resume, and a respawn one tier up",
-      "default": 3
-    },
     "gateMap": {
       "type": "string",
       "title": "Gate map (JSON)",

@@ -21,7 +21,7 @@ const cardDirs = { [`${ROOT}/agents/tasks`]: [FIXTURE_CARD_NAME] }
 const offered = { 'delegation.agentTypes': ['general-purpose', 'backend', 'frontend'] }
 const BRIEFS = { options: { briefDir: '/s/scratchpad/briefs' } }
 const SPAWN_BLOCK = 'spawn: Agent'
-const STARTED = '4. started: backend on opus · tier=frontier (brief) · attempt 1/3'
+const STARTED = '4. started: backend on opus · tier=frontier (brief) · attempt 1/2'
 
 describe('MOD-439: workerSpawn mod', () => {
   test('mod at 2.1.332: a worktree dispatch starts the worker, answers 4. started with the agent id, and records startedBy mod', BRIEFS, async ($, on) => {
@@ -108,7 +108,7 @@ describe('MOD-439: workerSpawn mod', () => {
 })
 
 describe('MOD-440 (#635): a ready worktree row is started by the mod under workerSpawn mod', () => {
-  const brief = (task: string) => `[[brief v=1 task=${task} subtask=main purpose=build tier=standard]]\nDo it.`
+  const brief = (task: string) => `[[brief v=1 task=${task} subtask=main purpose=build tier=standard budget=3-attempts]]\nDo it.`
   const report = (task: string) => `[[report v=1 task=${task} subtask=main branch=b pr=none sha=abc1234 gate=pass files=a]]`
   const queueOf = (w: { state: Map<string, unknown> }) => (w.state.get('chassis-delegation.queue') ?? []) as Record<string, unknown>[]
   const records = (w: { store: Map<string, unknown> }, task: string) => (w.store.get(`delegation.tasks.${task}@${ROOT}`) ?? []) as Record<string, unknown>[]

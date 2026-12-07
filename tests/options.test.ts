@@ -26,7 +26,7 @@ const set = async ($: Tester, field: string, value: string) => {
   expect(out.endsWith('(yours)')).toBe(true)
 }
 const status = async ($: Tester) => String((await $.command.run({ command: 'delegation', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as never)).text)
-const brief = (task: string, over = '') => `[[brief v=1 task=${task} subtask=main purpose=build tier=standard${over}]]\nDo it.`
+const brief = (task: string, over = '') => `[[brief v=1 task=${task} subtask=main purpose=build tier=standard budget=3-attempts${over}]]\nDo it.`
 // MOD-117: a local card's records sit under its repo's key
 const records = (w: { store: Map<string, unknown> }, task: string) => (w.store.get(`delegation.tasks.${task.includes('@') ? task : `${task}@${ROOT}`}`) ?? []) as Record<string, unknown>[]
 const argvs = (w: { runs: { argv: string[] }[] }) => w.runs.map(r => r.argv)
@@ -139,14 +139,6 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     await $.agent.spawn(spawnInput({ prompt: '[[review-of v=1 task=T-4 subtask=main attempt=1]]\nReview.' }))
     for await (const chunk of $.turn.step(stepInput('agent-r', 'low'))) void chunk
     expect(w.steps).toEqual([{ agentId: 'agent-r', effort: 'high' }])
-  })
-
-  test('defaultBudget: 5 gives a brief with no budget= five attempts (the built-in 3)', async ($, on) => {
-    const w = world(on)
-    await $.session.start(sessionStart)
-    await set($, 'defaultBudget', '5')
-    await $.agent.spawn(spawnInput({ prompt: brief('T-5') }))
-    expect(w.notices).toContain('tier=standard → sonnet (brief) · attempt 1/5')
   })
 
   test('explore: the repo file value is the share in force; /config takes 0.3; a value over 0.5 in the repo file is named and ignored', async ($, on) => {
@@ -415,7 +407,7 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     await set($, 'workerSpawn', 'mod')
     const r = (await $.tool.call({ tool: 'mcp__chassis-delegation__dispatch', task: 'BE-101', scope: 'app/**' } as never)) as { result?: unknown; text?: string }
     const text = typeof r.result === 'string' ? r.result : r.text ?? ''
-    expect(text).toContain('4. started: backend on opus · tier=frontier (brief) · attempt 1/3 · agent agent-318')
+    expect(text).toContain('4. started: backend on opus · tier=frontier (brief) · attempt 1/2 · agent agent-318')
     expect(text).toContain('To resume it, SendMessage to agent-318.')
     expect(text).not.toContain('spawn: Agent')
     expect(w.spawns).toHaveLength(1)

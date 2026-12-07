@@ -132,7 +132,6 @@ export type Config = {
   scopeAmends: ScopeAmends
   /** MOD-192: the GitHub Project land adds issues to, `<owner>/<number>` or ''. */
   project: string
-  defaultBudget: number
   briefDir: string
   verbosity: Verbosity
   autoDebrief: boolean

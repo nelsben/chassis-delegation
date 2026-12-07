@@ -248,7 +248,7 @@ import { glyphIssues, modelGlyph, parseGlyphs, withGlyph } from './lib/glyph'
 import { PRESSURE_BYTES, PRESSURE_TEXT_MS, SizeEstimate, TARGET_BYTES, WATCH_SCAN_MS, awaitingTasks, entryBytes, isPruneRecord, prunedLine, refusedRow, refusedWritesLine, retentionPlan, scanDue, slimSpawns, storeBytes, storeLine, type PruneRecord, type StoreEntry } from './lib/retention'
 import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type MigrationPlan } from './lib/taskkeys'
 import { appendRow, sha256Hex, homeDir, homeOf, debug, logDebug, storeGet, hhmm, readText, exists, now, okOut, isEnoent } from './lib/hosthelp'
-import { HOUR_MS, K, MIN_MS, OWED_KINDS, PATH_PROP, PLUGIN, WORK_PANE } from './lib/regconst'
+import { DEFAULT_BUDGET, HOUR_MS, K, MIN_MS, OWED_KINDS, PATH_PROP, PLUGIN, WORK_PANE } from './lib/regconst'
 import { afterBatch, checkOf, freshSweep, nextBatch, passedUnclosed, type SweepState } from './lib/landsweep'
 import { PASS_USAGE, passLines, passReport, passWords, reportName, subjectHits, subjectLog, type PassResult } from './lib/waitpass'
 import { ACCEPT_ID, cardEnded, closeFromLedger, commitLine, splitIdsReason, waitingLine, waitingList, waitingSet, waitingText } from './lib/waiting'
@@ -502,7 +502,6 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
   const resolved = resolveOptions(host, user, repo, locked)
   const o = { ...host, ...resolved.opts } as PluginOptions
   const str = (k: string) => (typeof o[k] === 'string' ? (o[k] as string) : '')
-  const budget = typeof o.defaultBudget === 'number' && o.defaultBudget >= 1 ? Math.floor(o.defaultBudget) : 3
   const num = (k: string, fallback: number): number => {
     const v = o[k]
     return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback
@@ -519,7 +518,6 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       project: eff.project,
       issueMatch: eff.issueMatch,
       issueLink: eff.issueLink,
-      defaultBudget: budget,
       briefDir: str('briefDir'),
       verbosity: parseVerbosity(o.verdictVerbosity),
       autoDebrief: o.autoDebrief !== false,
@@ -2167,7 +2165,7 @@ async function liveModel($: Host): Promise<{ view: LiveView; since: number; reco
     holds,
     waits: Object.fromEntries(waits),
     now: t,
-    budget: cfg.defaultBudget,
+    budget: DEFAULT_BUDGET,
     since,
     ...(who.sessionId ? { sessionId: who.sessionId } : {}),
     ...(adhoc ? { adhoc } : {}),
@@ -2591,7 +2589,7 @@ async function modStartReady($: Host): Promise<void> {
         continue
       }
       const spawn = await spawnByAgent($, res.agentId)
-      await appendRow($, modStartedRow({ label, attempt: spawn?.attempt ?? 1, budget: spawn?.budget ?? cfg.defaultBudget, ...(res.agentId ? { agentId: res.agentId } : {}), ...(spawn?.alias ? { alias: spawn.alias } : {}) }))
+      await appendRow($, modStartedRow({ label, attempt: spawn?.attempt ?? 1, budget: spawn?.budget ?? DEFAULT_BUDGET, ...(res.agentId ? { agentId: res.agentId } : {}), ...(spawn?.alias ? { alias: spawn.alias } : {}) }))
     }
   } catch (err) {
     debug($, `mod start failed: ${String(err)}`)
@@ -7390,7 +7388,7 @@ async function briefForReport($: Host, spawn: SpawnRecord, report: ReturnType<ty
     lineage: attempt,
     briefPath,
     purpose: header.purpose,
-    budget: parseBudget(header.budget, cfg.defaultBudget),
+    budget: parseBudget(header.budget, DEFAULT_BUDGET),
     ...(spend !== undefined ? { spend } : {}),
     resources: resourcesOf(header),
     ...(repo ? { repo } : {}),
@@ -8176,7 +8174,7 @@ async function orphanReview($: Host, agentId: string | undefined, key: string, t
     lineage: latest.lineage,
     tier: latest.tier,
     alias: latest.alias,
-    budget: worker?.budget ?? cfg.defaultBudget,
+    budget: worker?.budget ?? DEFAULT_BUDGET,
     purpose: 'review',
     description: `${task} review (spawn record lost)`,
     subagentType: 'general-purpose',
@@ -9356,7 +9354,7 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
   if (spikeWhy !== undefined) return `/dispatch ${id}: refused, no brief written: ${spikeWhy}`
   const advisorPick = advisorRuleOf(tier, card.fields.advisor, id)
   const alias = finalAlias({ tier, source: 'brief' }, cfg.tierMap[tier], { allowFable: cfg.allowFable }).alias
-  const budget = budgetAttempts(card.budget, cfg.defaultBudget)
+  const budget = budgetAttempts(card.budget, DEFAULT_BUDGET)
   // GH-106: the card's spend: wins, else the tier's default; 0 is no ceiling
   const spend = spendCeiling(card.spend, tier, target ? target.spendByTier : cfg.spendByTier)
   // MOD-22: scope and forbid may hold absolute paths and globs, a leading ~ the home folder; the first absolute scope entry is the outdir
@@ -9527,7 +9525,7 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
     if (n > LESSONS_CAP) out.push(`   ${lessonsCapWarning(card.domain, n, lessons.path)}`)
   }
   // GH-1 item 6: the budget the spawn will use, off the grammar, falls back to the default; say so once
-  const budgetWarn = budgetWarning(reused ? reusedHeader?.budget : card.budget, cfg.defaultBudget)
+  const budgetWarn = budgetWarning(reused ? reusedHeader?.budget : card.budget, DEFAULT_BUDGET)
   if (budgetWarn) out.push(`   ${budgetWarn}`)
   // GH-108: a card tier the mod does not know runs at standard, and says so once
   const tierWarn = tierWarning(reused ? reusedHeader?.tier : card.tier)
@@ -9868,7 +9866,7 @@ async function runVerifyDispatch($: Host, id: string, sha: string): Promise<stri
     lineage: rec?.lineage ?? attempt,
     tier: rec?.tier ?? briefTier,
     alias: rec?.alias ?? cfg.tierMap[briefTier],
-    budget: parseBudget(header?.budget, cfg.defaultBudget),
+    budget: parseBudget(header?.budget, DEFAULT_BUDGET),
     purpose: header?.purpose ?? 'build',
     briefPath,
     prompt: spawnPrompt(briefPath),
@@ -10811,7 +10809,7 @@ async function planSpawn($: Host, e: SpawnEvent): Promise<SpawnPlan> {
     subtask,
     ...(repo ? { repo } : {}),
     label: taskLabel(task, subtask),
-    budget: parseBudget(budgetRaw, cfg.defaultBudget),
+    budget: parseBudget(budgetRaw, DEFAULT_BUDGET),
     ...(budgetRaw !== undefined ? { budgetRaw } : {}),
     // GH-106: the spend ceiling, read the same way
     ...(spendOf(fileHeader ?? header) !== undefined ? { spend: spendOf(fileHeader ?? header) } : {}),
@@ -10910,7 +10908,7 @@ async function decideSpawn($: Host, e: SpawnEvent, start: (alias: string, cwd?: 
     const p = await step(planSpawn($, e))
     const { t, key, named, header, adhoc, task, subtask, label, budget, spend, lane, records } = p
     // GH-1 item 6: a budget off the grammar falls back, and says so
-    const budgetWarn = budgetWarning(p.budgetRaw, cfg.defaultBudget)
+    const budgetWarn = budgetWarning(p.budgetRaw, DEFAULT_BUDGET)
     if (budgetWarn) debug($, `${label}: ${budgetWarn}`)
     const tierWarn = tierWarning(header?.tier)
     if (tierWarn) debug($, `${label}: ${tierWarn}`)
@@ -11266,7 +11264,7 @@ async function decideReview($: Host, e: SpawnEvent, marker: ReviewMarker, start:
     lineage: rec.lineage,
     tier,
     alias,
-    budget: worker?.budget ?? cfg.defaultBudget,
+    budget: worker?.budget ?? DEFAULT_BUDGET,
     purpose: 'review',
     ...(reviewRepo ? { repo: reviewRepo } : {}),
     ...(briefPath ? { briefPath } : {}),
@@ -11439,7 +11437,7 @@ async function selfSpawnReady($: Host, head: QueuedSpawn, waited: number): Promi
     return false
   }
   const spawn = await spawnByAgent($, res.agentId)
-  await appendRow($, fallbackRow({ label, waited, attempt: spawn?.attempt ?? 1, budget: spawn?.budget ?? cfg.defaultBudget, ...(res.agentId ? { agentId: res.agentId } : {}), ...(spawn?.alias ? { alias: spawn.alias } : {}) }))
+  await appendRow($, fallbackRow({ label, waited, attempt: spawn?.attempt ?? 1, budget: spawn?.budget ?? DEFAULT_BUDGET, ...(res.agentId ? { agentId: res.agentId } : {}), ...(spawn?.alias ? { alias: spawn.alias } : {}) }))
   return true
 }
 
@@ -11788,7 +11786,7 @@ export const register: Register = (on, opts) => {
       lineage: 1,
       tier: 'standard',
       alias: cfg.tierMap.standard,
-      budget: cfg.defaultBudget,
+      budget: DEFAULT_BUDGET,
       purpose: 'build',
       description: e.description,
       subagentType: e.subagent_type ?? 'general-purpose',

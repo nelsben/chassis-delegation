@@ -56,7 +56,7 @@ describe('MOD-12 (#22): the brain spawns, the mod shapes', () => {
     expect(w.spawnedBy.get('agent-1')).toBe('engine')
     // the hook kept the brain's model (it matches the tier) and set the worker in its worktree
     expect(w.spawns[0]).toMatchObject({ prompt: PROMPT, model: 'opus', cwd: `${ROOT}-BE-101` })
-    expect(w.notices).toContain('tier=frontier → opus (brief) · attempt 1/3')
+    expect(w.notices).toContain('tier=frontier → opus (brief) · attempt 1/2')
     expect(records(w, 'BE-101')).toHaveLength(1)
     expect(records(w, 'BE-101')[0]).toMatchObject({ task: 'BE-101', attempt: 1, kind: 'spawn', lineage: 1, tier: 'frontier', alias: 'opus', source: 'brief', verdict: 'pending', agentId: 'agent-1', toolUseId: 'toolu_BRAIN0001', briefPath: BRIEF })
     // the slot is held: with maxWorkers 1 another briefed spawn waits
@@ -79,7 +79,7 @@ describe('MOD-12 (#22): the brain spawns, the mod shapes', () => {
     const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
     const r = await brainSpawn($, text, { tool_use_id: 'toolu_BRAIN0001' })
     expect(r.deny).toBeUndefined()
-    expect(w.notices).toContain('tier=frontier → opus (brief) · attempt 1/3')
+    expect(w.notices).toContain('tier=frontier → opus (brief) · attempt 1/2')
     const rec = records(w, 'BE-101')[0] as Record<string, unknown>
     expect(rec).toMatchObject({ attempt: 1, tier: 'frontier', alias: 'opus' })
     expect(rec.explore).toBeUndefined()
@@ -119,7 +119,7 @@ describe('MOD-12 (#22): the brain spawns, the mod shapes', () => {
     const REPORT = `[[report v=1 task=BE-101 subtask=main branch=main pr=none sha=HEAD gate=pass red=.delegation/BE-101/red-1.txt files=app/billing/RateA.ts]]`
     await $.turn.complete(turnInput('agent-h', `Done.\n${AMEND}\n${REPORT}`))
     const row = delivered(w)
-    expect(row).toContain('chassis-delegation: verdict=consistent task=BE-101 attempt=1/3')
+    expect(row).toContain('chassis-delegation: verdict=consistent task=BE-101 attempt=1/2')
     expect(row).toContain('claim branch: held — main is the current branch of ' + ROOT)
     expect(row).toContain('ignored: 1 path by ignore= (.delegation/briefs/BE-101.brief.md), 1 path belonging to GH-19 (src/b.ts)')
     expect(row).toContain('claim files: held — files= matches the dirty-tree delta exactly')
@@ -184,7 +184,7 @@ describe('MOD-12 (#22): the brain spawns, the mod shapes', () => {
   test('the queue is advice: with maxWorkers full the dispatch says queued; the hand-back that frees the slot carries the ready line; the mod spawns nothing', { options: { ...BRIEFS, maxWorkers: 1 } }, async ($, on) => {
     const w = world(on, { files: files(), dirs, store: offered, listAgents: true })
     await $.session.start(sessionStart)
-    await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-1 subtask=main tier=standard]]\nDo it.', tool_use_id: 'toolu_BRAIN0001' }))
+    await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-1 subtask=main tier=standard budget=3-attempts]]\nDo it.', tool_use_id: 'toolu_BRAIN0001' }))
     const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
     expect(text).toContain('queued: BE-101 — the mod will tell you when a slot frees')
     expect(spawnCallOf(text)).toBeUndefined()
@@ -424,7 +424,7 @@ describe('MOD-15: work keeps moving without the person', () => {
   const HEADER = '[[brief v=1 task=T-4 subtask=main purpose=build tier=standard model=sonnet scope=a/** forbid=b/** gate=prettier budget=3-attempts report=chassis.report.v1]]'
   const REPORT = (sha: string) => `[[report v=1 task=T-4 subtask=main branch=agent/frontend/T-4 pr=none sha=${sha} gate=pass files=a/x.ts]]`
   const GM = { gateMap: '{"prettier":"npx prettier --check {files}"}' }
-  const brief = (task: string, over = '') => `[[brief v=1 task=${task} subtask=main purpose=build tier=standard${over}]]\nDo it.`
+  const brief = (task: string, over = '') => `[[brief v=1 task=${task} subtask=main purpose=build tier=standard budget=3-attempts${over}]]\nDo it.`
   const report = (task: string) => `[[report v=1 task=${task} subtask=main branch=b pr=none sha=abc1234 gate=pass files=a]]`
   const queueOf = (w: { state: Map<string, unknown> }) => (w.state.get('chassis-delegation.queue') ?? []) as Record<string, unknown>[]
   type Dollar = Parameters<NonNullable<Parameters<typeof test>[2]>>[0]

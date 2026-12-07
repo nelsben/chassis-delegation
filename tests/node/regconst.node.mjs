@@ -18,8 +18,8 @@ describe('MOD-522: hooks/lib/regconst.ts', () => {
     expect(mod.PLUGIN).toBe('chassis-delegation')
   })
   // SPEND stays in register.ts: the engine wants a state reference's literals in that file.
-  test('it exports exactly the seven names', () => {
-    expect(Object.keys(mod).sort()).toEqual(['HOUR_MS', 'K', 'MIN_MS', 'OWED_KINDS', 'PATH_PROP', 'PLUGIN', 'WORK_PANE'])
+  test('it exports exactly the eight names', () => {
+    expect(Object.keys(mod).sort()).toEqual(['DEFAULT_BUDGET', 'HOUR_MS', 'K', 'MIN_MS', 'OWED_KINDS', 'PATH_PROP', 'PLUGIN', 'WORK_PANE'])
   })
   test('its only import is scopedId from ./taskkeys', () => {
     const imports = lib.split('\n').filter((l) => /^\s*import\b/.test(l))

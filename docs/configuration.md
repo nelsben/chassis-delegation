@@ -24,7 +24,7 @@ Shows the options in force and where each value came from; works in VS Code.
 
 | Command | What it does |
 | --- | --- |
-| `/delegation config` | Short view: `chassis-delegation: 60 options, <k> set (<a> repo, <b> yours, <c> host, <d> locked)`, then only non-default options by group. Nothing set: `all 60 at their defaults`. |
+| `/delegation config` | Short view: `chassis-delegation: 59 options, <k> set (<a> repo, <b> yours, <c> host, <d> locked)`, then only non-default options by group. Nothing set: `all 59 at their defaults`. |
 | `/delegation config all` | Every option, grouped: `<field> = <value> (<source>)`. |
 | `/delegation config <group>` | One group: `workers`, `checking`, `where`, `debriefs`, `guards`, `display`. |
 | `/delegation config <field>` | One option in full, with an `in effect:` line when the mod acts differently (`maxWorkers` 0: `in effect: 2`). |
@@ -87,7 +87,6 @@ Shows the options in force and where each value came from; works in VS Code.
 | `landAuto` | user | `false` | off (the default, MOD-208): `/delegation land` and the `land` tool write the body, show the issue (title, type, parent, the `gh` line) and file nothing until the `land` tool is called again with `confirm: true` (`--confirm` for the command) after your yes; the land nudge says propose. On (`/delegation config landAuto on`): they file the issue at once. |
 | `project` | repo | empty | the GitHub Project `/delegation land` and the `land` tool add a newly filed issue to, written `<owner>/<number>` (for example `acme/3`). Empty adds it to none; a value not shaped `<owner>/<number>` is ignored. A `project` in the repo file wins over this option, and `none` there adds nothing; `project: false` on `land` and `land_plan` (`--no-project` on `/delegation land`) skips the add for that call only. |
 | `scopeAmends` | repo | `apply` | `apply`: a worker's `scope+=` applies on its word; `new-files`: only when every path is new at the base and sits in a folder a scope entry names; `ask`: every one waits for you to append it to the brief and `dispatch verify=<sha>`; `within-parent`: applies only when every path sits inside the brief's `parent_scope=` (set from a card cut under a parent), otherwise it waits as under `ask`; with no `parent_scope=`, it applies when every path sits in a folder the card's scope already names, and waits otherwise. Use it with parents. `forbid+=` always applies. |
-| `defaultBudget` | user | `3` | attempts when the brief names no budget. |
 | `verdictVerbosity` | user | `line` | `line`, `full` (plus claim lines), `silent` (toast). |
 | `briefDir` | user | `""` (`<root>/.delegation/briefs/`) | where briefs go. |
 | `ledgerFile` | user | `true` | append to `<root>/.delegation/ledger.jsonl`. |

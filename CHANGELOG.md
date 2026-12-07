@@ -16,6 +16,7 @@
 ### Changed
 
 - **Listings read a card that was accepted or set aside as closed.** A card whose status is `accepted` or `set-aside` is left out of the land overlap list, the open siblings of a scope tree and the open cards under a parent; the tree and the Work view show it as done; and it no longer blocks a card that waits on it. The Work pane's timeline says `Set aside` for a set-aside row. (MOD-559, #831)
+- **A card or brief with no budget line gets 2 attempts, and the `defaultBudget` option is removed.** The built-in was 3. A card that needs more says so on its own line (`budget: 3-attempts`); cards written by the card tool already carry one and are not affected. A `defaultBudget` still set in the user options file is named there as `no such option` and ignored. (MOD-565, #842)
 
 ### Removed
 

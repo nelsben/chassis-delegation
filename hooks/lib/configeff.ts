@@ -40,12 +40,12 @@ export function parseUserOptions(text: string | undefined): { options: Record<st
   return { options, errors }
 }
 
-/** A user-scoped value the mod can run with: the manifest kind's type, a number finite and 0 or more (defaultBudget 1 or more), a choice among its options. */
+/** A user-scoped value the mod can run with: the manifest kind's type, a number finite and 0 or more, a choice among its options. */
 export function validUser(field: string, v: unknown): boolean {
   const e = CONFIG_TABLE[field]
   if (!e) return false
   if (typeof e.def === 'boolean') return typeof v === 'boolean'
-  if (typeof e.def === 'number') return typeof v === 'number' && Number.isFinite(v) && v >= (field === 'defaultBudget' ? 1 : 0)
+  if (typeof e.def === 'number') return typeof v === 'number' && Number.isFinite(v) && v >= 0
   if (e.choices) return typeof v === 'string' && e.choices.includes(v)
   return typeof v === 'string'
 }

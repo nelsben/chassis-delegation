@@ -154,8 +154,8 @@ To let a worker touch a path the card did not name, call `dispatch` with `amend=
 
 ### Budget
 
-A `budget` that is not `<n>-attempts` falls back to `defaultBudget`; `/dispatch` warns once:
-`warning: budget "frontier-60m" is not <n>-attempts; using the default 3`.
+A `budget` that is not `<n>-attempts` falls back to 2 attempts; `/dispatch` warns once:
+`warning: budget "frontier-60m" is not <n>-attempts; using the default 2`.
 
 ### Stop rule
 

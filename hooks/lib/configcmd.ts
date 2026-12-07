@@ -231,8 +231,6 @@ export function inEffect(field: string, values: Readonly<Record<string, unknown>
       return v !== 'off' ? 'only while the main assistant runs on opus or fable' : undefined
     case 'dashboardBand':
       return v === true ? undefined : 'off: no band above the prompt'
-    case 'defaultBudget':
-      return typeof v === 'number' && (v < 1 || !Number.isInteger(v)) ? String(v >= 1 ? Math.floor(v) : 3) : undefined
     default:
       return undefined
   }

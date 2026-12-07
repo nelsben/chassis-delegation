@@ -103,12 +103,12 @@ describe('card parse (the sample card)', () => {
   test('renders the brief header exactly', () => {
     const card = parseCard(FIXTURE_CARD)
     if ('error' in card) throw new Error(card.error)
-    expect(renderHeader({ card, tier: 'frontier', alias: 'opus', budget: 3 })).toBe(FIXTURE_HEADER)
+    expect(renderHeader({ card, tier: 'frontier', alias: 'opus', budget: 2 })).toBe(FIXTURE_HEADER)
     expect(scopeLooksProse(card.scope)).toBe(true)
-    const globs = renderHeader({ card, tier: 'frontier', alias: 'opus', budget: 3, scope: ['app/billing/Rate*.ts', 'docs/architecture/rate-provider-ladder.md'], forbid: ['app/ui/**'] })
+    const globs = renderHeader({ card, tier: 'frontier', alias: 'opus', budget: 2, scope: ['app/billing/Rate*.ts', 'docs/architecture/rate-provider-ladder.md'], forbid: ['app/ui/**'] })
     expect(globs).toBe(FIXTURE_HEADER.replace(/ scope=.* red_test=/, ' scope=app/billing/Rate*.ts,docs/architecture/rate-provider-ladder.md forbid=app/ui/** red_test='))
     // --scope alone keeps the card's forbid
-    expect(renderHeader({ card, tier: 'frontier', alias: 'opus', budget: 3, scope: ['a/**'] })).toContain(' scope=a/** forbid=app/ui/**,any copy text')
+    expect(renderHeader({ card, tier: 'frontier', alias: 'opus', budget: 2, scope: ['a/**'] })).toContain(' scope=a/** forbid=app/ui/**,any copy text')
     expect(scopeLooksProse(['a/**', 'b.ts'])).toBe(false)
   })
   test('the template fills every placeholder and keeps the card body verbatim', () => {
@@ -365,11 +365,11 @@ describe('GH-16: repo=here, a dispatch into the session checkout', () => {
   test('the header adds repo=here, base= and ignore= after the gate; without them it is unchanged', () => {
     const card = parseCard(FIXTURE_CARD)
     if ('error' in card) throw new Error(card.error)
-    expect(renderHeader({ card, tier: 'frontier', alias: 'opus', budget: 3, repo: 'here', base: 'main', ignore: ['.delegation/**', 'src/b.ts'] })).toBe(
-      FIXTURE_HEADER.replace(' budget=3-attempts', ' repo=here base=main ignore=.delegation/**,src/b.ts budget=3-attempts'),
+    expect(renderHeader({ card, tier: 'frontier', alias: 'opus', budget: 2, repo: 'here', base: 'main', ignore: ['.delegation/**', 'src/b.ts'] })).toBe(
+      FIXTURE_HEADER.replace(' budget=2-attempts', ' repo=here base=main ignore=.delegation/**,src/b.ts budget=2-attempts'),
     )
-    expect(renderHeader({ card, tier: 'frontier', alias: 'opus', budget: 3, repo: 'here', ignore: [] })).toBe(FIXTURE_HEADER.replace(' budget=3-attempts', ' repo=here budget=3-attempts'))
-    expect(renderHeader({ card, tier: 'frontier', alias: 'opus', budget: 3 })).toBe(FIXTURE_HEADER)
+    expect(renderHeader({ card, tier: 'frontier', alias: 'opus', budget: 2, repo: 'here', ignore: [] })).toBe(FIXTURE_HEADER.replace(' budget=2-attempts', ' repo=here budget=2-attempts'))
+    expect(renderHeader({ card, tier: 'frontier', alias: 'opus', budget: 2 })).toBe(FIXTURE_HEADER)
   })
   test('the template keeps the {{#here}} sections for a repo=here brief and the {{#worktree}} ones otherwise', () => {
     const t = 'A\n{{#worktree}}\nWorktree {{worktree}}.\n{{/worktree}}\n{{#here}}\nShared {{worktree}}.\n{{/here}}\nZ'
