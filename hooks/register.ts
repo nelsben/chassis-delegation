@@ -225,7 +225,7 @@ import { classOfCardText } from './lib/classof'
 import { cardClassName, cardKind, cardSize, liveClass, clampExplore, explorePlan, exploreLabel, type ExplorePlan } from './lib/explore'
 import { CARD_TOOL, cardsFromFields, fixesOf, spikeLinkOf, slugOf, cardSummary, doneStatementCount, doneWhenOf, forbidCollisions, forbidFix, globGapWarnings, redTestWarnings, sayGo, type NewCard } from './lib/card'
 import { PATH_TOOLS, ROOT_MARKERS, SHADOWS, labelNames, treeLines as setupTreeLines, treeText as setupTreeText, untypedIssues, type TreeProbe, allRequiredHold, configLines, detectGate, foundOf, gateMapFirst, proposedSpend, handoverText, BRAIN_HANDOVER, scaffoldConfig, setupChecks, setupText, wouldSet, type SetupProbe } from './lib/setup'
-import { artefactsCheck, bashReadOnly, chargeDelta, commandNamesRoot, deltaPaths, defaultScratch, normalizePath, expandTilde, globList, globRoot, isAbsolute, isNotWorkTree, isOutsideFile, noRepoVerdict, outdirOf, outsideCheck, outsideFilePath, OUTSIDE_WALK_CEILING, outsideRoots, reportArtefacts, reportFiles, reportMetrics, scopeCheck, workTreeArgv, type ArtefactStat, type DeltaWindow, type OutsideInput, type RootListing, type WriteEvent } from './lib/norepo'
+import { artefactsCheck, bashReadOnly, chargeDelta, commandNamesRoot, deltaPaths, defaultScratch, normalizePath, expandTilde, globList, globRoot, isAbsolute, isNotWorkTree, noRepoVerdict, outdirOf, outsideCheck, outsideRoots, reportArtefacts, reportFiles, reportMetrics, scopeCheck, workTreeArgv, type ArtefactStat, type DeltaWindow, type WriteEvent } from './lib/norepo'
 import { ceilingMs, gateIdOf, gateOutput, gateProgressText, pastCeilingWith, spawnExitCode, passedGateLines, shapeOldGates, GATES_SWEEP_BYTES, GATES_SWEEP_EXAMINE, GATES_SWEEP_REWRITE, gateDeadlineEnv, gateQueue, outputTail, GATE_TAIL_LINES as GATE_KEEP_LINES, type GateNote, type GateProgress } from './lib/gaterun'
 import { landedSha, predatesSpawn, mergedVerdict, noVerifierRunning, reopensAfterNoReport, reopensAfterPauseCap, noSuchAttempt, parseVerdictTool, rowRaceOpen, SLEEP_UNAVAILABLE, stillVerifying, VERDICT_TOOL, verdictFailLine, verdictRule, pollStep } from './lib/verdicttool'
 import { headMove, rebasedText, unverifiedWorkLine, type HeadMove } from './lib/rebase'
@@ -330,6 +330,7 @@ import {
   type WorkPresent,
 } from './lib/verify'
 import { briefHasEngineGate, engineLanesLine, heldLoadLine, isLoaded, loadedWords, throttledSlots, NPROC_ARGV, parseProcLoad, parseSysctlLoad, PROC_LOADAVG, SYSCTL_LOAD_ARGV, type LoadReading } from './lib/load'
+import { listRoot, tmpDirOf, outsideFor, dropOutsideFile, recordOutside, type OutsideDeps } from './lib/outside'
 import { BASE_REFS, briefContract, newestBase, briefWantsRed, isMalformedReport, porcelainPaths, STATUS_ARGS, verifyCardless, verifyNative, type RedEvidence } from './lib/verify-native'
 import { aliasLines, driftMessage, newAgentTypes, nextSighting, parseSighting } from './lib/watch'
 import { MOD_VERSION } from './lib/version'
@@ -907,7 +908,7 @@ async function pruneOnce($: Host, at: 'start' | 'verdict'): Promise<void> {
     for (const key of plan.delete) {
       try {
         // MOD-186: a research card's listing file goes with its record
-        if (outsideFiles.has(key)) await dropOutsideFile($, outsideFiles.get(key))
+        if (outsideFiles.has(key)) await dropOutsideFile($, OUTSIDE_DEPS, outsideFiles.get(key))
         await $.store.delete(key)
         agentKeyChanged(key)
         n += 1
@@ -1928,7 +1929,7 @@ async function snapBeforeBash($: Host, e: { tool: unknown; agentId?: string; com
   try {
     const spawn = await spawnByAgent($, e.agentId)
     if (!spawn || spawn.adhoc || spawn.review) return undefined
-    const listing = await outsideFor($, spawn.task, spawn.repo)
+    const listing = await outsideFor($, OUTSIDE_DEPS, spawn.task, spawn.repo)
     const roots = (listing?.before ?? []).filter(l => 'entries' in l).map(l => l.root)
     if (spawn.here === undefined && roots.length === 0) return undefined
     const snap = await takeDeltaSnap($, spawn.here, roots)
@@ -6488,66 +6489,8 @@ async function takeEngineTurn($: Host, label: string, progressKey?: string, maxW
 }
 
 // ---- MOD-22: research cards, the folders outside the repo ----------------------------------
-/** A root with more files than this is not listed in the store (MOD-85: it gets a watermark, a time, instead). */
-const OUTSIDE_MAX_ENTRIES = 10000
-
-/**
- * One root as a before-and-after listing: every file under it as (relative path, size, mtime), folders
- * walked and links not followed. A root that is not there yet lists as empty; a root that is a file is
- * itself the one entry (path ''); a root that cannot be read says why. MOD-85: a root past
- * OUTSIDE_MAX_ENTRIES files is recorded as a watermark ({ root, since, files }) and its files are not stored.
- * With `since` (the hand-back walk of a watermark root) the walk has no 10000 cap but a ceiling of
- * OUTSIDE_WALK_CEILING entries, and keeps only the files and folders modified after `since`.
- * MOD-375 (#514): with `full` (no `since`) every file is kept, up to the same ceiling, and the root is never a watermark: a root listed in full at dispatch is listed in full at hand-back.
- */
-async function listRoot($: Host, root: string, since?: number, full?: boolean): Promise<RootListing> {
-  const started = await now($)
-  let kind: string
-  let st: { size: number; mtimeMs: number }
-  try {
-    const got = await $.fs.stat(root)
-    kind = got.kind
-    st = got
-  } catch (err) {
-    return isEnoent(err) ? { root, entries: [] } : { root, error: String(err).slice(0, 160) }
-  }
-  if (kind === 'file') return { root, entries: [{ path: '', size: st.size, mtimeMs: st.mtimeMs }] }
-  if (kind !== 'dir') return { root, error: `${root} is neither a folder nor a file` }
-  const entries: { path: string; size: number; mtimeMs: number }[] = []
-  const dirs: { path: string; mtimeMs: number }[] = []
-  let seen = 0
-  let files = 0
-  if (since !== undefined && st.mtimeMs > since) dirs.push({ path: '', mtimeMs: st.mtimeMs })
-  const walk = async (dir: string, rel: string): Promise<string | undefined> => {
-    let listed: { name: string; kind: string; size: number; mtimeMs: number; isLink: boolean }[]
-    try {
-      listed = await $.fs.list(dir)
-    } catch (err) {
-      return String(err).slice(0, 160)
-    }
-    for (const e of listed) {
-      const path = rel === '' ? e.name : `${rel}/${e.name}`
-      if (++seen > OUTSIDE_WALK_CEILING) return `more than ${OUTSIDE_WALK_CEILING} entries`
-      if (e.kind === 'dir' && !e.isLink) {
-        if (since !== undefined && e.mtimeMs > since) dirs.push({ path, mtimeMs: e.mtimeMs })
-        const why = await walk(`${dir}/${e.name}`, path)
-        if (why !== undefined) return why
-      } else if (since !== undefined) {
-        if (e.mtimeMs > since) entries.push({ path, size: e.size, mtimeMs: e.mtimeMs })
-      } else if (full || entries.length <= OUTSIDE_MAX_ENTRIES) entries.push({ path, size: e.size, mtimeMs: e.mtimeMs })
-      else files += 1
-    }
-    return undefined
-  }
-  const why = await walk(root, '')
-  if (why !== undefined) return { root, error: why }
-  if (since !== undefined) return { root, entries, dirs }
-  return !full && entries.length > OUTSIDE_MAX_ENTRIES ? { root, since: started, files: entries.length + files } : { root, entries }
-}
-
-/** MOD-233: the listing kept inline in the store (when its file could not be written) holds at most this many entries per root. */
-const OUTSIDE_INLINE_MAX = 200
-const capListing = (l: RootListing): RootListing => ('entries' in l && l.entries.length > OUTSIDE_INLINE_MAX ? { ...l, entries: l.entries.slice(0, OUTSIDE_INLINE_MAX), truncated: true } : l)
+/** MOD-525: the three helpers of this file that the listing code in ./lib/outside calls, passed as one parameter. */
+const OUTSIDE_DEPS: OutsideDeps = { cardRepo, sessionRootOf, storeSet }
 
 /** What is at an artefact path: missing, or its size (a folder: its entry count). */
 async function statArtefact($: Host, path: string): Promise<ArtefactStat> {
@@ -6558,102 +6501,6 @@ async function statArtefact($: Host, path: string): Promise<ArtefactStat> {
   } catch (err) {
     return isEnoent(err) ? { exists: false } : { exists: false, error: String(err).slice(0, 160) }
   }
-}
-
-/**
- * The listings /dispatch took of a task's absolute roots, with a way to list them again; undefined when none were taken.
- * MOD-186: the listing is read from the file the store record names; a record that still carries `roots` inline
- * (an older version) is read as before. A file that is gone or unreadable leaves every watched root with a listing
- * error, so the scope claim is unchecked and names the file.
- */
-async function outsideFor($: Host, task: string | undefined, repo?: string, watched: readonly string[] = []): Promise<OutsideInput | undefined> {
-  if (!task) return undefined
-  // MOD-97 (#164): the listing is the card's repo's: another repo's task of the same id never lends it one
-  // MOD-117 (#185): and a same-id card of another repo the session started in never lends one either
-  const saved = await storeGet<{ roots?: RootListing[]; file?: string }>($, K.outside(task, await cardRepo($, repo)))
-  const list = (root: string, since?: number, full?: boolean) => listRoot($, root, since, full)
-  if (Array.isArray(saved?.roots)) return { before: saved.roots, list }
-  if (typeof saved?.file !== 'string') return undefined
-  const file = saved.file
-  const unread = (why: string): OutsideInput => ({ before: (watched.length > 0 ? watched : [file]).map(root => ({ root, error: `the listing file ${file} ${why}` })), list })
-  const text = await readText($, file)
-  if (text === undefined) return unread('is missing or unreadable')
-  try {
-    const parsed = JSON.parse(text) as unknown
-    return Array.isArray(parsed) ? { before: parsed as RootListing[], list } : unread('does not hold a listing')
-  } catch {
-    return unread('does not hold a listing')
-  }
-}
-
-/**
- * MOD-186: drops a listing file the mod wrote. `$.fs` has no delete, so the file is emptied (a few bytes stay on disk);
- * only a file directly under the session's `.delegation/outside/` folder is touched. A failure is a debug line, never a stop.
- */
-async function dropOutsideFile($: Host, file: unknown): Promise<void> {
-  if (typeof file !== 'string') return
-  try {
-    const root = await sessionRootOf($)
-    if (!isOutsideFile(root, file) || !(await exists($, file))) return
-    await $.fs.write(file, '')
-  } catch (err) {
-    debug($, `outside listing file ${file} not removed: ${String(err)}`)
-  }
-}
-
-/** The system temp dir (TMPDIR), or '' when the environment has none. */
-async function tmpDirOf($: Host): Promise<string> {
-  try {
-    return (await $.env.get('TMPDIR')) ?? ''
-  } catch {
-    return ''
-  }
-}
-
-/**
- * At /dispatch: lists every absolute scope and forbid root of the brief and stores the listings for the
- * verifier to compare. A brief that was reused keeps the listing it has, so the delta stays cumulative
- * across attempts. Returns what to say about it, or undefined when the brief names no outside root.
- */
-async function recordOutside($: Host, task: string, briefPath: string, reused: boolean, repo?: string): Promise<string | undefined> {
-  const text = await readText($, briefPath)
-  const contract = text !== undefined ? briefContract(text) : undefined
-  if (!contract || !contract.ok) return undefined
-  const roots = outsideRoots(contract.scope.filter(isAbsolute), contract.forbid.filter(isAbsolute))
-  const key = K.outside(task, await cardRepo($, repo))
-  // MOD-97 (#164): a brief that names no outside root leaves no listing behind for its verifier to read
-  if (roots.length === 0) {
-    const had = await storeGet<{ file?: string }>($, key)
-    if (had != null) {
-      await dropOutsideFile($, had.file)
-      try {
-        await $.store.delete(key)
-      } catch (err) {
-        debug($, `store.delete ${key} failed: ${String(err)}`)
-      }
-    }
-    return undefined
-  }
-  if (reused && (await storeGet<unknown>($, key)) != null) return `outside: the listing of ${roots.join(', ')} taken at the first dispatch stands`
-  const listed: RootListing[] = []
-  for (const root of roots) listed.push(await listRoot($, root))
-  const files = listed.reduce((n, l) => n + ('entries' in l ? l.entries.length : 0), 0)
-  // MOD-186: the listing is a file under the session's .delegation/outside/, so the store holds a pointer only
-  const sessionDir = await sessionRootOf($)
-  const file = sessionDir !== '' ? outsideFilePath(sessionDir, key.slice(K.outside('').length)) : undefined
-  let wrote = false
-  if (file !== undefined) {
-    try {
-      await $.fs.write(file, JSON.stringify(listed))
-      wrote = true
-    } catch (err) {
-      debug($, `outside listing file ${file} not written, the listing stays in the store: ${String(err)}`)
-    }
-  }
-  await storeSet($, key, wrote && file !== undefined ? { at: await now($), briefPath, file, files } : { at: await now($), briefPath, roots: listed.map(capListing) })
-  const bad = listed.filter((l): l is { root: string; error: string } => 'error' in l)
-  const marks = listed.filter((l): l is { root: string; since: number; files: number } => 'since' in l)
-  return `outside: listed ${roots.join(', ')} before the run (${files} file${files === 1 ? '' : 's'})${bad.length > 0 ? `; ${bad.map(b => `${b.root} could not be listed: ${b.error}`).join('; ')}, so scope will be unchecked there` : ''}${marks.map(m => `; ${m.root} holds more than ${OUTSIDE_MAX_ENTRIES} files, so changes there will be found by modification time`).join('')}`
 }
 
 /** MOD-152: lock the worker's worktree for the verify; true only when this call's lock took. A failure is debug, never a stop. */
@@ -6782,7 +6629,7 @@ async function runVerify($: Host, spawn: SpawnRecord, block: string, text: strin
   const priorRed = priorRedHashes(prior, spawn.subtask, spawn.attempt, laneOf(spawn))
   const round = roundBase(prior, spawn.subtask, spawn.attempt, laneOf(spawn))
   const others = here ? (await inFlightHere($, root, taskLabel(spawn.task, spawn.subtask))).map(c => ({ card: c.label, files: c.files, scope: c.scope })) : []
-  const outside = await outsideFor($, spawn.task, other?.path)
+  const outside = await outsideFor($, OUTSIDE_DEPS, spawn.task, other?.path)
   // MOD-152 (#246): a worktree is locked while the verifier judges it, so a plain `worktree remove --force` refuses it
   const taskRepo = (other?.path ?? root).replace(/\/+$/, '')
   const lockPath = repo.replace(/\/+$/, '')
@@ -6861,7 +6708,7 @@ async function verifyNoRepo($: Host, briefText: string, report: ReturnType<typeo
   const absScope = contract.scope.filter(isAbsolute)
   const absForbid = contract.forbid.filter(isAbsolute)
   const watched = outsideRoots(absScope, absForbid)
-  const baseline = await outsideFor($, task, repo, watched)
+  const baseline = await outsideFor($, OUTSIDE_DEPS, task, repo, watched)
   // MOD-185: the mod's .delegation/ and the cards folder in the session checkout are written during a run, never by the worker
   const outside = await outsideCheck(absScope, absForbid, baseline && (writes || foreignLog) ? { ...baseline, ...(writes ? { writes } : {}), ...(foreignLog ? { foreign: foreignLog } : {}) } : baseline, [`${root.replace(/\/+$/, '')}/.delegation`, cardDirPath(root, cfg.cardDir)])
   const artefacts = await artefactsCheck(reportArtefacts(report.artefacts), contract.outdir ?? scopeRoot, path => statArtefact($, path))
@@ -9324,7 +9171,7 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
     const seat = await seatLine($, `dispatch ${id}`)
     if (seat !== undefined) out.push(`   ${seat}`)
   }
-  const listedOutside = await recordOutside($, id, briefPath, reused, target?.path)
+  const listedOutside = await recordOutside($, OUTSIDE_DEPS, id, briefPath, reused, target?.path)
   if (listedOutside) out.push(`   ${listedOutside}`)
 
   if (here) out.push(`3. no worktree (repo=here): the worker shares ${root}`)
