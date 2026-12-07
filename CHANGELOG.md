@@ -12,6 +12,7 @@
 ### Fixed
 
 - **The brain's running total moves inside a turn.** A ledger row's `brain.usd` now includes the model requests of the brain's turn in progress, so cards dispatched and merged inside one long turn no longer show a brain cost of 0. (MOD-555, #810)
+- **A worker that goes back to work is no longer shown as waiting.** A worker's next call ends its wait: the running line shows its step again, and the stalled line counts only unbroken waiting. Before, a worker woken by its own background command stayed `waiting` until it handed back and could be called stalled while working. (MOD-569, #851)
 
 ### Changed
 

@@ -69,9 +69,11 @@ export const stallText = (id: string, waited: number): string => `${id} stalled 
 
 /**
  * One sighting of a worker waiting. The first starts the state and speaks; a repeat in the same state is held;
- * once the wait reaches `ceilingMin` (0 = off) the state speaks one more time, then holds again.
+ * once the wait reaches `ceilingMin` (0 = off) the state speaks one more time, then holds again. MOD-569: a first sighting
+ * after the worker's own call ended a wait that was said (`said`) starts the state and holds, with no wait row.
  */
-export function waitStep(prev: WaitState | undefined, now: number, ceilingMin: number, id: string, on?: WaitOn): { state: WaitState; say?: string; held?: true } {
+export function waitStep(prev: WaitState | undefined, now: number, ceilingMin: number, id: string, on?: WaitOn, said?: boolean): { state: WaitState; say?: string; held?: true } {
+  if (!prev && said) return { state: { since: now }, held: true }
   if (!prev) return { state: { since: now }, say: waitText(id, 0, on) }
   const waited = now - prev.since
   if (ceilingMin > 0 && !prev.stalled && waited >= ceilingMin * MIN_MS) return { state: { ...prev, stalled: true }, say: stallText(id, waited) }

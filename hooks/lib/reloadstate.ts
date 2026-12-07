@@ -1,12 +1,13 @@
 // MOD-454: the mod's held state across a plugin reload. A reload runs `register` and `session.start` again, so the module
 // variables start over; the snapshot keeps the ones a reload must not lose. Pure: no `$`, so register.ts does the store calls.
 
-import type { ReloadSnapshot } from '../types'
+import type { ReloadSnapshot as StoredSnapshot } from '../types'
 import type { WaitState } from './waitstate'
 
-type ReloadWake = ReloadSnapshot['wakes'][number]
+// MOD-569: the snapshot with the said set (hooks/types is read-only to this card; the stored type is the base).
+export type ReloadSnapshot = StoredSnapshot & { waitSaid?: string[] }
 
-export type { ReloadSnapshot }
+type ReloadWake = ReloadSnapshot['wakes'][number]
 
 export const RELOAD_CAPS = { wakes: 50, messaged: 100, commented: 200, announced: 200, waits: 50 } as const
 
@@ -20,6 +21,8 @@ export type ReloadVars = {
   commentedVerdicts: Set<string>
   announced: Set<string>
   waitStates: Map<string, WaitState>
+  /** MOD-569: workers whose said wait their own call ended. */
+  waitSaid?: Set<string>
 }
 
 const lastN = <T>(xs: T[], n: number): T[] => (xs.length > n ? xs.slice(xs.length - n) : xs)
@@ -41,6 +44,7 @@ export function snapshotReload(vars: ReloadVars): ReloadSnapshot {
     .sort((a, b) => a[1].since - b[1].since)
     .slice(-RELOAD_CAPS.waits)
     .map(([k, v]): [string, WaitState] => [k, { since: v.since, ...(v.stalled ? { stalled: true as const } : {}) }])
+  const said = lastN([...(vars.waitSaid ?? [])], RELOAD_CAPS.waits)
   return {
     loads: vars.loads ?? 1,
     wakes,
@@ -50,6 +54,7 @@ export function snapshotReload(vars: ReloadVars): ReloadSnapshot {
     commented: lastN([...vars.commentedVerdicts], RELOAD_CAPS.commented),
     announced: lastN([...vars.announced], RELOAD_CAPS.announced),
     waits,
+    ...(said.length > 0 ? { waitSaid: said } : {}),
   }
 }
 
@@ -92,6 +97,7 @@ export function restoreReload(value: unknown): ReloadSnapshot | undefined {
     return [x[0], { since: x[1].since, ...(x[1].stalled === true ? { stalled: true as const } : {}) }]
   }, RELOAD_CAPS.waits)
   const rate = restoreRate(value.rateHeld)
+  const waitSaid = strings(value.waitSaid, RELOAD_CAPS.waits)
   return {
     loads: value.loads,
     wakes,
@@ -101,5 +107,6 @@ export function restoreReload(value: unknown): ReloadSnapshot | undefined {
     commented: strings(value.commented, RELOAD_CAPS.commented),
     announced: strings(value.announced, RELOAD_CAPS.announced),
     waits,
+    ...(waitSaid.length > 0 ? { waitSaid } : {}),
   }
 }

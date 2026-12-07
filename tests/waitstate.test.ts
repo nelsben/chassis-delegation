@@ -133,6 +133,39 @@ describe('MOD-99: a waiting worker wakes the brain once per state', () => {
   })
 })
 
+describe("MOD-569: a worker's call ends its wait", () => {
+  const setup = async ($: never, on: never) => {
+    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: repo, agentId: 'agent-4' })
+    ;(on as unknown as (n: string, h: unknown) => void)('tool.call', async () => ({ result: 'ok' }))
+    await ($ as { agent: { spawn: (x: never) => Promise<unknown> } }).agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
+    return w
+  }
+  const texts = (w: { submitted: { text: string }[] }) => w.submitted.map(s => s.text)
+
+  test('a wait after the worker made a call says no row and counts its stall from its own start', { options: { ...OPTS, waitStallMin: 20 } }, async ($, on) => {
+    const w = await setup($ as never, on as never)
+    await $.turn.complete(turnInput('agent-4', WAITING, undefined, 'turn-w0'))
+    await w.clock.advance(5 * MIN)
+    await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'agent-4' } as never)
+    await $.turn.complete(turnInput('agent-4', WAITING, undefined, 'turn-w1'))
+    expect(texts(w).filter(t => t.includes('T-4 waiting on its own background job'))).toHaveLength(1)
+    expect(w.submitted).toHaveLength(1)
+    await w.clock.advance(15 * MIN)
+    expect(texts(w).filter(t => t.includes('stalled'))).toHaveLength(0)
+    await w.clock.advance(5 * MIN)
+    expect(texts(w).filter(t => t.includes('T-4 stalled 20 min; resume or stop it'))).toHaveLength(1)
+  })
+
+  test('a SubagentHandback call counts as a call', { options: { ...OPTS } }, async ($, on) => {
+    const w = await setup($ as never, on as never)
+    await $.turn.complete(turnInput('agent-4', WAITING, undefined, 'turn-w0'))
+    await $.tool.call({ tool: 'SubagentHandback', message: WAITING, agentId: 'agent-4' } as never)
+    await $.turn.complete(turnInput('agent-4', WAITING, undefined, 'turn-w1'))
+    expect(texts(w).filter(t => t.includes('T-4 waiting on its own background job'))).toHaveLength(1)
+    expect(w.submitted).toHaveLength(1)
+  })
+})
+
 // MOD-226 (#270): a worker that stops while its own background job runs prints a pause line; that is a pause, not a charged attempt.
 const PAUSE = '[[pause v=1 task=T-4 reason=bench running in the background, back when it ends]]'
 

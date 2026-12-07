@@ -66,6 +66,20 @@ describe('MOD-543: a running worker shows its step', () => {
     }
   })
 
+  test('a worker that says it waits shows waiting; its next call shows its step again', { options: OPTIONS }, async ($, on) => {
+    const w = await setup($, on)
+    await call(w, $, SENT[0] as Record<string, unknown>)
+    await $.turn.complete(turnInput('agent-1', 'The bench is running in the background.\n\nWaiting on the background job to finish.', undefined, 'turn-w1'))
+    for (const a of w.agents) a.status = 'running' // the harness marks a turn's agent completed; the worker is back at work in the background
+    await w.clock.advance(3001)
+    expect((await stateOf($)).split('\n').find(l => l.startsWith('- running: T-9')) ?? '').toMatch(/ · waiting$/)
+    await call(w, $, SENT[1] as Record<string, unknown>)
+    await w.clock.advance(3001)
+    const line = (await stateOf($)).split('\n').find(l => l.startsWith('- running: T-9')) ?? ''
+    expect(line).toMatch(/ · started$/)
+    expect(line).not.toMatch(/ · waiting$/)
+  })
+
   test('a worker the hook saw no call from keeps its two lines, except the ceiling', { options: OPTIONS }, async ($, on) => {
     await setup($, on)
     const state = (await stateOf($)).split('\n').find(l => l.startsWith('- running: T-9')) ?? ''
