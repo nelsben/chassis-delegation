@@ -106,7 +106,7 @@ describe('MOD-35: a merged task is not woken for, an accept is on the ledger, a 
     expect(ledgerOf(w).filter(r => r.kind === 'accept')).toHaveLength(1)
   })
 
-  test('MOD-42: a consistent wake still unmerged at the turn\'s end is submitted then; a refuted one is never dropped', { options: { ...GM, wakeOnVerdict: true } }, async ($, on) => {
+  test('MOD-42: a consistent wake still unmerged at the turn\'s end is submitted then; a refuted one is never dropped', { options: { review: 'on-frontier', ...GM, wakeOnVerdict: true } }, async ($, on) => {
     const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: runWith(1), agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
     await $.turn.start({ text: '', turnId: 'turn-main' } as never)

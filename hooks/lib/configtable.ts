@@ -36,7 +36,7 @@ const ROWS_: readonly (readonly [string, ConfigGroup, string, Render, 'repo' | '
   ['maxConcurrentGates', 'Checking the work', 'Most check commands run at once; more wait in line (0 = no limit)', 'count', 'repo', 0],
   ['applyAmends', 'Checking the work', 'Accept a worker\'s request to add files it may or may not touch; removals ask you', 'bool', 'user', true],
   ['scopeAmends', 'Checking the work', 'When a worker\'s scope widening applies: apply, new-files, ask or within-parent', 'choice', 'repo', 'apply', ['apply', 'new-files', 'ask', 'within-parent']],
-  ['review', 'Checking the work', 'Have a second, read-only agent check what a worker says it did', 'choice', 'repo', 'on-frontier', ['off', 'on', 'on-frontier']],
+  ['review', 'Checking the work', 'Have a second, read-only agent check what a worker says it did', 'choice', 'repo', 'on', ['off', 'on', 'on-frontier']],
   ['reviewTier', 'Checking the work', 'How capable the second checker is; empty means one level below the worker', 'tier', 'repo', ''],
   ['reviewSpawn', 'Checking the work', 'Who starts the second checker: brain (default) or mod (Claude Code 2.1.332 or later)', 'choice', 'repo', 'brain', ['brain', 'mod']],
   ['workerSpawn', 'Checking the work', 'Who starts a dispatched worker: brain (default) or mod (Claude Code 2.1.332 or later)', 'choice', 'repo', 'brain', ['brain', 'mod']],

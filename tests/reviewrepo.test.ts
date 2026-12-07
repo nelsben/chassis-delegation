@@ -52,7 +52,7 @@ test('MOD-449 a repo with no config prints no note', async ($, on) => {
   expect(out).not.toContain('note: this card uses')
 })
 
-test('MOD-449 a repo whose config sets the same values as the session\'s prints no note', async ($, on) => {
+test('MOD-449 a repo whose config sets the same values as the session\'s prints no note', { options: { review: 'on-frontier' } }, async ($, on) => {
   world(on as never, { files: files(otherConfig({ review: 'on-frontier', reviewSpawn: 'brain' })), dirs: dirs(otherConfig({})), run: () => undefined })
   await start($, on)
   const out = await dry($)

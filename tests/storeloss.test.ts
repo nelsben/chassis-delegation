@@ -101,7 +101,7 @@ describe('MOD-94: one spawn row in the ledger per briefed spawn', () => {
 })
 
 describe('MOD-94 (#157): a hand-back whose spawn record did not land still gets its verdict', () => {
-  test('(a) the store refuses the spawn writes; the worker hands back: a consistent verdict row says where it came from, and the verdict ledger row is appended', { options: { ...GM } }, async ($, on) => {
+  test('(a) the store refuses the spawn writes; the worker hands back: a consistent verdict row says where it came from, and the verdict ledger row is appended', { options: { review: 'on-frontier', ...GM } }, async ($, on) => {
     const w = world(on, { skip: ['store.set'], files: { [T4]: T4_HEADER + '\nbody' }, run: repo(), agentId: 'agent-4' })
     refusing(on, w)
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${T4}.` }))
@@ -135,7 +135,7 @@ describe('MOD-94 (#157): a hand-back whose spawn record did not land still gets 
     expect(ledgerOf(w).filter(r => typeof r.verdict === 'string').at(-1)).toMatchObject({ task: 'T-4', attempt: 1, verdict: 'refuted' })
   })
 
-  test('(a) a fresh hook instance (no memory, no store record): the hand-back is verified from the ledger spawn row plus the brief', { options: { ...GM } }, async ($, on) => {
+  test('(a) a fresh hook instance (no memory, no store record): the hand-back is verified from the ledger spawn row plus the brief', { options: { review: 'on-frontier', ...GM } }, async ($, on) => {
     const w = world(on, { files: { [T4]: T4_HEADER + '\nbody', [LEDGER]: `${JSON.stringify(SPAWN_ROW)}\n` }, run: repo() })
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT))
     const row = delivered(w)
@@ -144,7 +144,7 @@ describe('MOD-94 (#157): a hand-back whose spawn record did not land still gets 
     expect(ledgerOf(w).at(-1)).toMatchObject({ task: 'T-4', attempt: 1, verdict: 'consistent', next: 'accept' })
   })
 
-  test('(b) a fresh hook instance with a ledger spawn row and the brief on disk: the verdict tool runs the verifier and returns its verdict', { options: { ...GM } }, async ($, on) => {
+  test('(b) a fresh hook instance with a ledger spawn row and the brief on disk: the verdict tool runs the verifier and returns its verdict', { options: { review: 'on-frontier', ...GM } }, async ($, on) => {
     const w = world(on, {
       files: { [T4]: T4_HEADER + '\nbody', [LEDGER]: `${JSON.stringify(SPAWN_ROW)}\n` },
       run: repo(),

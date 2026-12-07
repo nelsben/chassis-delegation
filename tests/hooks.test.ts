@@ -525,7 +525,7 @@ describe('tool.call on Agent: report capture and verify', () => {
     { role: 'assistant', text: answer, toolUses: [{ tool_use_id: 'toolu_hb01', tool: 'SubagentHandback', input: { message } }] },
   ]
 
-  test('GH-2: a background worker whose report rides only its hand-back is verified, never judged no-report', { options: { verdictVerbosity: 'full', ...GM } }, async ($, on) => {
+  test('GH-2: a background worker whose report rides only its hand-back is verified, never judged no-report', { options: { review: 'on-frontier', verdictVerbosity: 'full', ...GM } }, async ($, on) => {
     const w = world(on, {
       files: { [BRIEF]: HEADER + '\nbody' },
       run: nativeRun({ gate: 0 }),
@@ -583,7 +583,7 @@ describe('GH-20: the report names its red evidence (red=) and the verifier reads
     [...w.appended.filter(a => a.type === 'user').map(a => a.text), ...w.logs].filter(t => t.startsWith('chassis-delegation: verdict='))
   const MISSING = "claim red: unchecked — no red= evidence named; the brief asks for the red test's failing output"
 
-  test('a report with red= naming a non-empty file with a failure line holds; the row shows the claim, the record keeps path and hash', { options: { verdictVerbosity: 'full', ...GM } }, async ($, on) => {
+  test('a report with red= naming a non-empty file with a failure line holds; the row shows the claim, the record keeps path and hash', { options: { review: 'on-frontier', verdictVerbosity: 'full', ...GM } }, async ($, on) => {
     const w = world(on, { files: { [BRIEF]: HEADER + '\nbody', [`${WT}/${RED_1}`]: RED_TEXT }, dirs: { [WT]: [] }, run: nativeRun({ gate: 0 }), agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.`, cwd: WT }))
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT('1234abcd', RED_1)))
