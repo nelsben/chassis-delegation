@@ -586,3 +586,219 @@ describe('MOD-528: readyFallback', () => {
     expect(w.files.has(LEDGER)).toBe(false)
   })
 })
+
+// ---- MOD-530: the outcome of the drive warning, the brain-edit warning, the stall row and the notes prompt ----
+describe('MOD-530: driveWarn', () => {
+  const warnedDrive = async ($: any, on: Parameters<typeof world>[0]) => {
+    const w = fableWorld(on)
+    await $.session.start(sessionStart)
+    await bashThrice($)
+    expect(raised(w, 'driveWarn')).toHaveLength(1)
+    expect(outcomes(w)).toHaveLength(0)
+    return w
+  }
+
+  test('a drive warning whose command is run again in the same turn writes an outcome row with followed false and the raise\'s rid', async ($, on) => {
+    const w = await warnedDrive($, on)
+    // another command settles nothing; the same command with a different leading cd or assignment is the same command
+    await $.tool.call({ tool: 'Bash', command: 'ls' } as never)
+    expect(outcomes(w)).toHaveLength(0)
+    await $.tool.call({ tool: 'Bash', command: `cd ${ROOT} && ${BASH}` } as never)
+    expect(outcomes(w)).toMatchObject([{ kind: 'reminder', event: 'outcome', name: 'driveWarn', followed: false, rid: raised(w, 'driveWarn')[0]?.rid, sessionId: 'sess-1' }])
+    // one outcome per raise: the turn's end and the next turn write nothing more
+    await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
+    await startTurn($, 'turn-2')
+    await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
+    expect(outcomes(w)).toHaveLength(1)
+  })
+
+  test('a drive warning whose command is not run again by the end of the turn that counts writes an outcome row with followed true and the raise\'s rid', async ($, on) => {
+    const w = await warnedDrive($, on)
+    // the turn the raise was made in does not count
+    await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
+    expect(outcomes(w)).toHaveLength(0)
+    await startTurn($, 'turn-2')
+    await $.tool.call({ tool: 'Bash', command: 'ls' } as never)
+    expect(outcomes(w)).toHaveLength(0)
+    await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
+    expect(outcomes(w)).toMatchObject([{ name: 'driveWarn', followed: true, rid: raised(w, 'driveWarn')[0]?.rid }])
+    // a later run of the command writes nothing more
+    await $.tool.call({ tool: 'Bash', command: BASH } as never)
+    expect(outcomes(w)).toHaveLength(1)
+  })
+
+  test('a raise with no later turn of the main assistant writes no outcome row and no error; the waiting raise is in memory only', async ($, on) => {
+    const w = fableWorld(on)
+    await $.session.start(sessionStart)
+    const before = [...w.store.keys()].sort()
+    await bashThrice($)
+    await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
+    expect(raised(w, 'driveWarn')).toHaveLength(1)
+    expect(outcomes(w)).toHaveLength(0)
+    expect([...w.store.keys()].sort().filter(k => !before.includes(k) && !/brain|drive/.test(k))).toEqual([])
+  })
+
+  test('ledgerFile off: the warning is shown and no outcome row is written', { options: { ledgerFile: false } }, async ($, on) => {
+    const w = fableWorld(on)
+    await $.session.start(sessionStart)
+    await bashThrice($)
+    await $.tool.call({ tool: 'Bash', command: BASH } as never)
+    await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
+    expect(count(w, DRIVE)).toBe(1)
+    expect(w.files.has(LEDGER)).toBe(false)
+  })
+})
+
+describe('MOD-530: brainEdit', () => {
+  test('a second brain edit inside the span writes an outcome row with followed false and the raise\'s rid; the edit that raised it is not counted', shownRow, async ($, on) => {
+    const w = fableWorld(on)
+    await $.session.start(sessionStart)
+    await $.tool.call(edit)
+    expect(raised(w, 'brainEdit')).toHaveLength(1)
+    expect(outcomes(w)).toHaveLength(0)
+    await $.tool.call(edit)
+    expect(outcomes(w)).toMatchObject([{ kind: 'reminder', event: 'outcome', name: 'brainEdit', followed: false, rid: raised(w, 'brainEdit')[0]?.rid, sessionId: 'sess-1' }])
+    await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
+    await startTurn($, 'turn-2')
+    await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
+    expect(outcomes(w)).toHaveLength(1)
+  })
+
+  test('no further brain edit by the end of the turn that counts writes an outcome row with followed true and the raise\'s rid', shownRow, async ($, on) => {
+    const w = fableWorld(on)
+    await $.session.start(sessionStart)
+    await $.tool.call(edit)
+    await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
+    expect(outcomes(w)).toHaveLength(0)
+    await startTurn($, 'turn-2')
+    await $.tool.call({ tool: 'Bash', command: 'ls' } as never)
+    await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
+    expect(outcomes(w)).toMatchObject([{ name: 'brainEdit', followed: true, rid: raised(w, 'brainEdit')[0]?.rid }])
+  })
+})
+
+describe('MOD-530: stall', () => {
+  const REPORT_T4 = '[[report v=1 task=T-4 subtask=main branch=b pr=none sha=abc1234 gate=pass files=a]]'
+  const stalled = async ($: any, on: Parameters<typeof world>[0]) => {
+    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: gitAnswers, agentId: 'agent-4' })
+    ;(on as unknown as (n: string, h: unknown, k?: unknown) => void)('tool.call', async () => ({ result: 'ok' }))
+    await $.session.start(sessionStart)
+    await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }) as never)
+    await $.turn.complete(turnInput('agent-4', WAITING))
+    await w.clock.advance(20 * MIN)
+    expect(raised(w, 'stall')).toHaveLength(1)
+    expect(outcomes(w)).toHaveLength(0)
+    return w
+  }
+  const mainDone = { answer: 'ok', durationMs: 10, isAborted: false, turnId: 'turn-main', reason: 'answer' } as never
+
+  test('the turn that counts ends with no message and no stop, and the worker still stalled: an outcome row with followed false and the raise\'s rid', { options: WAIT_OPTS }, async ($, on) => {
+    const w = await stalled($, on)
+    await startTurn($, 'turn-2')
+    expect(outcomes(w)).toHaveLength(0)
+    await $.turn.complete(mainDone)
+    expect(outcomes(w)).toMatchObject([{ kind: 'reminder', event: 'outcome', name: 'stall', followed: false, rid: raised(w, 'stall')[0]?.rid, sessionId: 'sess-1' }])
+    await startTurn($, 'turn-3')
+    await $.turn.complete(mainDone)
+    expect(outcomes(w)).toHaveLength(1)
+  })
+
+  test('a message to the worker inside the span writes an outcome row with followed true and the raise\'s rid', { options: WAIT_OPTS }, async ($, on) => {
+    const w = await stalled($, on)
+    // a message to another worker settles nothing
+    await $.tool.call({ tool: 'SendMessage', to: 'agent-9', message: 'go' } as never)
+    expect(outcomes(w)).toHaveLength(0)
+    await $.tool.call({ tool: 'SendMessage', to: 'agent-4', message: 'go on' } as never)
+    expect(outcomes(w)).toMatchObject([{ name: 'stall', followed: true, rid: raised(w, 'stall')[0]?.rid }])
+    await startTurn($, 'turn-2')
+    await $.turn.complete(mainDone)
+    expect(outcomes(w)).toHaveLength(1)
+  })
+
+  test('the brain stopping the worker inside the span writes an outcome row with followed true and the raise\'s rid', { options: WAIT_OPTS }, async ($, on) => {
+    const w = await stalled($, on)
+    await $.tool.call({ tool: 'TaskStop', task_id: 'agent-9' } as never)
+    expect(outcomes(w)).toHaveLength(0)
+    await $.tool.call({ tool: 'TaskStop', task_id: 'agent-4' } as never)
+    expect(outcomes(w)).toMatchObject([{ name: 'stall', followed: true, rid: raised(w, 'stall')[0]?.rid }])
+  })
+
+  test('a worker that hands back before the turn that counts ends writes no outcome row for its stall raise', { options: WAIT_OPTS }, async ($, on) => {
+    const w = await stalled($, on)
+    await $.turn.complete(turnInput('agent-4', `done\n${REPORT_T4}`, undefined, 'turn-h'))
+    await startTurn($, 'turn-2')
+    await $.turn.complete(mainDone)
+    expect(outcomes(w)).toHaveLength(0)
+    // and a message afterwards settles nothing: the raise is gone
+    await $.tool.call({ tool: 'SendMessage', to: 'agent-4', message: 'late' } as never)
+    expect(outcomes(w)).toHaveLength(0)
+  })
+
+  test('ledgerFile off: no outcome row is written', { options: { ...WAIT_OPTS, ledgerFile: false } }, async ($, on) => {
+    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: gitAnswers, agentId: 'agent-4' })
+    await $.session.start(sessionStart)
+    await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }) as never)
+    await $.turn.complete(turnInput('agent-4', WAITING))
+    await w.clock.advance(20 * MIN)
+    await startTurn($, 'turn-2')
+    await $.turn.complete(mainDone)
+    expect(count(w, 'T-4 stalled')).toBe(1)
+    expect(w.files.has(LEDGER)).toBe(false)
+  })
+})
+
+describe('MOD-530: notesPrompt', () => {
+  const BC = `${HOME}/.claude/harness/breadcrumbs/sess-1.jsonl`
+  const crumbs = Array.from({ length: 40 }, (_, i) => `{"ts":${i},"kind":"correction","detail":"x"}`).join('\n') + '\n'
+  const verdict = (task: string, at: number) => ({ task, attempt: 1, verdict: 'consistent', line: `${task} consistent`, at })
+  const NOTE_MD = '# Round\n\n## For the mod owner\n\n- The dispatch queue gave no row when a slot freed\n'
+  const delegation = (args: string) => ({ command: 'delegation', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } }) as never
+  const mainDone = { answer: 'ok', durationMs: 10, isAborted: false, turnId: 'turn-main', reason: 'answer' } as never
+  const prompted = async ($: any, on: Parameters<typeof world>[0]) => {
+    const w = world(on, { files: { [BC]: crumbs, [`${ROOT}/note.md`]: NOTE_MD, [`${ROOT}/plain.md`]: '# Notes\n- nothing\n' }, listAgents: true, store: { 'delegation.recent.sess-1': [verdict('T-1', NOW - 40 * MIN), verdict('T-2', NOW - 30 * MIN)] } })
+    await $.session.start(sessionStart)
+    await $.turn.complete(mainDone)
+    await w.clock.advance(20 * MIN)
+    expect(raised(w, 'notesPrompt')).toHaveLength(1)
+    expect(outcomes(w)).toHaveLength(0)
+    return w
+  }
+
+  test('an ingest that writes a findings file while the raise is waiting writes an outcome row with followed true and the raise\'s rid', async ($, on) => {
+    const w = await prompted($, on)
+    // a refused ingest settles nothing
+    await $.command.run(delegation('debrief ingest plain.md'))
+    await $.command.run(delegation('debrief ingest missing.md'))
+    expect(outcomes(w)).toHaveLength(0)
+    await $.command.run(delegation('debrief ingest note.md'))
+    expect([...w.files.keys()].some(k => k.endsWith('.findings.json'))).toBe(true)
+    expect(outcomes(w)).toMatchObject([{ kind: 'reminder', event: 'outcome', name: 'notesPrompt', followed: true, rid: raised(w, 'notesPrompt')[0]?.rid, sessionId: 'sess-1' }])
+    // one outcome per raise
+    await $.command.run(delegation('debrief ingest note.md'))
+    expect(outcomes(w)).toHaveLength(1)
+  })
+
+  test('the prompt raised again in the same session while the earlier raise is waiting writes an outcome row with followed false for the earlier one; the later one waits', async ($, on) => {
+    const w = await prompted($, on)
+    const first = raised(w, 'notesPrompt')[0]?.rid
+    w.store.set('delegation.recent.sess-1', [verdict('T-1', NOW - 40 * MIN), verdict('T-2', NOW - 30 * MIN), verdict('T-3', NOW + 60 * MIN)])
+    await w.clock.advance(100 * 60 * MIN)
+    await startTurn($, 'turn-2')
+    await $.turn.complete(mainDone)
+    await w.clock.advance(20 * MIN)
+    expect(raised(w, 'notesPrompt')).toHaveLength(2)
+    const second = raised(w, 'notesPrompt')[1]?.rid
+    expect(second).not.toBe(first)
+    expect(outcomes(w)).toMatchObject([{ name: 'notesPrompt', followed: false, rid: first }])
+    // the later raise is still waiting: an ingest settles it
+    await $.command.run(delegation('debrief ingest note.md'))
+    expect(outcomes(w)).toMatchObject([{ followed: false, rid: first }, { followed: true, rid: second }])
+  })
+
+  test('no ingest and no second raise writes no outcome row, whatever turns pass', async ($, on) => {
+    const w = await prompted($, on)
+    await startTurn($, 'turn-2')
+    await $.turn.complete(mainDone)
+    expect(outcomes(w)).toHaveLength(0)
+  })
+})

@@ -15,12 +15,12 @@ export type ReminderEntry = {
 
 /** The ten reminders. */
 export const REMINDERS: readonly ReminderEntry[] = [
-  { name: 'driveWarn', audience: 'brain', limited: true, followed: 'the brain stops repeating or polling that command and takes the move the row names (a longer wait, a monitor, or a card) in its next calls' },
+  { name: 'driveWarn', audience: 'brain', limited: true, followed: 'the span ends (the end of the first turn of the main assistant that starts after the raise) and the warned command was not run again; run again inside the span is not followed' },
   { name: 'freshSession', audience: 'brain', limited: true, followed: 'not decided yet' },
-  { name: 'brainEdit', audience: 'brain', limited: true, followed: 'the brain\'s next change to the repo is made by a card and not by its own edit' },
-  { name: 'notesPrompt', audience: 'brain', limited: true, followed: 'a review note with a "For the mod owner" section is ingested after the row' },
-  { name: 'readyFallback', audience: 'brain', limited: false, followed: 'a spawn row for the task the line names is written before the first turn of the main assistant that starts after the line ends' },
-  { name: 'stall', audience: 'brain', limited: false, followed: 'the brain resumes, nudges or stops the stalled worker the row names' },
+  { name: 'brainEdit', audience: 'brain', limited: true, followed: 'the span ends and the brain made no further edit of a source file; another call the delegate-only decision marks as a brain edit inside the span is not followed' },
+  { name: 'notesPrompt', audience: 'brain', limited: true, followed: '/delegation debrief ingest writes a findings file while the raise is waiting; the notes prompt raised again in the same session while the earlier raise is still waiting is not followed' },
+  { name: 'readyFallback', audience: 'brain', limited: false, followed: 'a spawn row for the task the line names is written before the first turn of the main assistant that starts after the raise' },
+  { name: 'stall', audience: 'brain', limited: false, followed: 'inside the span the brain sends that worker a message (a SendMessage call) or stops it (a stop-task call naming its agent id); not followed when the turn that counts ends with neither and the worker\'s wait state still says stalled; a worker that hands back first drops the raise with no row' },
   { name: 'landNudge', audience: 'brain', limited: false, followed: 'the lead line is cleared by a land, land_plan or card tool call before the person\'s next prompt arrives' },
   { name: 'parentNudge', audience: 'brain', limited: false, followed: 'the parent line is cleared by a land, land_plan or card tool call before the person\'s next prompt arrives' },
   { name: 'advisorCue', audience: 'brain', limited: false, followed: 'not decided yet' },
@@ -66,8 +66,8 @@ export function raisedRow(i: { name: string; rid: string; at: number; sessionId:
 }
 
 // ---- MOD-529: the outcome of four reminders -------------------------------------------------------------
-/** A raise of one of the four reminders whose outcome the mod sees, waiting for it. `counting` (ready line only): a turn of the main assistant has started since the raise. */
-export type WaitingRaise = { name: string; rid: string; task?: string; subtask?: string; attempt?: number; agentId?: string; counting?: true }
+/** A raise of a reminder whose outcome the mod sees, waiting for it. `counting`: a turn of the main assistant has started since the raise (the turn that counts). `key`: the warned command's key (drive warning only). */
+export type WaitingRaise = { name: string; rid: string; task?: string; subtask?: string; attempt?: number; agentId?: string; key?: string; counting?: true }
 
 /** What the mod sees that can settle a waiting raise. */
 export type OutcomeEvent =
@@ -78,14 +78,22 @@ export type OutcomeEvent =
   | { on: 'overSpend'; task: string; subtask?: string; attempt: number }
   | { on: 'spawn'; task: string } // a spawn row was written
   | { on: 'turnStart' } // a turn of the main assistant started
-  | { on: 'turnEnd' } // a turn of the main assistant ended
+  | { on: 'turnEnd'; stalled?: readonly string[] } // a turn of the main assistant ended; `stalled`: the workers whose wait state still says stalled
+  | { on: 'bash'; key: string } // a Bash call of the main assistant (its commandKey)
+  | { on: 'edit' } // a call the delegate-only decision marks as a brain edit
+  | { on: 'reach'; agentId: string } // the brain sent that worker a message or stopped it
+  | { on: 'handback'; agentId: string } // that worker handed back
+  | { on: 'ingest' } // /delegation debrief ingest wrote a findings file
+  | { on: 'raise'; name: string } // a reminder was raised again
 
 export type Outcome = { name: string; rid: string; followed: boolean }
 
 /** The most raises held waiting; past it the oldest is dropped with no row. */
 export const WAITING_MAX = 200
 
-const OUTCOME_NAMES = ['landNudge', 'parentNudge', 'spendWarn', 'readyFallback']
+const OUTCOME_NAMES = ['landNudge', 'parentNudge', 'spendWarn', 'readyFallback', 'driveWarn', 'brainEdit', 'stall', 'notesPrompt']
+/** The names whose turn that counts starts with the first turn of the main assistant after the raise. */
+const COUNTING_NAMES = ['readyFallback', 'driveWarn', 'brainEdit', 'stall', 'notesPrompt']
 
 /** Add a raise to the waiting list (none for a reminder with no outcome); a lead line set again drops its older raise; past the cap the oldest goes. */
 export function waitFor(list: readonly WaitingRaise[], raise: WaitingRaise): WaitingRaise[] {
@@ -100,7 +108,7 @@ export function settle(list: readonly WaitingRaise[], ev: OutcomeEvent): { waiti
   const outcomes: Outcome[] = []
   for (const w of list) {
     const verdict = settles(w, ev)
-    if (verdict === undefined) waiting.push(ev.on === 'turnStart' && w.name === 'readyFallback' ? { ...w, counting: true } : w)
+    if (verdict === undefined) waiting.push(ev.on === 'turnStart' && COUNTING_NAMES.includes(w.name) ? { ...w, counting: true } : w)
     else if (verdict !== 'drop') outcomes.push({ name: w.name, rid: w.rid, followed: verdict })
   }
   return { waiting, outcomes }
@@ -125,7 +133,23 @@ function settles(w: WaitingRaise, ev: OutcomeEvent): boolean | 'drop' | undefine
     case 'spawn':
       return w.name === 'readyFallback' && w.task === ev.task ? true : undefined
     case 'turnEnd':
-      return w.name === 'readyFallback' && w.counting ? false : undefined
+      if (!w.counting) return undefined
+      if (w.name === 'readyFallback') return false
+      if (w.name === 'driveWarn' || w.name === 'brainEdit') return true
+      // a stalled worker no longer stalled at the turn's end (gone by another road): no row
+      return w.name === 'stall' ? (ev.stalled?.includes(w.agentId ?? '') ? false : 'drop') : undefined
+    case 'bash':
+      return w.name === 'driveWarn' && w.key === ev.key ? false : undefined
+    case 'edit':
+      return w.name === 'brainEdit' ? false : undefined
+    case 'reach':
+      return w.name === 'stall' && w.agentId === ev.agentId ? true : undefined
+    case 'handback':
+      return w.name === 'stall' && w.agentId === ev.agentId ? 'drop' : undefined
+    case 'ingest':
+      return w.name === 'notesPrompt' ? true : undefined
+    case 'raise':
+      return w.name === 'notesPrompt' && ev.name === 'notesPrompt' ? false : undefined
     default:
       return undefined
   }
