@@ -226,8 +226,112 @@ describe('MOD-529: one outcome per raise, and the list', () => {
   test('a reminder with no outcome never joins the list, and the list given is not changed', async () => {
     const { waitFor } = await R()
     const list = [{ name: 'readyFallback', rid: 'a', task: 'T-1' }]
-    for (const name of ['driveWarn', 'freshSession', 'brainEdit', 'notesPrompt', 'stall', 'advisorCue']) expect(waitFor(list, { name, rid: 'x' })).toEqual(list)
+    for (const name of ['freshSession', 'advisorCue']) expect(waitFor(list, { name, rid: 'x' })).toEqual(list)
     for (const name of FOUR) waitFor(list, { name, rid: 'x' })
     expect(list).toHaveLength(1)
+  })
+})
+
+// ---- MOD-530: the outcome of the drive warning, the brain-edit warning, the stall row and the notes prompt ----
+const NEW_FOUR = ['driveWarn', 'brainEdit', 'stall', 'notesPrompt']
+const one = (name, f = {}) => wait([], name, 'a', f)
+const outcome = (name, followed) => [{ name, rid: 'a', followed }]
+
+describe('MOD-530: the list', () => {
+  test('the four join the waiting list; only freshSession and advisorCue have no outcome', async () => {
+    const { waitFor, REMINDERS } = await R()
+    for (const name of NEW_FOUR) expect(waitFor([], { name, rid: 'x' })).toEqual([{ name, rid: 'x' }])
+    expect(REMINDERS.filter(r => r.followed === 'not decided yet').map(r => r.name)).toEqual(['freshSession', 'advisorCue'])
+  })
+  test('the followed sentence of each of the four is filled in, and the ready line says after the raise', async () => {
+    const { REMINDERS } = await R()
+    for (const name of NEW_FOUR) {
+      const f = REMINDERS.find(r => r.name === name)?.followed ?? ''
+      expect(f.length > 0 && f !== 'not decided yet').toBe(true)
+    }
+    const ready = REMINDERS.find(r => r.name === 'readyFallback')?.followed ?? ''
+    expect(ready.includes('after the raise') && !ready.includes('after the line ends')).toBe(true)
+  })
+})
+
+describe('MOD-530: the drive warning', () => {
+  test('the warned command run again (same key) is not followed at once; another command settles nothing', async () => {
+    const { settle } = await R()
+    const list = one('driveWarn', { key: 'bench.sh --scene 3' })
+    expect(settle(list, { on: 'bash', key: 'bench.sh --scene 3' })).toEqual({ waiting: [], outcomes: outcome('driveWarn', false) })
+    expect(settle(list, { on: 'bash', key: 'ls' })).toEqual({ waiting: list, outcomes: [] })
+  })
+  test('the turn that counts ending with no rerun is followed; a turn already running when the raise was made does not count', async () => {
+    const { settle } = await R()
+    const list = one('driveWarn', { key: 'k' })
+    expect(settle(list, { on: 'turnEnd' })).toEqual({ waiting: list, outcomes: [] })
+    const started = settle(list, { on: 'turnStart' })
+    expect(started.waiting).toEqual([{ name: 'driveWarn', rid: 'a', key: 'k', counting: true }])
+    expect(settle(started.waiting, { on: 'turnEnd' })).toEqual({ waiting: [], outcomes: outcome('driveWarn', true) })
+    // a rerun inside the turn that counts is not followed
+    expect(settle(started.waiting, { on: 'bash', key: 'k' }).outcomes).toEqual(outcome('driveWarn', false))
+  })
+})
+
+describe('MOD-530: the brain-edit warning', () => {
+  test('another brain edit inside the span is not followed', async () => {
+    const { settle } = await R()
+    expect(settle(one('brainEdit'), { on: 'edit' })).toEqual({ waiting: [], outcomes: outcome('brainEdit', false) })
+  })
+  test('the turn that counts ending with no further edit is followed', async () => {
+    const { settle } = await R()
+    const list = one('brainEdit')
+    expect(settle(list, { on: 'turnEnd' })).toEqual({ waiting: list, outcomes: [] })
+    const started = settle(list, { on: 'turnStart' }).waiting
+    expect(settle(started, { on: 'turnEnd' })).toEqual({ waiting: [], outcomes: outcome('brainEdit', true) })
+  })
+})
+
+describe('MOD-530: the stall row', () => {
+  const stalled = () => one('stall', { task: 'T-4', agentId: 'ag-4' })
+  test('a message or stop for that worker is followed; one for another worker settles nothing', async () => {
+    const { settle } = await R()
+    expect(settle(stalled(), { on: 'reach', agentId: 'ag-4' })).toEqual({ waiting: [], outcomes: outcome('stall', true) })
+    expect(settle(stalled(), { on: 'reach', agentId: 'ag-9' })).toEqual({ waiting: stalled(), outcomes: [] })
+  })
+  test('the turn that counts ending with the worker still stalled is not followed', async () => {
+    const { settle } = await R()
+    const started = settle(stalled(), { on: 'turnStart' }).waiting
+    expect(settle(stalled(), { on: 'turnEnd', stalled: ['ag-4'] }).outcomes).toEqual([])
+    expect(settle(started, { on: 'turnEnd', stalled: ['ag-4'] })).toEqual({ waiting: [], outcomes: outcome('stall', false) })
+  })
+  test('a worker that handed back is dropped with no row, and so is one no longer stalled at the turn end', async () => {
+    const { settle } = await R()
+    expect(settle(stalled(), { on: 'handback', agentId: 'ag-4' })).toEqual({ waiting: [], outcomes: [] })
+    expect(settle(stalled(), { on: 'handback', agentId: 'ag-9' }).waiting).toHaveLength(1)
+    const started = settle(stalled(), { on: 'turnStart' }).waiting
+    expect(settle(started, { on: 'turnEnd', stalled: [] })).toEqual({ waiting: [], outcomes: [] })
+    expect(settle(started, { on: 'turnEnd' })).toEqual({ waiting: [], outcomes: [] })
+  })
+})
+
+describe('MOD-530: the notes prompt', () => {
+  test('an ingest is followed', async () => {
+    const { settle } = await R()
+    expect(settle(one('notesPrompt'), { on: 'ingest' })).toEqual({ waiting: [], outcomes: outcome('notesPrompt', true) })
+  })
+  test('the prompt raised again settles the earlier raise as not followed; a turn settles nothing', async () => {
+    const { settle } = await R()
+    const list = one('notesPrompt')
+    expect(settle(list, { on: 'raise', name: 'notesPrompt' })).toEqual({ waiting: [], outcomes: outcome('notesPrompt', false) })
+    expect(settle(list, { on: 'raise', name: 'driveWarn' })).toEqual({ waiting: list, outcomes: [] })
+    const started = settle(list, { on: 'turnStart' }).waiting
+    expect(settle(started, { on: 'turnEnd' }).outcomes).toEqual([])
+  })
+  test('events of one reminder never settle another', async () => {
+    const { settle } = await R()
+    let list = one('driveWarn', { key: 'k' })
+    list = wait(list, 'brainEdit', 'b')
+    list = wait(list, 'stall', 's', { agentId: 'ag-4' })
+    list = wait(list, 'notesPrompt', 'n')
+    expect(settle(list, { on: 'ingest' }).outcomes).toEqual([{ name: 'notesPrompt', rid: 'n', followed: true }])
+    expect(settle(list, { on: 'edit' }).outcomes).toEqual([{ name: 'brainEdit', rid: 'b', followed: false }])
+    expect(settle(list, { on: 'bash', key: 'k' }).outcomes).toEqual([{ name: 'driveWarn', rid: 'a', followed: false }])
+    expect(settle(list, { on: 'reach', agentId: 'ag-4' }).outcomes).toEqual([{ name: 'stall', rid: 's', followed: true }])
   })
 })

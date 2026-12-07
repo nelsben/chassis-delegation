@@ -15,7 +15,7 @@ import type { BandItem, DelegationVerdict, DelegationWorker, QueuedSpawn } from 
 import { addBounded, setBounded, MAP_CAPS } from './lib/cut'
 import { blocksFor, openItemLines } from './lib/dashboard'
 import { SEAT_WARN_MS, clashingCard, idClashWarning, noteSeat, otherBrains, parseSeats, seatWarning } from './lib/brainseat'
-import { addDrive, callKind, driveCall, driveLines, driveOutput, driveSpeaks, driveStep, driveTurn, emptyDrive, emptyWatch, ranBefore, freshSessionRow, stampKind, DRIVE_THRESHOLD_TOKENS, FRESH_SESSION_TOKENS, type DriveRecord, type StampKind, type Watch } from './lib/drive'
+import { addDrive, callKind, driveCall, driveLines, driveOutput, driveSpeaks, driveStep, driveTurn, emptyDrive, emptyWatch, ranBefore, commandKey, freshSessionRow, stampKind, DRIVE_THRESHOLD_TOKENS, FRESH_SESSION_TOKENS, type DriveRecord, type StampKind, type Watch } from './lib/drive'
 import { extractPause, heldByOwnRun, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
 import { bandTree, nudgeBandTree } from './lib/band'
 import { lockHeld, writeWithRetry } from './lib/storewrite'
@@ -1587,7 +1587,7 @@ let reminderClosed = false
 let reminderSeq = 0
 
 /** Append `text` and write its raised row unless another limited reminder was shown this turn (then a debug line, nothing else). `once` sets the reminder's own once-mark, only when shown. */
-async function showReminder($: Host, name: string, text: string, opts: { idle?: true; once?: () => Promise<void> } = {}): Promise<boolean> {
+async function showReminder($: Host, name: string, text: string, opts: { idle?: true; once?: () => Promise<void>; key?: string } = {}): Promise<boolean> {
   if (reminderClosed && !opts.idle) {
     reminderMark = clearedTurnMark()
     reminderClosed = false
@@ -1601,7 +1601,10 @@ async function showReminder($: Host, name: string, text: string, opts: { idle?: 
   if (opts.once) await opts.once()
   await appendRow($, text)
   const at = await now($)
-  await appendLedger($, raisedRow({ name, rid: reminderRid(name, at, ++reminderSeq), at, sessionId: await sessionIdOf($) }))
+  const rid = reminderRid(name, at, ++reminderSeq)
+  await appendLedger($, raisedRow({ name, rid, at, sessionId: await sessionIdOf($) }))
+  await settleReminders($, { on: 'raise', name }) // MOD-530: the notes prompt raised again settles the earlier raise
+  waitingRaises = waitFor(waitingRaises, { name, rid, ...(opts.key !== undefined ? { key: opts.key } : {}) })
   return true
 }
 
@@ -1615,6 +1618,16 @@ async function raiseReminder($: Host, name: string, fields: { task?: string; sub
 
 /** MOD-529: the raises of the four reminders whose outcome the mod sees, waiting for it. In memory only: a reload or the session's end loses them. */
 let waitingRaises: WaitingRaise[] = []
+
+/** MOD-530: the brain's SendMessage or stop-task call (`to`: an agent id or name) reaches a stalled worker: that raise is followed. */
+async function reached($: Host, e: { tool: unknown }): Promise<void> {
+  const tool = String(e.tool)
+  const x = e as unknown as { to?: unknown; task_id?: unknown }
+  const to = tool === 'SendMessage' ? x.to : tool === 'TaskStop' ? x.task_id : undefined
+  if (typeof to !== 'string' || !waitingRaises.some(w => w.name === 'stall')) return
+  const agentId = await agentOf($, to)
+  if (agentId) await settleReminders($, { on: 'reach', agentId })
+}
 
 /** MOD-529: what the mod saw settles the raises it applies to: one outcome row each, and each raise at most once. */
 async function settleReminders($: Host, ev: OutcomeEvent): Promise<void> {
@@ -1700,6 +1713,7 @@ async function driveGuard($: Host, e: { tool: unknown; agentId?: string }): Prom
   try {
     const input = e as unknown as Record<string, unknown>
     const command = tool === 'Bash' && typeof input.command === 'string' ? input.command : ''
+    if (command !== '') await settleReminders($, { on: 'bash', key: commandKey(command) }) // MOD-530: before this call's own warning, so it is not counted against itself
     if (command !== '') await loadRepoConfig($)
     const writes = command !== '' && bashWrites(command, await $.session.root(), (await $.env.get('HOME')) || undefined).paths.length > 0
     const repeat = command !== '' && ranBefore(driveWatch, command)
@@ -1720,7 +1734,7 @@ async function driveGuard($: Host, e: { tool: unknown; agentId?: string }): Prom
     const step = driveStep(driveWatch, { command, context: speaks ? await brainContextTokens($) : 0, threshold: cfg.driveWarnTokens, model, enabled: cfg.driveWarn, resources, waitingOnWorker: running.length > 0 })
     driveWatch = step.state
     // MOD-527: held, the warn is due again at the next call: its once-mark stays unset
-    if (step.row && !(await showReminder($, 'driveWarn', step.row))) driveWatch = { ...driveWatch, warned: false }
+    if (step.row && !(await showReminder($, 'driveWarn', step.row, { key: commandKey(command) }))) driveWatch = { ...driveWatch, warned: false }
   } catch (err) {
     debug($, `drive call not counted: ${String(err)}`)
   }
@@ -1979,7 +1993,10 @@ async function brainGuard($: Host, e: { tool: unknown; agentId?: string }): Prom
     }
     if (paths.length === 0) return undefined
     const d = delegateDecision({ mode: cfg.delegateOnly, brainFamily: family, tool, paths, root, cardDir: cfg.cardDir })
-    if (d.edit) await updateBrain($, brainEdit)
+    if (d.edit) {
+      await settleReminders($, { on: 'edit' }) // MOD-530: before this call's own warning
+      await updateBrain($, brainEdit)
+    }
     if (d.action === 'deny') return { deny: DELEGATE_DENY }
     if (d.action === 'warn' && d.path !== undefined && !brainWarnedThisTurn) {
       await showReminder($, 'brainEdit', warnRow(d.path), { once: async () => void (brainWarnedThisTurn = true) })
@@ -4549,6 +4566,7 @@ async function runDebriefIngest($: Host, argText: string): Promise<string> {
   } catch (err) {
     return `debrief ingest: could not write ${out}: ${String(err)}`
   }
+  await settleReminders($, { on: 'ingest' }) // MOD-530
   const t = await now($)
   const sid = await sessionIdOf($)
   if (sid) await storeSet($, K.notes(sid), { at: t, path: out })
@@ -8286,13 +8304,18 @@ async function recordResume($: Host, spawn: SpawnRecord, records: readonly Attem
   return next
 }
 
+/** MOD-530: the agent id an address (an agent id or a name) names, if the store knows it. */
+async function agentOf($: Host, address: string): Promise<string | undefined> {
+  return (await storeGet<string>($, K.agent(address))) ? address : await storeGet<string>($, K.name(address))
+}
+
 /**
  * MOD-176: the guard and budget check both resume hooks (session.send, and tool.call on SendMessage) share.
  * `address` is an agent id or a name. Undefined when the message is not to a briefed spawn whose last attempt was judged failed;
  * else the spawn, its attempt records, the agent id, and a `deny` text when the attempts used already reach the budget.
  */
 async function resumeTarget($: Host, address: string): Promise<{ spawn: SpawnRecord; records: readonly AttemptRecord[]; agentId: string; deny?: string } | undefined> {
-  const agentId = (await storeGet<string>($, K.agent(address))) ? address : await storeGet<string>($, K.name(address))
+  const agentId = await agentOf($, address)
   const spawn = await spawnByAgent($, agentId)
   // MOD-211: a malformed report line is resent on the same attempt: that message is no resume and spends no attempt
   if (!agentId || !spawn || spawn.adhoc || spawn.verdictAttempt !== spawn.attempt || !spawn.lastFailed || spawn.malformed !== undefined) return undefined
@@ -11041,6 +11064,7 @@ export const register: Register = (on, opts) => {
     // MOD-256: a script the lexer cannot read is attributed by the delta it leaves (repo=here and outside cards only)
     const snap = await snapBeforeBash($, e)
     const out = await next(e)
+    if (!e.agentId && out.deny === undefined && out.isError !== true) await reached($, e) // MOD-530
     // MOD-217: what a recorded worker writes is logged against its spawn
     if (e.agentId && out.deny === undefined) await noteWrites($, e, snap ? await chargedDelta($, snap, await bashDelta($, snap)) : [], snap ? { ...(snap.here ? { here: snap.here.dir } : {}), roots: [...snap.roots.keys()] } : undefined)
     else if (snap?.win) snap.win.end = ++deltaSeq
@@ -11342,6 +11366,7 @@ export const register: Register = (on, opts) => {
           const tokens = e.usage ? e.usage.input_tokens + e.usage.output_tokens : undefined
           await postHandedBack($, spawn, text)
           clearWait($, agentId)
+          await settleReminders($, { on: 'handback', agentId }) // MOD-530
           const rendered = await finalize($, spawn, text, { tokens })
           handbacks.delete(e.agentId)
           if (!foreground && (await claimPost($, spawn))) {
@@ -11380,7 +11405,7 @@ export const register: Register = (on, opts) => {
       }
       driveTurnCalls = 0
       driveWatch = emptyWatch()
-      await settleReminders($, { on: 'turnEnd' })
+      await settleReminders($, { on: 'turnEnd', stalled: [...waitStates].filter(([, v]) => v.stalled).map(([id]) => id) })
       // MOD-201: a flagged prompt and no land, land_plan or card call since: the lead goes up
       if (landPending && cfg.landNudge) {
         landPending = undefined
