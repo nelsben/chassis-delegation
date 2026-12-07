@@ -262,3 +262,34 @@ describe('MOD-241: loadRepoConfig reads its three files only when one changed', 
     expect(w.spawns[2]?.model).toBe('haiku')
   })
 })
+
+describe('MOD-586: the rules key is the repo file\'s alone', () => {
+  test('"rules": "strict" parses with no error and merges to strict, sourced from the repo', () => {
+    const { config, errors } = parseRepoConfig('{"rules":"strict"}')
+    expect(errors).toEqual([])
+    expect(config.rules).toBe('strict')
+    const eff = mergeConfig(config, {})
+    expect(eff.rules).toBe('strict')
+    expect(eff.sources.rules).toBe('repo')
+  })
+  test('unset is loose, sourced from the default', () => {
+    const eff = mergeConfig(parseRepoConfig('{}').config, {})
+    expect(eff.rules).toBe('loose')
+    expect(eff.sources.rules).toBe('default')
+  })
+  test('"rules": "tight" gives the one error line and the parsed config holds no rules', () => {
+    const { config, errors } = parseRepoConfig('{"rules":"tight"}')
+    expect(errors).toEqual(['rules: needs strict or loose (ignored)'])
+    expect('rules' in config).toBe(false)
+  })
+  test('a value in the settings layer is not read', () => {
+    const eff = mergeConfig({}, settingsLayer({ rules: 'strict' }).config)
+    expect(eff.rules).toBe('loose')
+    expect(eff.sources.rules).toBe('default')
+  })
+  test('a value in the person\'s layer (the third argument) is not read', () => {
+    const eff = mergeConfig({}, {}, parseRepoConfig('{"rules":"strict"}').config)
+    expect(eff.rules).toBe('loose')
+    expect(eff.sources.rules).toBe('default')
+  })
+})

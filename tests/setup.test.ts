@@ -311,3 +311,82 @@ describe('MOD-582: setup says what it finds about the target branch and the Proj
     expect(w.runs.some(r => r.argv[0] === 'gh' && r.argv[1] === 'project')).toBe(false)
   })
 })
+
+describe('MOD-586: setup shows and sets the repo\'s rules', () => {
+  const delegation = (args: string) => ({ command: 'delegation', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } }) as never
+  const FILE = `${ROOT}/.chassis-delegation.json`
+  const REPO_FILE = '{\n  "_note": "kept",\n  "gateMap": { "test": "node --test" }\n}\n'
+  const gitAnswer = (argv: string[]): RunAnswer | undefined => {
+    const rest = argv.slice(3).join(' ')
+    if (rest === 'rev-parse --is-inside-work-tree') return { exitCode: 0, stdout: 'true\n' }
+    if (rest === 'rev-parse --show-toplevel') return { exitCode: 0, stdout: `${ROOT}\n` }
+    if (rest === 'rev-parse --abbrev-ref HEAD') return { exitCode: 0, stdout: 'main\n' }
+    if (rest === 'rev-parse --verify --quiet HEAD') return { exitCode: 0, stdout: 'abc1234\n' }
+    if (rest === 'rev-parse --verify --quiet origin/main') return { exitCode: 0, stdout: 'abc1234\n' }
+    return { exitCode: 0, stdout: '' }
+  }
+  const withFile = (on: Parameters<typeof world>[0]) =>
+    world(on, { run: gitAnswer, files: { [FILE]: REPO_FILE, '/usr/bin/git': '', '/usr/bin/node': '', '/usr/bin/npm': '' }, dirs: { [ROOT]: ['.chassis-delegation.json'] } })
+  const WRITTEN = 'rules: strict (written to .chassis-delegation.json)'
+  const resultOf = (r: { result?: unknown; text?: string }): string => (typeof r.result === 'string' ? r.result : (r.text ?? ''))
+
+  test('a repo with no setting: the report says loose (not set) and names the flag; the file is unchanged', async ($, on) => {
+    const w = withFile(on)
+    await $.session.start(sessionStart)
+    const out = String((await $.command.run(delegation('setup'))).text)
+    expect(out).toContain('· rules: loose (not set); /delegation setup --strict makes this repo strict')
+    expect(w.files.get(FILE)).toBe(REPO_FILE)
+  })
+  test('/delegation setup --strict: the file holds rules strict beside the gateMap and the _note, and the report says so', async ($, on) => {
+    const w = withFile(on)
+    await $.session.start(sessionStart)
+    const out = String((await $.command.run(delegation('setup --strict'))).text)
+    expect(out).toContain(`· ${WRITTEN}`)
+    expect(out).not.toContain('(not set)')
+    expect(JSON.parse(w.files.get(FILE) ?? '{}')).toEqual({ _note: 'kept', gateMap: { test: 'node --test' }, rules: 'strict' })
+    const again = String((await $.command.run(delegation('setup'))).text)
+    expect(again).toContain('· rules: strict')
+  })
+  test('/delegation setup --loose writes loose', async ($, on) => {
+    const w = withFile(on)
+    await $.session.start(sessionStart)
+    const out = String((await $.command.run(delegation('setup --loose'))).text)
+    expect(out).toContain('· rules: loose (written to .chassis-delegation.json)')
+    expect(JSON.parse(w.files.get(FILE) ?? '{}').rules).toBe('loose')
+  })
+  test('the setup tool with rules "strict" writes it', async ($, on) => {
+    const w = withFile(on)
+    await $.session.start(sessionStart)
+    const out = resultOf(await $.tool.call({ tool: 'mcp__chassis-delegation__setup', rules: 'strict' } as never) as { result?: unknown; text?: string })
+    expect(out).toContain(WRITTEN)
+    expect(JSON.parse(w.files.get(FILE) ?? '{}').rules).toBe('strict')
+  })
+  test('the setup tool with rules "loose": the refusal line, and the file is unchanged', async ($, on) => {
+    const w = withFile(on)
+    await $.session.start(sessionStart)
+    const out = resultOf(await $.tool.call({ tool: 'mcp__chassis-delegation__setup', rules: 'loose' } as never) as { result?: unknown; text?: string })
+    expect(out).toBe('refused: a repo is made loose by the person: /delegation setup --loose')
+    expect(w.files.get(FILE)).toBe(REPO_FILE)
+  })
+  test('/delegation setup --strict --loose: the usage line, and the file is unchanged', async ($, on) => {
+    const w = withFile(on)
+    await $.session.start(sessionStart)
+    const out = String((await $.command.run(delegation('setup --strict --loose'))).text)
+    expect(out.startsWith('usage: /delegation [setup [--scaffold] [--strict|--loose]|')).toBe(true)
+    expect(w.files.get(FILE)).toBe(REPO_FILE)
+  })
+  test('no repo file and a failed required check: nothing is written and the line says the file does not exist yet', async ($, on) => {
+    const w = world(on, { run: () => ({ exitCode: 1, stdout: '' }), files: { '/usr/bin/git': '' }, dirs: { [ROOT]: [] } })
+    await $.session.start(sessionStart)
+    const out = String((await $.command.run(delegation('setup --strict'))).text)
+    expect(out).toContain('· rules: not written; .chassis-delegation.json does not exist yet (fix the required checks, then run this again)')
+    expect(w.files.has(FILE)).toBe(false)
+  })
+  test('a repo file that is not a JSON object: nothing is written and the line says to fix it', async ($, on) => {
+    const w = world(on, { run: gitAnswer, files: { [FILE]: '[1]', '/usr/bin/git': '', '/usr/bin/node': '', '/usr/bin/npm': '' }, dirs: { [ROOT]: ['.chassis-delegation.json'] } })
+    await $.session.start(sessionStart)
+    const out = String((await $.command.run(delegation('setup --strict'))).text)
+    expect(out).toContain('· rules: not written; .chassis-delegation.json is not a JSON object; fix it first')
+    expect(w.files.get(FILE)).toBe('[1]')
+  })
+})

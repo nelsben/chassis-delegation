@@ -19,6 +19,7 @@ import { issueMatchOf, issueLinkOf, type IssueMatchMode, type IssueLinkMode } fr
 import { ADAPTIVE_MODES, ADAPTIVE_RESERVED, APPLY_NOT_SHIPPED, DEFAULT_ADAPTIVE, type AdaptiveMode } from './adaptive'
 import { statusMapOf } from './statusmap'
 import { parseEarly } from './early'
+import { parseRules, repoRules, type Rules } from './rules'
 
 export const REPO_CONFIG_FILE = '.chassis-delegation.json'
 
@@ -127,6 +128,8 @@ export type RepoConfig = {
   finishSkip?: string[]
   /** MOD-544: names of behaviours that are shipped but on in this repo only (see early.ts). */
   early?: string[]
+  /** MOD-586: strict or loose; the repo file's alone (see rules.ts). */
+  rules?: Rules
   /** MOD-21: a read-only reviewer after a consistent verdict (off | on | on-frontier); default on. */
   review?: ReviewMode
   /** MOD-431: brain (default) or mod: the mod starts the reviewer itself on Claude Code 2.1.332 or later. */
@@ -151,7 +154,7 @@ export type RepoConfig = {
 export const MERGE_STYLES = ['rebase', 'merge', 'squash'] as const
 export type MergeStyle = (typeof MERGE_STYLES)[number]
 
-export const REPO_KEYS = ['gateMap', 'mergeCheckMap', 'statusMap', 'agentTypes', 'tierMap', 'briefTemplate', 'briefExtra', 'briefLocal', 'maxWorkers', 'gateTimeoutMinutes', 'maxWorkersByTier', 'domains', 'worktreeRoot', 'cardDir', 'baseRef', 'ignore', 'spendByTier', 'effortByTier', 'delegateOnly', 'issueRepo', 'mergeStyle', 'pauseCap', 'finishSkip', 'early', 'review', 'reviewSpawn', 'workerSpawn', 'explore', 'adaptive', 'scopeAmends', 'project', 'issueMatch', 'issueLink'] as const
+export const REPO_KEYS = ['gateMap', 'mergeCheckMap', 'statusMap', 'agentTypes', 'tierMap', 'briefTemplate', 'briefExtra', 'briefLocal', 'maxWorkers', 'gateTimeoutMinutes', 'maxWorkersByTier', 'domains', 'worktreeRoot', 'cardDir', 'baseRef', 'ignore', 'spendByTier', 'effortByTier', 'delegateOnly', 'issueRepo', 'mergeStyle', 'pauseCap', 'finishSkip', 'early', 'review', 'reviewSpawn', 'workerSpawn', 'explore', 'adaptive', 'scopeAmends', 'project', 'issueMatch', 'issueLink', 'rules'] as const
 /**
  * MOD-519 (#743): repo-file keys the mod no longer reads. The scaffold wrote them into config files everywhere, so the
  * strict parser skips them with no line (as it skips a `_` note key) instead of reporting "unknown key (ignored)".
@@ -189,6 +192,8 @@ export type Effective = {
   finishSkip: string[]
   /** MOD-544: names of behaviours on in this repo only; empty = none. */
   early: string[]
+  /** MOD-586: strict or loose, from the repo file only; unset is loose. */
+  rules: Rules
   review: ReviewMode
   /** MOD-431: brain (the reviewer's spawn block) or mod (the mod starts it). */
   reviewSpawn: ReviewSpawnMode
@@ -575,6 +580,12 @@ function layerOf(obj: Record<string, unknown>, where: string, strict: boolean): 
         if (list && (strict || list.length > 0)) config.early = list
         break
       }
+      case 'rules': {
+        const r = parseRules(v)
+        if (r === undefined) errors.push(`rules${where}: needs strict or loose (ignored)`)
+        else config.rules = r
+        break
+      }
       case 'domains': {
         const d = domainsOf(v, errors, where)
         if (d) config.domains = d
@@ -640,6 +651,7 @@ export function settingsLayer(options: Readonly<Record<string, unknown>>): Parse
  */
 export function mergeConfig(repo: RepoConfig, settings: RepoConfig, user: RepoConfig = {}): Effective {
   const sources = Object.fromEntries(REPO_KEYS.map(k => [k, settings[k] !== undefined ? 'settings' : user[k] !== undefined ? 'yours' : repo[k] !== undefined ? 'repo' : 'default'])) as Effective['sources']
+  sources.rules = repo.rules !== undefined ? 'repo' : 'default' // MOD-586: the repo file's alone
   const pick = <K extends RepoKey>(k: K, fallback: NonNullable<RepoConfig[K]>): NonNullable<RepoConfig[K]> =>
     (settings[k] ?? user[k] ?? repo[k] ?? fallback) as NonNullable<RepoConfig[K]>
   const gateMap = { ...repo.gateMap, ...user.gateMap, ...settings.gateMap }
@@ -671,6 +683,7 @@ export function mergeConfig(repo: RepoConfig, settings: RepoConfig, user: RepoCo
     pauseCap: pick('pauseCap', 3),
     finishSkip: [...pick('finishSkip', [])],
     early: [...pick('early', [])],
+    rules: repoRules(repo),
     review: pick('review', 'on'),
     reviewSpawn: pick('reviewSpawn', 'brain'),
     workerSpawn: pick('workerSpawn', 'mod'),

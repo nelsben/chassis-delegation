@@ -201,6 +201,12 @@ A card's class is `<kind>/<size>`, and the size is its breadth: the count of sou
 
 A build card can say which spike it was planned from with `spike: <ID>` (one task id, e.g. `spike: MOD-372`; the card tool takes `spike` too). Its spawn rows in the ledger carry `spike`, so first-try pass rate can be compared for cards with and without one; a value that is not a task id is warned about at dispatch and not recorded.
 
+## Strict and loose
+
+A repo is strict or loose: `"rules": "strict"` or `"rules": "loose"` in `.chassis-delegation.json`; unset is loose. `/delegation setup` says which, and `/delegation setup --strict` writes it. Only the person makes a repo loose, with `/delegation setup --loose`; the setup tool can make a repo strict only.
+
+A strict repo adds rules one at a time, each listed here as it arrives. None yet.
+
 ## One-client resources
 
 A live app that takes one client at a time (a running Blender, a device on a bench) is declared on the card with
@@ -432,7 +438,7 @@ The record outlives the worktree: the merge writes the section to `.delegation/<
 | Name | Who calls it | What it does |
 | --- | --- | --- |
 | `/delegation` | you | shows the delegation state and where the config came from |
-| `/delegation setup [path]` | you | checks, scaffolds, asks for your first task; offers one GitHub Project per repo and says when the target branch is not the remote's default, or the remote's default looks like a worker's branch (advice lines) (see [Setup](install.md#setup)) |
+| `/delegation setup [--strict|--loose] [path]` | you | checks, scaffolds, asks for your first task; offers one GitHub Project per repo and says when the target branch is not the remote's default, or the remote's default looks like a worker's branch (advice lines); `--strict` or `--loose` writes the repo's rules setting (see [Setup](install.md#setup)) |
 | `/delegation setup --scaffold [path]` | you | the scaffold, the sample card among it, even where a required check fails; `/delegation init` now only points here |
 | `/delegation update` | you | fast-forwards the mod to origin/main and migrates config (see [Upgrading](upgrading.md#upgrading)) |
 | `/delegation debrief` | you | runs the debrief on demand (see [The debrief now](configuration.md#the-debrief-now)) |
@@ -451,7 +457,7 @@ The record outlives the worktree: the merge writes the section to `.delegation/<
 | `mcp__chassis-delegation__dispatch` | the model | the same dispatch, as a tool |
 | `mcp__chassis-delegation__verdict` | the model | waits for a verdict: `task`, optional `subtask`, `waitSeconds` up to 900; returns the row and any `ready:` lines (see **Waking the brain** under [The contracts](contracts.md#the-contracts)) |
 | `mcp__chassis-delegation__card` | the model | writes the card, runs the dry run, returns the summary, `card says <tier> · classifier says <tier>` (or `· classifier agrees`; off with `classifierSecondOpinion`) and the brief header. `dispatch: true` dispatches. `tierReason`, `effort` (low, medium or high) and `effortReason` are written to the card as `tier_reason:`, `effort:` and `effort_reason:`; the dry run and the dispatch print `tier standard → sonnet (<reason or default>) · effort high (<reason>)` and a `history:` line of how each model and effort pair did per confirmed card (from the ledger; a pair under 5 cards is `thin`, under 20 `low confidence`). Re-dispatching a card after its `effort:` changed runs the next attempt at the new effort; a resume of the same agent keeps the effort it started at. `repo`: `none` or `here` ([Research cards](contracts.md#research-cards)) or another checkout's path ([Delegating into another repo](contracts.md#delegating-into-another-repo)); `resources` and `lanes` ([Exclusive resources and fan-out](contracts.md#exclusive-resources-and-fan-out)); every lane card carries the shared `doneWhen`, and a lane's own `doneWhen` is added after it |
-| `mcp__chassis-delegation__setup` | the model | `/delegation setup` (optional `path` and `scaffold`, see [Delegating into another repo](contracts.md#delegating-into-another-repo)) |
+| `mcp__chassis-delegation__setup` | the model | `/delegation setup` (optional `path`, `scaffold` and `rules: "strict"`, see [Delegating into another repo](contracts.md#delegating-into-another-repo)) |
 | `mcp__chassis-delegation__merge` | the model | `/delegation merge`: `task`, `finish`, `review`, `reviewFile` |
 
 A skill or command named `delegation` or `dispatch` under `~/.claude/skills` or `~/.claude/commands` shadows the mod; remove it.
