@@ -59,7 +59,7 @@ export async function loadTarget($: Host, path: string, platform: GatePlatform |
       detected = true
     }
   }
-  return { path, name: repoFolderName(path), hasConfig: text !== undefined, gateMap, refusedGates: eff.refusedGates, detected, domains: eff.domains, cardDir: eff.cardDir, spendByTier: eff.spendByTier, baseRef: eff.baseRef, briefExtra: eff.briefExtra, briefLocal: eff.briefLocal, ...(parsed.config.review !== undefined ? { review: parsed.config.review } : {}), ...(parsed.config.reviewSpawn !== undefined ? { reviewSpawn: parsed.config.reviewSpawn } : {}) }
+  return { path, name: repoFolderName(path), hasConfig: text !== undefined, gateMap, refusedGates: eff.refusedGates, detected, domains: eff.domains, cardDir: eff.cardDir, spendByTier: eff.spendByTier, baseRef: eff.baseRef, mergeStyle: eff.mergeStyle, finishSkip: eff.finishSkip, mergeCheckMap: eff.mergeCheckMap, briefExtra: eff.briefExtra, briefLocal: eff.briefLocal, ...(parsed.config.review !== undefined ? { review: parsed.config.review } : {}), ...(parsed.config.reviewSpawn !== undefined ? { reviewSpawn: parsed.config.reviewSpawn } : {}) }
 }
 
 /**

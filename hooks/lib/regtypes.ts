@@ -279,6 +279,10 @@ export type Target = {
   review?: ReviewMode
   /** MOD-449: its own config's reviewSpawn, only when the file sets it. */
   reviewSpawn?: ReviewSpawnMode
+  /** MOD-545: its own config's mergeStyle, finishSkip and mergeCheckMap (the defaults when it has no config). */
+  mergeStyle: 'rebase' | 'merge' | 'squash'
+  finishSkip: string[]
+  mergeCheckMap: Record<string, string>
 }
 
 export type HostLimit = { kind: string; percentUsed: number; resetsAt?: number }

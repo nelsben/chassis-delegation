@@ -70,6 +70,15 @@ describe('MOD-526: targets.ts holds the other-repo target helpers', () => {
     expect(r.error).toContain('is not a git checkout')
   })
 
+  test('MOD-545: loadTarget of a folder with no config gives the merge defaults: rebase, no leftover paths, no merge check', async () => {
+    const { loadTarget } = await T()
+    const { $ } = stand({})
+    const t = await loadTarget($, '/work/other', undefined)
+    expect(t.mergeStyle).toBe('rebase')
+    expect(t.finishSkip).toEqual([])
+    expect(t.mergeCheckMap).toEqual({})
+  })
+
   test('loadTarget of a folder with no config file and no test markers gives hasConfig false, detected false and an empty gate map', async () => {
     const { loadTarget } = await T()
     const { $ } = stand({})
