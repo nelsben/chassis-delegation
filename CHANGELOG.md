@@ -5,6 +5,7 @@
 ### Fixed
 
 - **A review of a card dispatched into another repo marks its attempt record reviewed.** The reviewer's record carries the card's repo, so the judged review no longer leaves its attempt record `pending`, which held the task open for 24 hours, nor an empty task list under the session's own repo. (MOD-517, #739)
+- **A resume is no longer sent back for reusing its red file.** The brief told a worker to write a new numbered red file at every resume, while the verifier holds an earlier attempt's file again; the reviewer followed the brief and refuted the hand-back. The brief now says what the verifier does, and the reviewer is told a reused red file is not a fault. Nothing needs changing. (MOD-538, #771)
 
 ### Removed
 

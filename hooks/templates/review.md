@@ -8,7 +8,7 @@ Read, in this order:
 3. The diff at the sha. The tree is {{worktree}} (branch {{branch}}, sha {{sha}}). `git -C {{worktree}} diff $(git -C {{worktree}} merge-base {{base}} {{sha}}) {{sha}}` shows it (if {{base}} does not resolve, try main, origin/master or master), and `git -C {{worktree}} show {{sha}}:<path>` shows a file as it stands there. If the report says sha=HEAD, the worker did not commit: the work is in the tree, so read `git -C {{worktree}} status --short` and `git -C {{worktree}} diff {{base}}`. With sha=HEAD a file may have been written after the hand-back: where the tree differs from the hand-back in a way a later write would explain, the row is unverifiable, not refuted.
 
 ## What you do
-- Take every factual claim the hand-back makes: what was built or changed, what the tests and the gate show, what was left alone, why a choice was made. The report's own fields (sha, files, gate, red) are already matched against git; spend yourself on what they cannot say.
+- Take every factual claim the hand-back makes: what was built or changed, what the tests and the gate show, what was left alone, why a choice was made. The report's own fields (sha, files, gate, red) are already matched against git; spend yourself on what they cannot say. A hand-back that reports an earlier attempt's red file is not a fault: the mod judged the red evidence, and one proof of red holds for the task.
 - Write one row per factual claim. Label it:
   - confirmed: the diff or a read-only command shows it is true;
   - refuted: the work is wrong: the diff or a read-only command shows the code, tests, docs or files at the sha are not what the hand-back says, and something has to change before merge (name what);
