@@ -39,6 +39,18 @@ A repo is now strict or loose; one that sets nothing is loose, which is how ever
 - No other file changes.
 - The validate and node gates are green.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2864 pass, 0 fail, 1570 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - claude plugin validate on the worktree -> passed (README marketplace warning noted above)
+  - node bin/typecheck.mjs . -> exit 0
+  - node tests/node/run.mjs -> 2864 pass, 0 fail
+
 ## Review
 
 Brain review (Opus 5.5): release 0.9.84 as carded: version in the three places, Unreleased dated 0.9.84 — 2026-12-07, the 0.9.83 to 0.9.84 upgrading section word for word above 0.9.82 to 0.9.83, and LAND_USAGE ends "--confirm files the issue shown". Carries MOD-586..588 (step 3.1). One Haiku attempt; review 11 confirmed, 1 unverifiable (typecheck, not in this gate), 1 misreported (the worker's stated cause of a pre-existing README marketplace warning; not a defect of the change). Hygiene scan clean.
