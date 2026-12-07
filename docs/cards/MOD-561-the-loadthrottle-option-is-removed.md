@@ -70,6 +70,18 @@ The node suite is the red run: delete the manifest entry first and run it. `test
 - The hand-back states the size of `hooks/register.ts` in bytes before and after.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/configtable.node.mjs: with the manifest entry deleted first, the table and the option cases name a field the manifest lacks
+- Red test: failed before the change (.delegation/MOD-561/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2812 pass, 0 fail, 1566 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2693 pass, 0 fail, Ran 2693 tests across 149 files. [118.85s] · 2 min · verify pass reused at merge
+- Test files changed: 3 (tests/configcmd.test.ts, tests/options.test.ts, tests/sched.test.ts); tests added: 1
+- Worker ran:
+  - none beyond the gate and the red test
+
 ## Review
 
 Brain review (Fable 5.2): one Sonnet attempt ($0.37), review 16 confirmed, 0 refuted; gates at c18e9d4: validate 0, node 2812, typecheck 0, engine 2693 (the suite lost the deleted file's tests); hooks/register.ts 710,158 to 709,374 bytes; the option count is 63 in the table, the tests and the docs.
