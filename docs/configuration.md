@@ -203,6 +203,7 @@ the log says `chassis-delegation: refused argv [...] (<reason>)`.
 | `git -C <root> worktree add -q -b agent/<domain>/<id>[-replay] <worktree> <origin/main\|7-40 hex sha>` | `<worktree>` is `<root>-<id>[-replay]` or `<worktreeRoot>/<repo name>-<id>[-replay]`. |
 | `git -C <task repo> worktree add -q -b agent/<domain>/<id> <task repo>-<id> <origin/main\|sha>` | `<task repo>`: the absolute path the task names. |
 | `git -C <root> ls-tree --name-only <sha> agents/tasks/`, `git -C <root> show <sha>:agents/tasks/<id>-<name>.md` | Exact; `/dispatch --replay`. |
+| `git -C <dir> patch-id --stable` | Exact. Reads its input only and writes nothing; used to record and compare a commit's patch id. |
 | `gh pr list\|view …` | No `--web`. |
 | `gh issue create\|comment\|list` | The `issueRepo` only. |
 | `claude plugin validate\|test <absolute folder>` | Exact. |

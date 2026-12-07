@@ -406,7 +406,7 @@ describe('MOD-56: a usage-limit stop', () => {
 })
 
 // MOD-251: one passing hand-back is judged with few git processes (the merged rev-parse calls, one status)
-describe('MOD-251: a verify of a clean passing hand-back runs at most 8 git processes', () => {
+describe('MOD-251: a verify of a clean passing hand-back runs at most 10 git processes', () => {
   const WT = `${ROOT}-T-1`
   const HEAD_SHA = 'abcdef1' + '2'.repeat(33)
   const BR = 'agent/ops/T-1'
@@ -431,7 +431,7 @@ describe('MOD-251: a verify of a clean passing hand-back runs at most 8 git proc
     return undefined
   }
 
-  test('git processes in the verify stay within 8, and the verdict is still consistent', { options: { briefDir: `${SCRATCH}/briefs`, verdictVerbosity: 'full' } }, async ($, on) => {
+  test('git processes in the verify stay within 10, and the verdict is still consistent', { options: { briefDir: `${SCRATCH}/briefs`, verdictVerbosity: 'full' } }, async ($, on) => {
     const w = world(on as never, {
       files: { [`${ROOT}/agents/tasks/T-1-the-first-version.md`]: CARD, [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ domains: ['ops'], gateMap: { test: 'npm test' } }) },
       dirs: { [`${ROOT}/agents/tasks`]: ['T-1-the-first-version.md'], [WT]: [] },
@@ -446,6 +446,7 @@ describe('MOD-251: a verify of a clean passing hand-back runs at most 8 git proc
     await ($ as any).turn.complete(turnInput('agent-4', `Done.\n[[report v=1 task=T-1 subtask=main branch=${BR} pr=none sha=${HEAD_SHA} gate=pass red=none files=src/a.ts]]`))
     const gits = w.runs.slice(before).map(r => r.argv.join(' ')).filter(a => /^git /.test(a) && !/ worktree (lock|unlock) /.test(a))
     expect(w.appended.map(a => a.text).concat(w.logs).join('\n')).toContain('verdict=consistent task=T-1')
-    expect(gits.length).toBeLessThanOrEqual(8)
+    // MOD-534: the verify's two patch id commands (the commit's patch, then patch-id) are added to the 8
+    expect(gits.length).toBeLessThanOrEqual(10)
   })
 })

@@ -8,6 +8,7 @@
 //   git [-C <dir>] fetch [-q] origin main                    (exact)
 //   git -C <plugin root> merge --ff-only origin/main        (exact; <plugin root> is the loaded folder only; /delegation update)
 //   ps -axo pid=,command=                                    (MOD-317: the hand-back's live-process read, exactly this argv)
+//   git -C <dir> patch-id --stable                           (MOD-534: reads a patch on stdin, writes nothing; the judged commit's patch id)
 //   git -C <dir> check-ignore -q -- <one path>               (MOD-86: is the card git-ignored; exit 0 = ignored)
 //   git -C <dir> ls-files --error-unmatch -- <one path>       (MOD-124: is the briefLocal file tracked; exit 0 = tracked)
 //   git -C <root> worktree add -q -b agent/<domain>/<id>[-replay] <worktree> <origin/main|7-40 hex sha>
@@ -128,6 +129,10 @@ function checkGit(args: readonly string[], allow: AllowConfig): Check {
   if (GIT_READ.includes(sub)) {
     const bad = tail.find(a => GIT_WRITEY_FLAGS.test(a))
     return bad ? refuse(`git ${sub} ${bad} is not on the list`) : ok
+  }
+  // MOD-534: a commit's stable patch id, read from stdin: exactly `-C <dir> patch-id --stable`, nothing after it
+  if (sub === 'patch-id') {
+    return dirs.length === 1 && tail.length === 1 && tail[0] === '--stable' ? ok : refuse(`git patch-id ${tail.join(' ')} is not the exact shape (-C <dir> patch-id --stable)`)
   }
   if (sub === 'check-ignore') {
     // MOD-86: is this path git-ignored? Exactly `-q -- <one path>`; no other option, no second path.
