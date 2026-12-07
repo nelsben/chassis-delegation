@@ -103,6 +103,14 @@ Nothing.
 - The CHANGELOG line is in.
 - The validate and node gates pass.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2676 pass, 0 fail, 1503 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Test files changed: none
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line at f6e7014. The lead bullet, the lesson under Attempts to settle, the README line and the changelog entry are word for word as the card gives them. The new section sits directly above Cost and time per tier; its pasted scorecard block matches my own run of the scorecard over the same ledger on the same day, line for line, and stops before the brain block; no path from a machine is in the page. One sentence of the card was corrected after dispatch (the scorecard covers every week this repo has run cards, not only the weeks since 20 October) and the worker used the corrected words. The first review refuted the card's own Done-when line on where 88% may appear, because the printed scorecard holds an 88% for one week; I corrected the line in the card and brief to allow printed data inside the pasted block, re-verified at the same sha, and the second review refuted nothing (15 confirmed, 2 unverifiable; the two are the scorecard match, which I checked myself). One Haiku attempt. Gates: validate 0, node 2676.
