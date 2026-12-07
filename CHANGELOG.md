@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- **The commit line after `accept` and `setaside` runs where a path holds a space.** The checkout and card paths are quoted where they need it. (MOD-584, #881)
+
 ### Changed
 
 - **`init` has folded into `setup`.** The `init` tool is removed; `/delegation setup --scaffold` (the setup tool with `scaffold: true`) prints the checks and writes the same files, the sample card among them, even where a required check fails. `/delegation init` now answers one line that points there. The scaffold report's heading reads `chassis-delegation scaffold in <root>:`. (MOD-580, #873)
