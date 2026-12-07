@@ -49,6 +49,19 @@ hooks/register.ts is about 707,000 bytes and the engine refuses a module over 1,
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. The expected fall is about 6,000 bytes.
 - There is no CHANGELOG line: nothing a user can see changes.
 
+## Testing
+
+- Planned: tests/node/regconst.node.mjs: hooks/lib/regconst.ts exports K, and K.tasks('T-1') is 'delegation.tasks.T-1'
+- Red test: failed before the change (.delegation/MOD-522/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2501 pass, 0 fail, 1290 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2403 pass, 0 fail, Ran 2403 tests across 131 files. [93.30s] · 1.6 min · verify pass reused at merge
+- Test files changed: 2 (tests/node/regconst.node.mjs, tests/node/regsize.node.mjs); tests added: 6
+- Worker ran:
+  - `node bin/typecheck.mjs` on the worktree -> exit 0
+  - the red run, with the module missing -> `ERR_MODULE_NOT_FOUND` for `hooks/lib/regconst.ts
+
 ## Review
 
 Brain review (Fable 5.2): read the diff at b3d00ce. Seven constants move word for word to hooks/lib/regconst.ts with one import line in their place; the size test is added at 720,000 bytes; hooks/register.ts falls from 704,872 to 698,849 bytes. The card first named eight constants: SPEND cannot move, because the engine's validate accepts a state reference only as a literal in the hooks module, and the worker found that and left it. That was the card's error, not the work's: the card was corrected to seven and the attempt re-verified at the same sha (reviewer: 18 confirmed, 0 refuted; its 2 misreported rows are the hand-back describing the card as it read before the correction). Gates green: validate, node 2501, typecheck, engine 2403.
