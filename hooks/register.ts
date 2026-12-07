@@ -9,7 +9,7 @@
 // MOD-12 (#22): the brain makes every worker's spawn with its own Agent tool;
 // the mod prepares it (brief, worktree, tier, the spawn block) and shapes it in
 // its agent.spawn hook, so every other hook here sees the worker too.
-import type { AgentSpawnResult, EngineInterface, PluginOptions, Register, TurnUsage } from 'claude-code'
+import type { AgentSpawnResult, PluginOptions, Register, TurnUsage } from 'claude-code'
 
 import type { BandItem, DelegationVerdict, DelegationWorker, QueuedSpawn } from './types'
 import { addBounded, setBounded, MAP_CAPS } from './lib/cut'
@@ -22,7 +22,7 @@ import { lockHeld, writeWithRetry } from './lib/storewrite'
 import { restoreReload, snapshotReload, type ReloadSnapshot } from './lib/reloadstate'
 import { describesWork, nudgeLine, parentNudge } from './lib/landnudge'
 import { bashCommits, bashWrites, emptyBrain, brainCompacted, brainEdit, brainFamily, brainLine, brainSummary, brainTurn, brainWindow, delegateDecision, DELEGATE_DENY, isRestricted, PREMIUM_POSTURE, toolPath, warnRow, WRITE_TOOLS, brainStamp, type BrainRecord, type BrainFamily, type BrainStamp } from './lib/brain'
-import { paneTree, type PaneTable, type PaneView } from './lib/pane'
+import { paneTree, type PaneTable } from './lib/pane'
 import { attempts as attemptsOf, dashboardText, isActive, liveView, pickScheme, SAMPLE_LIVE_MS, sampleEvery, sampleMoved, sessionRecords, spendSeries, workersUsd as workersUsdOf, type LiveView, type SpendPoint } from './lib/live'
 import { metricsFromRecords } from './lib/metrics'
 import { checkArgv, isSha, LOCK_REASON, refusedLine, type AllowConfig, type MergeCtx } from './lib/allow'
@@ -66,7 +66,6 @@ import {
   amendScopePaths,
   scopeAmendHeld,
   parentScopeOf,
-  type ScopeAmends,
   amendScopeInsideForbid,
   amendInsideForbidLine,
   scopeForbidClashes,
@@ -208,7 +207,7 @@ import { findingsCheck, FINDINGS_GATE, spikeQuestions } from './lib/spike'
 import { ghWrites } from './lib/ghguard'
 import { gitWrites, guardDeny, joinDir, mergeTargets, parseGuardBranches, taskOfBranch } from './lib/gitguard'
 import { handbackAdvisor, handbackChoices, handbackMessages, handbackTested, handbackTried, workerSaid } from './lib/handback'
-import { advisorAllowed, advisorCueLine, advisorCueRow, advisorFieldRefusal, advisorOverLine, advisorRuleInBrief, advisorRuleLine, advisorRuleOf, brainAdvisorLine, type AdvisorCue, type AdvisorRule } from './lib/advisor'
+import { advisorAllowed, advisorCueLine, advisorCueRow, advisorFieldRefusal, advisorOverLine, advisorRuleInBrief, advisorRuleLine, advisorRuleOf, brainAdvisorLine, type AdvisorCue } from './lib/advisor'
 import { AUTO_NOTICE, LATCH_LINE, allRefused, blockedByEnvironment, effectiveMode, hostRefusalText, isAutoMode, isHostRefusalError, resultWords, saysInputChanged, usableSha, withIdentity } from './lib/identity'
 import { INIT_FILES, PLUGIN_MANIFEST, PLUGIN_CARD_DIR, cardsLocalLine, initPlan, initText } from './lib/init'
 import { openSiblings, type SiblingCard } from './lib/scopetree'
@@ -216,30 +215,30 @@ import { releasePlan, rewriteBlocked } from './lib/blocked'
 import { TREE_TOOL, treeOf, treeText, type TreeCard } from './lib/tree'
 import { actionLine, askedOn, findItem, parseWorkIssues, updatedText, workAction, workActivity, workBoard, workModel, workRows, workText, WORK_LIST_LIMIT, WORK_TTL_MS, type WorkAsked, type WorkCard, type BoardCol, type WorkIssue, type WorkModel, type WorkState } from './lib/work'
 import { workTree, type WorkHandlers, type WorkView } from './lib/workpane'
-import { cardsComment, childrenComment, doneComment, epicsOf, isReopened, landedFor, partialOf, mergedCards, parseReconcileArgs, reconcileAllText, reconcileOf, reconcileText, type MergedCard, type ReconSub, type Reconciled } from './lib/reconcile'
+import { cardsComment, childrenComment, doneComment, epicsOf, isReopened, landedFor, partialOf, mergedCards, parseReconcileArgs, reconcileAllText, reconcileOf, reconcileText, type ReconSub, type Reconciled } from './lib/reconcile'
 import { TREE_IMPORT_TOOL, countsLine, parseTreeImportArgs, parseTreeImportTool, parseTreePlan, planFileOf, rateLimited, setIssueAt, treeBatch, treeCounts, treeLines, type TreeNode } from './lib/landtree'
 import { doneBeforeFiling, withClosedLine, doneTasks, freeName, issueLineOf, issueUrlOf, planKey, planLineOf, subIssuesOf, withoutIssueLine, LAND_PLAN_TOOL, LAND_TOOL, parsePlan, type PlanItem, landedBody, openCards, parentHint, parseLandArgs, parseLandTool, parseProject, type LandArgs, type LandCard } from './lib/land'
-import { suggest as suggestPair, suggestionLine, wouldApplyOf, type AdaptiveMode } from './lib/adaptive'
-import { cachedState, rememberState, landedTail, matchPlanned, openCandidates, MATCH_POOL, type StateCache, plannedFromLanded, plannedFromPlan, refusalLine, suggestionLine as plannedLine, issueMatchOf, type IssueMatchMode, type Planned, issueLinkCheck, ISSUE_LINK_HINT, type IssueLinkMode } from './lib/issuematch'
+import { suggest as suggestPair, suggestionLine, wouldApplyOf } from './lib/adaptive'
+import { cachedState, rememberState, landedTail, matchPlanned, openCandidates, MATCH_POOL, type StateCache, plannedFromLanded, plannedFromPlan, refusalLine, suggestionLine as plannedLine, type Planned, issueLinkCheck, ISSUE_LINK_HINT } from './lib/issuematch'
 import { choiceLine, cleanReason, historyLine, pairHistory, reasonsCut, type ClassOf } from './lib/choice'
 import { classOfCardText } from './lib/classof'
-import { cardClassName, cardKind, cardSize, liveClass, clampExplore, explorePlan, exploreLabel, type CardKind, type ExplorePlan } from './lib/explore'
+import { cardClassName, cardKind, cardSize, liveClass, clampExplore, explorePlan, exploreLabel, type ExplorePlan } from './lib/explore'
 import { CARD_TOOL, cardsFromFields, fixesOf, spikeLinkOf, slugOf, cardSummary, doneStatementCount, doneWhenOf, forbidCollisions, forbidFix, globGapWarnings, redTestWarnings, sayGo, type NewCard } from './lib/card'
 import { PATH_TOOLS, ROOT_MARKERS, SHADOWS, labelNames, treeLines as setupTreeLines, treeText as setupTreeText, untypedIssues, type TreeProbe, allRequiredHold, configLines, detectGate, foundOf, gateMapFirst, proposedSpend, handoverText, BRAIN_HANDOVER, scaffoldConfig, setupChecks, setupText, wouldSet, type SetupProbe } from './lib/setup'
 import { artefactsCheck, bashReadOnly, chargeDelta, commandNamesRoot, deltaPaths, defaultScratch, normalizePath, expandTilde, globList, globRoot, isAbsolute, isNotWorkTree, isOutsideFile, noRepoVerdict, outdirOf, outsideCheck, outsideFilePath, OUTSIDE_WALK_CEILING, outsideRoots, reportArtefacts, reportFiles, reportMetrics, scopeCheck, workTreeArgv, type ArtefactStat, type DeltaWindow, type OutsideInput, type RootListing, type WriteEvent } from './lib/norepo'
 import { ceilingMs, gateIdOf, gateOutput, gateProgressText, pastCeilingWith, spawnExitCode, passedGateLines, shapeOldGates, GATES_SWEEP_BYTES, GATES_SWEEP_EXAMINE, GATES_SWEEP_REWRITE, gateDeadlineEnv, gateQueue, outputTail, GATE_TAIL_LINES as GATE_KEEP_LINES, type GateNote, type GateProgress } from './lib/gaterun'
 import { landedSha, predatesSpawn, mergedVerdict, noVerifierRunning, reopensAfterNoReport, reopensAfterPauseCap, noSuchAttempt, parseVerdictTool, rowRaceOpen, SLEEP_UNAVAILABLE, stillVerifying, VERDICT_TOOL, verdictFailLine, verdictRule, pollStep } from './lib/verdicttool'
 import { headMove, rebasedText, unverifiedWorkLine, type HeadMove } from './lib/rebase'
-import { glyphIssues, modelGlyph, parseGlyphs, withGlyph, type GlyphMap } from './lib/glyph'
+import { glyphIssues, modelGlyph, parseGlyphs, withGlyph } from './lib/glyph'
 import { PRESSURE_BYTES, PRESSURE_TEXT_MS, SizeEstimate, TARGET_BYTES, WATCH_SCAN_MS, awaitingTasks, entryBytes, isPruneRecord, prunedLine, refusedRow, refusedWritesLine, retentionPlan, scanDue, slimSpawns, storeBytes, storeLine, type PruneRecord, type StoreEntry } from './lib/retention'
 import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type MigrationPlan } from './lib/taskkeys'
 import { HOUR_MS, K, MIN_MS, OWED_KINDS, PATH_PROP, PLUGIN, WORK_PANE } from './lib/regconst'
-import { fallbackLog, fallbackTail, fieldsOfRow, gateClaimsOfRow, isSpawnRow, latestSpawnRow, ledgerAttemptFloor, ledgerJudgedLine, parseLedger, reviewRowOf, spawnRow, verdictAfter, verdictAtOf, withTail, type Fallback, type LedgerRow, type RowQuery, type SpawnRow } from './lib/storeloss'
+import { fallbackLog, fallbackTail, fieldsOfRow, gateClaimsOfRow, isSpawnRow, latestSpawnRow, ledgerAttemptFloor, ledgerJudgedLine, parseLedger, reviewRowOf, spawnRow, verdictAfter, verdictAtOf, withTail, type LedgerRow, type RowQuery, type SpawnRow } from './lib/storeloss'
 import { closesTask, handedBackRow, plainTaskOf, postsRows, runningSection, startedRow, type RunningWorker, type StartKind } from './lib/rows'
-import { cardsHandedBack, nudgeDown, nudgeText, nudgeUp, type EffortNudge } from './lib/nudge'
-import { deliveryFor, parseVerbosity, quietLine, reviewLine, shortNext, type Rendered, type Verbosity } from './lib/quiet'
+import { cardsHandedBack, nudgeDown, nudgeText, nudgeUp } from './lib/nudge'
+import { deliveryFor, parseVerbosity, quietLine, reviewLine, shortNext, type Rendered } from './lib/quiet'
 import { liveInWorktree, liveProcessLine } from './lib/liveproc'
-import { DEFAULT_CARD_DIR, fillMergeCheck, gateMapFor, ignoreWithCards, isGitRef, mergeCheckRefusal, mergeChecksFor, mergeConfig, parseRepoConfig, platformOf, REPO_CONFIG_FILE, resolveIssueRepo, reviewOptsOf, type Effective, type GatePlatform, type MergeStyle, type RepoConfig, type ReviewMode, type ReviewSpawnMode, type WorkerSpawnMode } from './lib/repoconfig'
+import { DEFAULT_CARD_DIR, fillMergeCheck, gateMapFor, ignoreWithCards, isGitRef, mergeCheckRefusal, mergeChecksFor, mergeConfig, parseRepoConfig, platformOf, REPO_CONFIG_FILE, resolveIssueRepo, reviewOptsOf, type GatePlatform, type RepoConfig, type ReviewMode, type ReviewSpawnMode } from './lib/repoconfig'
 import { isRepoPath, normRepoPath, NOT_A_CHECKOUT, repoFolderName, repoPathCheck, sessionCardsFor, withRepoName } from './lib/paths'
 import {
   matchReview,
@@ -294,7 +293,6 @@ import {
   tierPickLine,
   type Alias,
   type Effort,
-  type EffortSetting,
   type Tier,
   type TierPick,
 } from './lib/tier'
@@ -398,18 +396,17 @@ import {
 import { configPlan, fieldAnswer, manifestFields, rowsByField, viewFields, type CfgRow, type CfgView, type Source } from './lib/configcmd'
 import { CONFIG_TABLE } from './lib/configtable'
 import { parseUserOptions, repoFileWith, repoProjectOf, resolveOptions, userFileWith, userOptionsPath, type Resolved } from './lib/configeff'
-import { askLine, AUTO_POST_CAP, capLine, coveredBy, issueNumberOf, parsePostArg, parsePostMode, postModeLine, REDACT_EMPTY, renderPost, survivingWord, type IssueRow, type PostFinding, type PostMode } from './lib/findings'
+import { askLine, AUTO_POST_CAP, capLine, coveredBy, issueNumberOf, parsePostArg, parsePostMode, postModeLine, REDACT_EMPTY, renderPost, survivingWord, type IssueRow, type PostFinding } from './lib/findings'
 import { dropLocalQuotes, gitConfigValue, parseRedactList, redact, type RedactRules } from './lib/redact'
 import { allowOf, missingBlocks, missingBlockRefusal, noLocalRefusal, renderLocal, trackedRefusal, unreadableRefusal } from './lib/brieflocal'
 import { cardsOf, syncCardIndex, type CardIndex } from './lib/cardcache'
 import { capLine as capVerdictLine, listed, packSpawn, packVerdict, unpackSpawn } from './lib/verdicttext'
-import { callOfBlock, engineAtLeast, REVIEW_SPAWN_MIN, modReviewAnswer, olderEngineNote, reviewByModLine, reviewByModOn, reviewerStopped, reviewStillRunning, reviewWaitStep, spawnFailedAnswer, unstartedAnswer, unstartedFailedAnswer, unstartedGoneAnswer, withoutStandIn, workerByModOn } from './lib/reviewspawn'
+import { callOfBlock, engineAtLeast, REVIEW_SPAWN_MIN, modReviewAnswer, olderEngineNote, reviewByModLine, reviewByModOn, reviewerStopped, reviewStillRunning, reviewWaitStep, spawnFailedAnswer, unstartedAnswer, unstartedFailedAnswer, unstartedGoneAnswer, workerByModOn } from './lib/reviewspawn'
 import { foldPaths, foldRows, pathsChanged, rowsChanged } from './lib/pathlog'
 import { statusRead, unknownStatusNote } from './lib/statusmap'
 import { abortedDeny, budgetDelay, decisionId, isStopped, outOfTimeDeny, stopper, turns, type Stopper } from './lib/serial'
 import { behindLine, changelogSlice, classifyRoot, codeSkewLine, compareVersions, folderVersion, inDevMods, isVersion, migrateConfig, updateLine, upgradeNote, upgradeSteps, upToDateLine } from './lib/update'
-
-type Host = EngineInterface
+import type { Host, DebriefRecord, FrictionRecord, HereFields, IssueOneFields, ClassifierFields, HereRecord, SpawnRecord, Config, LoadedTemplates, RunOut, Target, HostLimit, Live, RecentRow, CostRecord, CardClassRecord, LedgerState, MergePrep, NotesRecord, LatestProposals, TaskRef, LookFor, Measured, VerdictNow, SpawnEvent, SpawnPlan } from './lib/regtypes'
 
 const WORKERS = { plugin: 'chassis-delegation', key: 'workers' } as const
 /** MOD-454: the snapshot of the held state a plugin reload restores from. */
@@ -441,102 +438,8 @@ const gateTimeoutMs = (): number => ceilingMs(cfg.gateTimeoutMinutes)
 const MERGE_CHECK_TIMEOUT_MS = 10 * 60 * 1000
 const LEDGER_FILE = '.delegation/ledger.jsonl'
 
-/**
- * `delegation.debrief.<session>`: the background debrief (2C, 5E). MOD-26: `skippedTo` is the breadcrumb line a
- * boundary-only window ended at when the mod spawned nothing for it; the next window starts there (the mod never
- * writes the `.done` mark, so the record is what moves).
- */
-type DebriefRecord = { lastAt: number; watermark: number; lines: number; sessionId: string; mode?: 'breadcrumbs' | 'events'; builtIn?: boolean; agentId?: string; finishedAt?: number; path?: string; denied?: string; window?: DebriefWindow; prior?: DebriefRecord | null; skippedTo?: number; /** MOD-91 */ lastAttemptAt?: number; failedChecks?: { watermark: number; count: number } }
-/** `delegation.friction.<session>`: every friction event's count, and the last 100. */
-type FrictionRecord = { total: number; events: FrictionEvent[] }
-
-/**
- * GH-16: what a repo=here attempt record carries besides the attempt: `here`,
- * the checkout it shares (the session root), and `files`, the files= its
- * hand-back claimed (written before the verify, so a sibling's verify sees them).
- */
-type HereFields = { here?: string; files?: string[]; /** MOD-22: the report's metrics=, recorded and never judged. */ metrics?: Record<string, string> }
-/**
- * GH-1: `requestedAlias: 'fable'` when fable was asked for and opus spawned
- * (item 8); `adhoc: true` on the attempt a cardless hand-back recorded under
- * its report's task= (item 2).
- */
-type IssueOneFields = { requestedAlias?: Alias; adhoc?: true }
-/** GH-114: what the classifier said of the card at the dry run, on the card's first attempt record. */
-type ClassifierFields = { classifierTier?: Tier }
-type HereRecord = AttemptRecord & HereFields & IssueOneFields & ClassifierFields
 /** GH-16: another repo=here card in flight in the same checkout: a record without a verdict. */
 type InFlight = { label: string; scope: string[]; files: string[]; /** MOD-23: the resources its brief names. */ resources: string[] }
-
-/** What the mod keeps per spawned worker under `delegation.spawn.<key>` (key = the spawn's tool_use_id). */
-type SpawnRecord = {
-  key: string
-  task: string
-  subtask: string
-  adhoc: boolean
-  /** The worker's current attempt (a resume moves it on). */
-  attempt: number
-  lineage: number
-  tier: Tier
-  alias: string
-  budget: number
-  purpose: string
-  briefPath?: string
-  /** Why a spawn with no brief file has none (GH-6): what its inline header lacks, or why its brief could not be written. */
-  noBrief?: string
-  /** MOD-211: the report line judged malformed (no sha=) at this attempt; a different one resent is judged on the same attempt, uncharged. */
-  malformed?: string
-  /** MOD-226: pauses taken in the current attempt (a resume resets it). */
-  pauses?: number
-  /** MOD-226: fingerprint of the hand-back judged a pause; a different hand-back reopens the same attempt. */
-  pausedAs?: string
-  /** MOD-292: the attempt's row is a no-report charged by the pause cap; a hand-back with a report reopens it. */
-  pauseCharged?: boolean
-  // MOD-89: no `prompt`: nothing read it back, and at about 1.4 KB a record it was most of the store (#157).
-  // A record written before keeps it; the brief path, the key (the tool_use_id) and the description are what is read.
-  prompt?: string
-  description: string
-  subagentType: string
-  cwd?: string
-  agentId?: string
-  /** The model id the alias resolved to at spawn; a resume keeps it. */
-  resolvedModel?: string
-  /** MOD-279: the parent's permission mode at the spawn (which the worker inherits); `auto` leaves the worker's Bash as typed. */
-  permissionMode?: string
-  usdAtStart?: number
-  /** MOD-366: the advisor rule the brief carries (read from its line; absent for a brief written before the rule) and the card/split source. */
-  advisorRule?: AdvisorRule
-  advisorRuleSource?: 'card' | 'split'
-  /** GH-106: the brief's `spend=` ceiling in dollars (absent: none). */
-  spend?: number
-  /** MOD-23: the exclusive resources the brief's `resources=` names; the worker holds them while it runs. */
-  resources?: string[]
-  verdictAttempt?: number
-  verdictBlock?: string
-  /** MOD-426: the reviewer's spawn block of the stored verdict, kept once (the block and line hold a slot). '' once its reviewer has started; absent: nothing packed. */
-  verdictSpawn?: string
-  /** MOD-233: the first line of a posted verdict's block, kept once the block, the line and the postedRow value are dropped (24 h after the verdict). */
-  verdictSummary?: string
-  lastFailed?: boolean
-  /** A `/dispatch --replay` run, from `base`. */
-  replay?: boolean
-  base?: string
-  /** ms since the epoch at spawn. */
-  at?: number
-  /** The one-line row of the last verdict (2B). */
-  verdictLine?: string
-  /** GH-16: a repo=here worker: the checkout it shares (the session root). */
-  here?: string
-  /** MOD-44: the other local repo this worker's task is for (its absolute path); absent for a task of the session's own repo. */
-  repo?: string
-  /**
-   * MOD-21: set on a reviewer's record. `attempt` is the attempt it reviews; `worker` is that worker's agent id
-   * (the resume goes to it), `sha` the commit under review. A reviewer is on no ladder, holds no slot, and edits nothing.
-   */
-  review?: { worker?: string; sha?: string; workerTier?: Tier; handback?: 'transcript' | 'report-only'; /** MOD-424: the count of rows a re-check reads, when this review is one. */ recheck?: number }
-  /** MOD-94: set (never stored) on a record a hand-back or the verdict tool rebuilt because the store had none. */
-  fallback?: Fallback
-}
 
 const laneOf = (s: { replay?: boolean; base?: string }): Lane | undefined =>
   s.replay ? { replay: true, ...(s.base ? { base: s.base } : {}) } : undefined
@@ -549,131 +452,6 @@ const attemptKeyIn = (s: SpawnRecord, root: string): string =>
   `${scopedId(taskLabel(s.task, s.subtask), s.repo || root)}${s.replay ? `@replay${s.base ? `-${s.base}` : ''}` : ''}:${s.review ? `review-${s.key}` : s.lineage}:${s.attempt}`
 /** MOD-117: an attempt's key, in its card's repo. */
 const attemptKey = async ($: Host, s: SpawnRecord): Promise<string> => attemptKeyIn(s, await sessionRootOf($))
-
-type Config = {
-  autoEscalate: boolean
-  /** MOD-287: off, suggest or require: how a card with no issue is matched against the planned tasks. */
-  issueMatch: IssueMatchMode
-  /** MOD-359: off, hint or require: what a card with no issue gets. */
-  issueLink: IssueLinkMode
-  applyAmends: boolean
-  scopeAmends: ScopeAmends
-  /** MOD-192: the GitHub Project land adds issues to, `<owner>/<number>` or ''. */
-  project: string
-  defaultBudget: number
-  briefDir: string
-  verbosity: Verbosity
-  autoDebrief: boolean
-  /** MOD-137 */
-  debriefMode: 'notes' | 'transcript'
-  debriefIdleMs: number
-  debriefMinNewLines: number
-  debriefMinEvents: number
-  debriefCooldownMs: number
-  debriefAgent: string
-  /** MOD-6: the person's words the scrub replaces; /config only, never the (public) repo file. */
-  redact: string[]
-  ledgerFile: boolean
-  gitGuard: boolean
-  /** GH-112: the band above the prompt. MOD-128: off unless the option is true. */
-  dashboardBand: boolean
-  /** MOD-78: the glyph per model on every row: a map, or 'off'; `glyphsText` is the option as written. */
-  glyphs: GlyphMap | 'off'
-  glyphsText: string
-  /** GH-114: the card tool's dry run asks the classifier beside the card's tier. */
-  classifierSecondOpinion: boolean
-  guardBranches: string[]
-  // defaults < .chassis-delegation.json < settings (5B)
-  gateMap: Record<string, string>
-  /** MOD-98: gateMap entries the gate checker refused, id → why. */
-  refusedGates: Record<string, string>
-  /** MOD-143: gate id → the command merge runs before it rebases. */
-  mergeCheckMap: Record<string, string>
-  /** MOD-361: the repo's own card status words → queued, merged or parked. */
-  statusMap: Record<string, string>
-  gateTemplates: string[][]
-  agentTypes: Record<string, string>
-  tierMap: Record<Tier, Alias>
-  briefTemplate: string
-  briefExtra: string
-  /** MOD-124 (#188): the gitignored rules file copied into every brief. */
-  briefLocal: string
-  maxWorkers: number
-  /** MOD-155 (#246): whole minutes one gate command may run. */
-  gateTimeoutMinutes: number
-  /** MOD-379 (#513): the most gate commands run at once; 0 = no cap. */
-  maxConcurrentGates: number
-  /** MOD-131 (#219): the lower ceiling of each capped tier under maxWorkers. */
-  maxWorkersByTier: Partial<Record<Tier, number>>
-  domains: string[]
-  worktreeRoot: string
-  /** GH-12: the card folder, relative to the root. */
-  cardDir: string
-  /** GH-16: the delta's base when a brief names none ('' = origin/main → main → origin/master → master). */
-  baseRef: string
-  /** GH-16: globs always subtracted from a repo=here delta. */
-  ignore: string[]
-  /** GH-106: dollars one attempt may spend, per tier; 0 = no ceiling. */
-  spendByTier: Record<'economy' | 'standard' | 'frontier', number>
-  /** MOD-13: the effort a worker steps at, per tier; 0 or empty leaves the engine's default. */
-  effortByTier: Record<'economy' | 'standard' | 'frontier', EffortSetting>
-  /** MOD-114: the brain's effort nudge: the cards glob ('' = off) and the up and down words. */
-  effortNudge: EffortNudge
-  /** GH-113: what an opus or fable brain may do itself. */
-  delegateOnly: 'off' | 'warn' | 'deny'
-  /** MOD-7: owner/name /delegation debrief post files issues in; '' = posting is off. */
-  issueRepo: string
-  /** MOD-18: issueRepo is the mod's own repository, from the manifest (the repo file left it unset). */
-  issueRepoOwn: boolean
-  /** MOD-319: the `gh pr merge` flag the merge block prints. */
-  mergeStyle: MergeStyle
-  /** MOD-326: pauses per attempt before the next is charged. */
-  pauseCap: number
-  /** MOD-319: extra paths `merge --finish` never stops on. */
-  finishSkip: string[]
-  /** MOD-15: a verdict row is followed by a `$.prompt.submit`, a turn of the brain's own. MOD-64: off unless the option is true. */
-  wakeOnVerdict: boolean
-  /** MOD-201: the two one-line leads in the band, for the brain; off records and draws neither. */
-  landNudge: boolean
-  /** MOD-205: on files at once; off shows the issue and files only on confirm: true. */
-  landAuto: boolean
-  /** MOD-269: a card or reviewer that asks for fable runs on fable instead of opus. */
-  allowFable: boolean
-  /** MOD-252: on, a loaded machine (isLoaded) allows half the slots (at least 1); off by default. */
-  loadThrottle: boolean
-  /** MOD-215: the most creates one tree import makes in a run, 1 to 100. */
-  treeImportBatch: number
-  /** MOD-31: ask | auto | off; /config only, never the (public, shared) repo file. */
-  postFindings: PostMode
-  /** MOD-15: how long a ready worktree row waits for the brain before the mod starts it itself; 0 = never. */
-  readyFallbackMs: number
-  /** MOD-99: minutes a waiting worker may wait before the mod says it is stalled; 0 = off. */
-  waitStallMs: number
-  /** MOD-48: the warn row for a command the brain keeps re-running or polling at a large context. */
-  driveWarn: boolean
-  /** MOD-48: the context, in tokens, from which that row speaks. */
-  driveWarnTokens: number
-  /** MOD-53: the brain context, in tokens, from which it is told once to start a fresh session; 0 = off. */
-  freshSessionTokens: number
-  /** MOD-21: a read-only reviewer after a consistent verdict: off, on, or on-frontier (frontier and premium cards only). */
-  review: ReviewMode
-  /** MOD-431: who starts the reviewer: the brain (default) or the mod (Claude Code 2.1.332 or later). */
-  reviewSpawn: ReviewSpawnMode
-  /** MOD-439: who starts a dispatched worker: the brain (default) or the mod (Claude Code 2.1.332 or later). */
-  workerSpawn: WorkerSpawnMode
-  /** MOD-21: the reviewer's tier; '' = one below the worker's. */
-  reviewTier: Tier | ''
-  /** MOD-271: the effort a reviewer steps at; '' = the engine's default. */
-  reviewEffort: Effort | ''
-  /** MOD-275 */
-  adaptive: AdaptiveMode
-  /** MOD-271: the cap on every effort the mod applies. */
-  maxEffort: Effort
-  /** MOD-274: the share (0 to 0.5) of eligible first attempts that run one step below the default. */
-  explore: number
-  /** MOD-276 */
-  maxFrontierShare: number
-}
 
 /**
  * MOD-73: the config the mod runs with, out of four layers: the built-in defaults < the repo
@@ -920,11 +698,6 @@ let lockTail: Promise<unknown> = Promise.resolve()
 let ledgerTail: Promise<unknown> = Promise.resolve()
 let frictionTail: Promise<unknown> = Promise.resolve()
 
-/**
- * MOD-28: the mod's own templates (hooks/templates/*), read once and kept with the code that renders them. A pull
- * under a running session moves the folder, never this copy, so old code can never meet a new template. A reload starts it over.
- */
-type LoadedTemplates = { root: string; text: Map<string, string>; failed: Map<string, string> }
 let templatesLoad: Promise<LoadedTemplates> | undefined
 
 /** MOD-3: the folder this copy of the mod loaded from; the one dir `git merge --ff-only origin/main` may run in. */
@@ -1243,8 +1016,6 @@ async function sessionUsd($: Host): Promise<number | undefined> {
   }
 }
 
-type RunOut = { ok: true; exitCode: number; stdout: string; stderr: string } | { ok: false; why: string; tail?: string[] }
-
 /** The allowlist before any host command (run and spawnGate): the refusal, or undefined when the argv may run. */
 async function refusal($: Host, argv: string[]): Promise<RunOut | undefined> {
   loadedRoot = $.plugin.root
@@ -1437,31 +1208,6 @@ async function loadRepoConfig($: Host, force = false): Promise<void> {
 }
 
 // ---- MOD-44: a task for another local repo ---------------------------------------------------------
-/** What the mod needs of another local repo for the tasks that name it: its config (when it has one), else its detected gate. */
-type Target = {
-  path: string
-  name: string
-  /** It has its own .chassis-delegation.json. */
-  hasConfig: boolean
-  /** Its gate map: the config's, else `{ test: <detected command> }`; empty when it has neither. */
-  gateMap: Record<string, string>
-  /** MOD-98: its config's gateMap entries the gate checker refused, id → why. */
-  refusedGates: Record<string, string>
-  /** The gate map came from detection (no config, or a config with no gateMap). */
-  detected: boolean
-  domains: string[]
-  cardDir: string
-  spendByTier: Effective['spendByTier']
-  baseRef: string
-  /** MOD-95: its own config's briefExtra (empty with no config), never the session's. */
-  briefExtra: string
-  /** MOD-124: its own config's briefLocal. */
-  briefLocal: string
-  /** MOD-449: its own config's review, only when the file sets it (else the session's applies). */
-  review?: ReviewMode
-  /** MOD-449: its own config's reviewSpawn, only when the file sets it. */
-  reviewSpawn?: ReviewSpawnMode
-}
 
 /** `repo` as a checkout of another local repo: its normalised path, or why it is refused. */
 async function resolveRepo($: Host, value: string, root: string): Promise<{ path: string } | { error: string }> {
@@ -1738,7 +1484,6 @@ function redraw($: Host) {
 }
 
 // ---- the rate-limit readings: the Spend tile's windows (MOD-128's meter is retired by MOD-496) ----
-type HostLimit = { kind: string; percentUsed: number; resetsAt?: number }
 type LimitWindow = { kind: string; percentUsed: number; resetsAt: number }
 /** The latest window readings the host pushed, resetsAt in ms (the host sends epoch seconds). */
 let rateNow: LimitWindow[] = []
@@ -1974,7 +1719,6 @@ const DRIVE_DEBOUNCE_MS = 5000
 
 /** The stored counts plus the unflushed delta, so a mid-turn /delegation status is current. */
 const readDrive = async ($: Host): Promise<DriveRecord | undefined> => addDrive(((await readBrain($)) as WithDrive | undefined)?.drive, drivePending)
-
 
 /**
  * MOD-239: the pending delta is merged into the stored record (stored + delta, never an overwrite) with one store
@@ -2584,16 +2328,6 @@ async function writeQueue($: Host, queue: QueuedSpawn[]): Promise<void> {
   }
 }
 
-type Live = {
-  /** Agents the mod's spawn hook recorded that $.agent.list says are running (ad hoc ones included). */
-  running: number
-  /** Briefed workers running with their verdict still out: what holds a scheduler slot. */
-  workers: { label: string; agentId: string; spawn: SpawnRecord }[]
-  /** Briefed workers that handed back and whose verdict is not in, and verifies in flight. */
-  pending: { task: string; agentId?: string; repo?: string }[]
-  queued: number
-}
-
 const isOpen = (s: SpawnRecord): boolean => s.verdictAttempt !== s.attempt
 
 /** MOD-296 (#398): a spawn under a suffixed id that a later ledger row for its plain id closed (an accept, a merge, or a consistent or reviewed verdict) is not running. */
@@ -3201,8 +2935,6 @@ async function flushWakes($: Host): Promise<void> {
 }
 
 /** This session's verdict lines (2E reads them). */
-/** MOD-32: a recent row also keeps the sha it was judged at and whether it was a re-judge in place, so the debrief can tell a false refute. */
-type RecentRow = RecentVerdict & { sha?: string; rejudge?: boolean }
 
 async function noteRecent($: Host, entry: RecentRow) {
   const sid = await sessionIdOf($)
@@ -3212,8 +2944,6 @@ async function noteRecent($: Host, entry: RecentRow) {
 }
 
 // ---- GH-106: what each worker spends ----------------------------------------------------
-/** A worker's own spend this attempt: the sum of its turns' usage; reset when the attempt moves on (a resume). */
-type CostRecord = { attempt: number; spend: Spend; warned?: true; stopped?: true; /** MOD-47: the turns already added (turn id and counts), so one turn delivered twice counts once. */ seen?: string[] }
 
 async function workerCost($: Host, agentId: string, attempt: number): Promise<Spend | undefined> {
   const rec = await storeGet<CostRecord>($, K.cost(agentId))
@@ -3309,9 +3039,6 @@ async function overSpend($: Host, spawnIn: SpawnRecord, usd: number, ceiling: nu
     }
   }
 }
-
-/** MOD-274: what /dispatch stores about a card for the spawn: its class, and whether it hand-set an effort or a reason. */
-type CardClassRecord = { name: string; kind: CardKind; hasEffort: boolean; hasReason: boolean; fixes?: string[]; linked?: boolean; /** MOD-374 */ spike?: string; /** MOD-366 */ advisorRuleSource?: 'card' | 'split' }
 
 /**
  * MOD-279: whether a card's attempt explores, and how. One decision for the spawn hook and for /dispatch (which prints it before the
@@ -3439,8 +3166,6 @@ function appendLedger($: Host, row: Record<string, unknown>): Promise<unknown> {
   return ledgerTail.catch(err => debug($, `ledger line not written: ${String(err)}`))
 }
 
-/** MOD-247: the ledger as last read: its (mtimeMs, size) from the folder listing, its text and its parsed rows. The rows are shared: a reader does not change them. */
-type LedgerState = { path: string; mtimeMs: number; size: number; text: string; rows: LedgerRow[] }
 let ledgerCache: LedgerState | undefined
 const NO_LEDGER = { text: '', rows: [] as LedgerRow[] }
 
@@ -3885,8 +3610,6 @@ async function noteMergeCommand($: Host, command: string): Promise<void> {
 }
 
 // ---- MOD-75: /delegation merge <ID> and the merge tool ----------------------------------------
-/** What a merge prepared: the head the push block names, and the version it releases when version.ts moved. */
-type MergePrep = { head: string; version?: string; at: number }
 
 const okOut = (r: RunOut): string | undefined => (r.ok && r.exitCode === 0 ? r.stdout : undefined)
 const whyOf = (r: RunOut): string => (r.ok ? (r.stderr.trim() || r.stdout.trim() || `exit ${r.exitCode}`).split('\n').slice(0, 4).join(' / ') : r.why)
@@ -4668,7 +4391,6 @@ async function finishRecord($: Host, o: { root: string; id: string; def: string;
   ].join('\n')
 }
 
-
 /** MOD-329: the blocked cards waiting on `mergedId` are released (queued) or kept blocked by what is left; one line each. Never throws. */
 async function releaseBlocked($: Host, root: string, mergedId: string): Promise<string[]> {
   try {
@@ -4772,9 +4494,6 @@ async function maybeDebrief($: Host) {
     debriefBusy = false
   }
 }
-
-/** MOD-137: what the notes-mode debrief remembers: when the last prompt row was added or a note ingested, and the findings file that ingest wrote. */
-type NotesRecord = { at: number; path?: string }
 
 /**
  * MOD-137: notes mode. The same clean stop as the transcript debrief (idle, no worker, nothing pending or queued, past the cooldown),
@@ -5112,8 +4831,6 @@ async function runLesson($: Host, rest: string): Promise<string> {
 }
 
 // ---- MOD-33: /delegation debrief apply -----------------------------------------------
-
-type LatestProposals = { debrief: string; findings: string; proposals: ReturnType<typeof parseProposals>; statuses: ProposalStatus[]; doc: Record<string, unknown> | undefined }
 
 /** The debrief files in the repo folder and the proposals of one: its findings file (beside it) holds the statuses. */
 const proposalsMemo = new Map<string, { dKey: string; fKey: string; value: LatestProposals }>()
@@ -6338,13 +6055,6 @@ async function replayBase($: Host, briefPath: string): Promise<{ base?: string }
   return typeof base === 'string' && base ? { base } : {}
 }
 
-/**
- * MOD-97 (#163): whose records a read or write means. An object names the task and the other local repo it is for
- * (absent, or the session root: the session's own); an id alone, from a door that takes only an id (the verdict
- * tool, accept, merge, the owed rows), is the repo /dispatch remembered for it (MOD-44), else the session's.
- */
-type TaskRef = string | { task: string; repo?: string | undefined }
-
 /** MOD-444 (#640): the brain seat record, `<root>/.delegation/brains.json`. This session's act is written; the other sessions' acts within the hour come back as read before the write. A failure is a debug line and no warning. */
 async function brainSeatNote($: Host, action: string): Promise<{ others: ReturnType<typeof otherBrains>; at: number } | undefined> {
   try {
@@ -6657,8 +6367,6 @@ async function workerRepo($: Host, spawn: Pick<SpawnRecord, 'cwd' | 'task' | 're
 }
 
 // ---- GH-104: look before you respawn ------------------------------------------------------
-/** What the look at a worker's worktree needs of the task: who, where it ran, a replay's base, repo=here. */
-type LookFor = { task: string; subtask: string; cwd?: string; replay?: boolean; base?: string; here?: string }
 
 /** The worker's own worktree and the base its commits count from; undefined when it has none (its tree would be the session root). */
 async function workerTree($: Host, s: LookFor, header: BriefHeader | undefined, root: string): Promise<{ repo: string; base: string | undefined } | undefined> {
@@ -7419,8 +7127,6 @@ async function applyHandbackAmends($: Host, briefPath: string, briefText: string
   await appendLedger($, { kind: 'amend', task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt, briefHash: briefHash(appended), tokens: apply.flatMap(a => a.ops).join(' '), source: 'worker', at: await now($), sessionId: await sessionIdOf($) })
   return [...lines, ...apply.map(amendedLine), ...heldLines]
 }
-
-type Measured = { tokens?: number; model?: string }
 
 /**
  * GH-1 item 2: an ad hoc spawn with no header and no brief file (or an
@@ -8245,12 +7951,6 @@ async function reviewSeenLine($: Host, task: string, text: string): Promise<stri
   const line = await storeGet<string>($, K.reviewSeen(task))
   return line ? [line] : []
 }
-
-/**
- * MOD-64: the verdict tool. The task's latest attempt, from the attempt record and the spawn record (the mod's own
- * records, never a shell): judged and its row posted, still verifying, or none. Waits in 5 second `sleep` processes (MOD-72), not clock sleeps.
- */
-type VerdictNow = { kind: 'none' } | { kind: 'wait' } | { kind: 'judged'; text: string }
 
 /** MOD-231: the verdict tool's answer for an attempt whose review said next=accept. */
 const reviewedAcceptLine = (label: string, attempt: number): string => `${PLUGIN}: ${label} attempt ${attempt} consistent · next=accept (reviewed)`
@@ -10801,44 +10501,6 @@ async function runUpdate($: Host): Promise<string> {
 }
 
 // ---- the spawn decision: tier, budget, slot, record, drift ------------------------------
-/** What the spawn decision reads of an `agent.spawn` input (the hook's own, or one the mod builds). */
-type SpawnEvent = { tool_use_id: string; prompt: string; description: string; subagentType: string; model?: string; permissionMode?: string; cwd?: string; name?: string; /** MOD-15: the mod's own fallback spawn of a ready row: its record says so. */ fallback?: true; /** MOD-439: the mod started a dispatched worker itself: its record says so. */ startedBy?: 'mod' }
-
-/**
- * What a spawn's prompt says of its task, read once: the brief named (or the
- * inline header), the task, its budget and ceiling, the ladder so far, and the
- * folder its worker runs in (MOD-12: the brain's Agent call names none, so a
- * briefed spawn runs where /dispatch prepared it).
- */
-type SpawnPlan = {
-  key: string
-  t: number
-  named?: string
-  briefText?: string
-  header?: BriefHeader
-  adhoc: boolean
-  subagentType: string
-  task: string
-  subtask: string
-  /** MOD-97: the other local repo the brief names (an absolute repo=), whose key space the records are from. */
-  repo?: string
-  label: string
-  budget: number
-  /** The budget= as written (the brief file's, else the prompt's), for the warning. */
-  budgetRaw?: string
-  spend?: number
-  /** MOD-23: the resources the brief names (the file's header wins over the prompt's). */
-  resources: string[]
-  lane?: Lane
-  /** The task's attempts, less the cardless ones (GH-1 item 2: on the record, never on the ladder). */
-  records: AttemptRecord[]
-  prior: number
-  /** MOD-274: `prior` less the failed exploratory attempts, which do not count against the budget. */
-  counted: number
-  cwd?: string
-  /** MOD-250: the quiet line of a spawn that named a closed task's brief and so runs ad hoc. */
-  closedLine?: string
-}
 
 /** The brief file's header, as planSpawn read it (undefined: no brief file, or the prompt carries the header). */
 const briefText0 = (p: SpawnPlan): BriefHeader | undefined => (p.briefText !== undefined ? parseHeader(p.briefText) : undefined)
@@ -11547,7 +11209,6 @@ const pathOfCall = (e: unknown): string | undefined => {
   const v = (e as { path?: unknown }).path
   return v === undefined ? undefined : typeof v === 'string' ? v : String(v)
 }
-
 
 /** The input schema of the `init` and `setup` tools: an optional path. */
 const SETUP_TOOL = {
