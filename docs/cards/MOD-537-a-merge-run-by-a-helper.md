@@ -55,6 +55,17 @@ Under `### Fixed` in `## Unreleased`:
 - No file under `tests/` changes except the two new test files; `tests/hooks4-store.test.ts`, `tests/merge.test.ts` and `tests/ghguard.test.ts` pass unchanged. No existing test is deleted, weakened or inverted. If an existing test fails only because the hook now looks up the agent or records its command, stop and send an amend that names the test and its file.
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 700 bytes; the added bytes are the test for which agent ran the command and the two values passed on.
 
+## Testing
+
+- Planned: tests/agentmerge.test.ts: gh pr merge of a task's branch run by an agent with no spawn record writes an accept row with by agent
+- Red test: failed before the change (.delegation/MOD-537/red-2.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2626 pass, 0 fail, 1404 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2518 pass, 0 fail, Ran 2518 tests across 137 files. [107.68s] · 1.8 min · verify pass reused at merge
+- Test files changed: 2 (tests/agentmerge.test.ts, tests/node/agentmerge.node.mjs); tests added: 9
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): read every added source line. The hand-merge hook no longer returns early for every agent: it looks the agent up with spawnByAgent and skips only a record that is not adhoc (a card's worker or a reviewer); a helper agent's merge is recorded with by: agent and byAgent, and from an agent the current-branch form is not recorded. acceptRow adds by/byAgent only when given, so the brain's own row is unchanged. Attempt 1's review refuted one Done-when line (the red test did not check the owed entry); attempt 2 added the assertion with no source change. hooks/register.ts 682,211 to 682,499 bytes (+288). The review's misreported row (choice: none on the resume) is about the hand-back's wording only; the two choices were listed in attempt 1's hand-back.
