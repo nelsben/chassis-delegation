@@ -44,8 +44,8 @@ export type WorkView = {
   repo?: string
   /** MOD-357: the list (the table) or the board */
   view: 'list' | 'board'
-  /** MOD-387 (#537): the modelGlyphs map, or 'off'; the badge beside the worker is drawn only with a map */
-  glyphs?: GlyphMap | 'off'
+  /** MOD-387 (#537): the glyph per model; the badge beside the worker is drawn only with a map */
+  glyphs?: GlyphMap
   /** MOD-396: the board column each lane shows in stack mode, Working when absent */
   stackCol?: BoardCol
   /** MOD-357: workBoard(model, ui), given when the view is the board */
@@ -164,7 +164,7 @@ export function workTree(p: PaneTable, v: WorkView, hd: WorkHandlers): RenderNod
   const narrowSurface = p.surface === 'mobile'
   const roots = v.model.roots
   // MOD-387 (#537): the model's badge beside the worker in the list, the board card and the detail; '' when there is none to draw
-  const badge = (it: WorkItem): string => (it.model === undefined || it.model === '–' || v.glyphs === undefined || v.glyphs === 'off' ? '' : modelGlyph(it.model, v.glyphs))
+  const badge = (it: WorkItem): string => (it.model === undefined || it.model === '–' || v.glyphs === undefined ? '' : modelGlyph(it.model, v.glyphs))
 
   // the terminal's List and Board switch: two Buttons, the current one primary (MOD-388)
   const viewSwitch = (view: 'list' | 'board', label: string): RenderNode => (

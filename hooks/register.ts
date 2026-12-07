@@ -244,7 +244,7 @@ import { artefactsCheck, bashReadOnly, chargeDelta, commandNamesRoot, deltaPaths
 import { ceilingMs, gateIdOf, gateOutput, gateProgressText, pastCeilingWith, spawnExitCode, passedGateLines, shapeOldGates, GATES_SWEEP_BYTES, GATES_SWEEP_EXAMINE, GATES_SWEEP_REWRITE, gateDeadlineEnv, gateQueue, outputTail, GATE_TAIL_LINES as GATE_KEEP_LINES, type GateNote, type GateProgress } from './lib/gaterun'
 import { landedSha, predatesSpawn, mergedVerdict, noVerifierRunning, reopensAfterNoReport, reopensAfterPauseCap, noSuchAttempt, parseVerdictTool, rowRaceOpen, SLEEP_UNAVAILABLE, stillVerifying, VERDICT_TOOL, verdictFailLine, verdictRule, pollStep } from './lib/verdicttool'
 import { headMove, rebasedText, unverifiedWorkLine, type HeadMove } from './lib/rebase'
-import { glyphIssues, modelGlyph, parseGlyphs, withGlyph } from './lib/glyph'
+import { BUILTIN_GLYPHS, modelGlyph, withGlyph } from './lib/glyph'
 import { PRESSURE_BYTES, PRESSURE_TEXT_MS, SizeEstimate, TARGET_BYTES, WATCH_SCAN_MS, awaitingTasks, entryBytes, isPruneRecord, prunedLine, refusedRow, refusedWritesLine, retentionPlan, scanDue, slimSpawns, storeBytes, storeLine, type PruneRecord, type StoreEntry } from './lib/retention'
 import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type MigrationPlan } from './lib/taskkeys'
 import { appendRow, sha256Hex, homeDir, homeOf, debug, logDebug, storeGet, hhmm, readText, exists, now, okOut, isEnoent } from './lib/hosthelp'
@@ -531,8 +531,6 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       ledgerFile: o.ledgerFile !== false,
       gitGuard: o.gitGuard !== false,
       dashboardBand: o.dashboardBand === true,
-      glyphs: parseGlyphs(str('modelGlyphs')),
-      glyphsText: str('modelGlyphs'),
       classifierSecondOpinion: o.classifierSecondOpinion !== false,
       guardBranches: parseGuardBranches(str('guardBranches')),
       gateMap,
@@ -601,20 +599,10 @@ let modManifest: string | null | undefined
 let hostPlatform: GatePlatform | undefined
 let hostPlatformRead = false
 let cfg: Config = readConfig({}, {}).cfg
-/** MOD-78: the glyph for an alias or model id ('' with modelGlyphs off). */
-const glyphOf = (alias: string | undefined): string => (cfg.glyphs === 'off' || !alias ? '' : modelGlyph(alias, cfg.glyphs))
-/** MOD-78: a description with the model's glyph in front, once; untouched with modelGlyphs off. */
-const glyphDescription = (description: string, alias: string | undefined): string => (cfg.glyphs === 'off' ? description : withGlyph(description, glyphOf(alias), cfg.glyphs))
-/** MOD-248: bounded at MAP_CAPS.glyphLogged (500), oldest-inserted dropped. */
-const glyphLogged = new Set<string>()
-/** MOD-78: a malformed modelGlyphs entry is named in the debug log, once. */
-function noteGlyphIssues($: Host): void {
-  for (const line of glyphIssues(cfg.glyphsText)) {
-    if (glyphLogged.has(line)) continue
-    addBounded(glyphLogged, line, MAP_CAPS.glyphLogged)
-    debug($, line)
-  }
-}
+/** MOD-78: the glyph for an alias or model id: the built-in one per model. */
+const glyphOf = (alias: string | undefined): string => (alias ? modelGlyph(alias, BUILTIN_GLYPHS) : '')
+/** MOD-78: a description with the model's glyph in front, once. */
+const glyphDescription = (description: string, alias: string | undefined): string => withGlyph(description, glyphOf(alias), BUILTIN_GLYPHS)
 const waiting = new Set<string>() // Agent tool calls still awaiting their result
 const resumeCalls = new Map<string, string>() // MOD-97 (#155): an ad hoc Agent call that resumed a briefed worker -> that worker's spawn key
 /** MOD-248: bounded at MAP_CAPS.handbacks (200), oldest-inserted dropped. */
@@ -10902,7 +10890,6 @@ async function decideSpawn($: Host, e: SpawnEvent, start: (alias: string, cwd?: 
   try {
     // MOD-73: a value changed in the repo file or the user options file applies from this spawn
     await step(loadRepoConfig($))
-    noteGlyphIssues($)
     const p = await step(planSpawn($, e))
     const { t, key, named, header, adhoc, task, subtask, label, budget, spend, lane, records } = p
     // GH-1 item 6: a budget off the grammar falls back, and says so
@@ -12351,7 +12338,7 @@ export const register: Register = (on, opts) => {
         }
       }
       const p = { surface: e.surface, t: $.ui.resolve(e) } as PaneTable
-      return workTree(p, { model: d.model, rows: workRows(d.model, workUi), ui: workUi, view: workView, stackCol: workStackCol, glyphs: cfg.glyphs, ...(workView === 'board' ? { lanes: workBoard(d.model, workUi) } : {}), columns: e.props.bodyColumns, scheme: pickScheme(e), ...(d.at !== undefined ? { updated: updatedText(d.at, at) } : {}), notes: d.notes, notesOpen: workNotesOpen, filterOpen: workFilterOpen, reading: workReading, ...(d.repo !== undefined ? { repo: d.repo } : {}), ...(detail !== undefined ? { detail } : {}) }, workHandlers($)) as never
+      return workTree(p, { model: d.model, rows: workRows(d.model, workUi), ui: workUi, view: workView, stackCol: workStackCol, glyphs: BUILTIN_GLYPHS, ...(workView === 'board' ? { lanes: workBoard(d.model, workUi) } : {}), columns: e.props.bodyColumns, scheme: pickScheme(e), ...(d.at !== undefined ? { updated: updatedText(d.at, at) } : {}), notes: d.notes, notesOpen: workNotesOpen, filterOpen: workFilterOpen, reading: workReading, ...(d.repo !== undefined ? { repo: d.repo } : {}), ...(detail !== undefined ? { detail } : {}) }, workHandlers($)) as never
     } catch (err) {
       debug($, `work pane not drawn: ${String(err)}`)
       return next(e)

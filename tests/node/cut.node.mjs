@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url'
 
 const source = readFileSync(fileURLToPath(new URL('../../hooks/register.ts', import.meta.url)), 'utf8')
 
-describe('MOD-248: register.ts writes the six maps through the bound', () => {
-  for (const name of ['handedBackPosted', 'offered', 'glyphLogged']) {
+describe('MOD-248: register.ts writes the five maps through the bound', () => {
+  for (const name of ['handedBackPosted', 'offered']) {
     test(`${name} is filled by addBounded`, () => {
       expect(source).toContain(`addBounded(${name}, `)
       expect(source).not.toMatch(new RegExp(`\\b${name}\\.add\\(`))

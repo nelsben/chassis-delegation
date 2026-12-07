@@ -6,7 +6,6 @@ export const MAP_CAPS = {
   handedBackPosted: 200,
   taskRepos: 200,
   offered: 200,
-  glyphLogged: 500,
   handbacks: 200,
   gateTails: 200,
 } as const

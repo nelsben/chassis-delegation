@@ -11,7 +11,6 @@ import type { Effective, MergeStyle, ReviewMode, ReviewSpawnMode, WorkerSpawnMod
 import type { EngineInterface } from 'claude-code'
 import type { Fallback, LedgerRow } from './storeloss'
 import type { FrictionEvent, ProposalStatus, parseProposals } from './cleanstop'
-import type { GlyphMap } from './glyph'
 import type { IssueLinkMode, IssueMatchMode } from './issuematch'
 import type { PostMode } from './findings'
 import type { RecentVerdict } from './compaction'
@@ -148,9 +147,6 @@ export type Config = {
   gitGuard: boolean
   /** GH-112: the band above the prompt. MOD-128: off unless the option is true. */
   dashboardBand: boolean
-  /** MOD-78: the glyph per model on every row: a map, or 'off'; `glyphsText` is the option as written. */
-  glyphs: GlyphMap | 'off'
-  glyphsText: string
   /** GH-114: the card tool's dry run asks the classifier beside the card's tier. */
   classifierSecondOpinion: boolean
   guardBranches: string[]

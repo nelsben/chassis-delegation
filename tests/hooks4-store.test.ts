@@ -736,8 +736,8 @@ describe('MOD-171: merge lists the amends the brief carried', () => {
 // MOD-248: the module maps that grew all session are bounded; the oldest-inserted entry goes first
 describe('MOD-248: bounded module maps', () => {
   test('after 10x the cap of distinct ids each map holds at most its cap, newest kept', () => {
-    expect(MAP_CAPS).toEqual({ handedBackPosted: 200, taskRepos: 200, offered: 200, glyphLogged: 500, handbacks: 200, gateTails: 200 })
-    for (const name of ['handedBackPosted', 'offered', 'glyphLogged'] as const) {
+    expect(MAP_CAPS).toEqual({ handedBackPosted: 200, taskRepos: 200, offered: 200, handbacks: 200, gateTails: 200 })
+    for (const name of ['handedBackPosted', 'offered'] as const) {
       const cap = MAP_CAPS[name]
       const s = new Set<string>()
       for (let i = 0; i < cap * 10; i++) addBounded(s, `k${i}`, cap)
