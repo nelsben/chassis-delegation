@@ -57,6 +57,17 @@ hooks/register.ts must shrink (a node test caps it at 720,000 bytes). This is th
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. The expected fall is about 8,500 bytes.
 - There is no CHANGELOG line: nothing a user can see changes.
 
+## Testing
+
+- Planned: tests/node/outside.node.mjs: listRoot gives { root, entries: [] } for a root whose stat throws ENOENT
+- Red test: failed before the change (.delegation/MOD-525/red-2.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2523 pass, 0 fail, 1290 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2403 pass, 0 fail, Ran 2403 tests across 131 files. [89.44s] · 90 s · verify pass reused at merge
+- Test files changed: 1 (tests/node/outside.node.mjs); tests added: 8
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): read the diff at 33dd972. Three files. The eight names moved word for word to hooks/lib/outside.ts; the file imports from the library files only, holds no module state and does not import the main file. The first attempt failed the gate because of the card, not the work: the card passed `$` to functions that arrive as a parameter, and `claude plugin validate` refuses that. The card and brief were corrected to the form the main file already uses elsewhere (closures over `$` built in the main file: `outsideDeps($)`), and the second attempt passed validate, node 2523, typecheck and engine 2403. Size 678,428 to 670,099 bytes (8,329 down). The one refuted row of the first two reviews was about the red file's number at a resume, not the code: the worker then ran the red test against the tree before the change and saved it as red-2.txt, with no tracked byte changed; the last review has 0 refuted. Its `misreported` row is the attempt number in a hand-back header.
