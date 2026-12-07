@@ -109,6 +109,22 @@ The two lines:
 - The validate, node, typecheck and test gates pass.
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 2,500 bytes; the hand-back says what the added bytes are.
 
+## Testing
+
+- Planned: tests/node/steps.node.mjs: the marks for a write to the red test file, a write to a source file, two gate commands and a commit give red saved, building, gate run 1, gate run 2, committed
+- Red test: failed before the change (.delegation/MOD-543/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2742 pass, 0 fail, 1545 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2669 pass, 0 fail, Ran 2669 tests across 146 files. [119.86s] · 2 min · verify pass reused at merge
+- Test files changed: 4 (tests/compaction.test.ts, tests/node/steps.node.mjs, tests/rows.test.ts, tests/steps.test.ts); tests added: 22
+- Worker ran:
+  - pure suite plus the engine test checked the five-step order, `.delegation` and outside writes making no mark, the waiting step, a failed commit, and all seven c
+  - a Bash redirect to `/elsewhere` is not refused and counts one outside; a redirect to `/tmp` counts none -> pass
+  - a worker spawned in `permissionMode: 'auto'` -> the same `seen` as the default mode
+  - a second `session.start` after 60 s with the worker running (a simulated reload) -> `seen.partial` is true
+  - could not run a real worker's transcript against the steps (the card leaves that to a hand check after release)
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line of hooks/, docs/ and CHANGELOG.md at 2ac26ab. The new pure file hooks/lib/steps.ts holds the step record, the marks (started, red saved, building, gate run n, committed, waiting), the seen counts, the outside-target filter and the gate-run test. In hooks/register.ts noteWrites now returns the paths it logged and its own scan call is unchanged; noteStep runs after it for a briefed worker's call that was not refused, skips the hand-back, reviewers and ad hoc agents, and keeps the record in a bounded in-memory map; the verdict row written in finalizeOnce gains seen and the record is dropped there; the over-spend, review and late rows gain nothing. runningLine shows the step in place of running and the ceiling after the dollars; the state's running line ends with the step. Nothing is added to the store. No existing test changed. One Sonnet attempt; review 17 confirmed, none refuted, 1 misreported: the hand-back's list of added bytes left out the noteWrites return-type lines and the call-site change, which are in the diff and inside the 2,432 bytes. Not exercised by a test: the out.isError path for a failed commit in the hook (the pure suite covers commit false). Gates: validate 0, node 2742, typecheck 0, engine 2669. hooks/register.ts 699,696 to 702,128 bytes.
