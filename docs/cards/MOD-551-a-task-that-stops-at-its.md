@@ -113,6 +113,20 @@ The branch already holds two commits with everything this card asks for except t
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 2,500 bytes; the hand-back says what the added bytes are.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/stepup.node.mjs: two attempts refuted on the gate at standard give a step-up offer that names frontier, and the same two with one refuted on scope give none
+- Red test: failed before the change (.delegation/MOD-551/red-3.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2677 pass, 0 fail, 1503 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2620 pass, 0 fail, Ran 2620 tests across 143 files. [102.74s] · 1.7 min · verify pass reused at merge
+- Test files changed: 5 (tests/dispatch.test.ts, tests/dispatchtool.test.ts, tests/node/budgetcount.node.mjs, tests/node/stepup.node.mjs, tests/stepup.test.ts); tests added: 20
+- Worker ran:
+  - the stepped-up worker's stop row and its refused resume -> row has the stop text and no `offer:` line; `isDelivered` false with a budget reason
+  - a second `--step-up` before the worker has started (record still `taken`) -> not tested; the card makes no Done-when line for it
+- Attempts: 4
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line of hooks/lib/attempts.ts, hooks/lib/dispatch.ts, hooks/lib/regtypes.ts and hooks/register.ts at 7d8ee65. The offer is made only in finalizeOnce when the advice is exhausted and every counted attempt climbed the ladder (gate, red or sha, no held claim), no record is a step-up and a tier sits above the last one; it adds one line to the row and two fields to the judged record. dispatch --step-up (command and tool, alone) is refused with the two lines the card gives, marks the counted attempt taken, and the planned spawn then runs at the offered tier as an escalated pick, never an exploratory draw, past the budget refusal, with stepUp on its record; budgetCount leaves that record out, so a failed stepped-up attempt gets the stop line with no offer and no resume. Nothing steps up by itself. Four attempts: two on a Haiku draw (the take-up engine tests were not written; the second ended on a pause), a verify, and one Sonnet attempt that added the five take-up tests and changed no code. Final review 21 confirmed, none refuted, one misreported duration. Gates: validate 0, node 2677, typecheck 0, engine 2620. hooks/register.ts 692,769 to 695,043 bytes.
