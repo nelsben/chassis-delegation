@@ -66,6 +66,19 @@ The texts:
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 600 bytes; the added bytes are the one branch read and the name comparison.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/landon.test.ts: in the session repo on a branch that is not the target a patch landing writes an accept row with on set to the branch name
+- Red test: failed before the change (.delegation/MOD-552/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2631 pass, 0 fail, 1413 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2527 pass, 0 fail, Ran 2527 tests across 138 files. [103.70s] · 1.7 min · verify pass reused at merge
+- Test files changed: 2 (tests/landon.test.ts, tests/node/landon.node.mjs); tests added: 14
+- Worker ran:
+  - `tests/node/landon.node.mjs` alone before the change -> 5 fail, as expected
+  - the full engine suite before the change -> 3 of the 9 new tests failed, the rest of the 2527 passed
+
 ## Review
 
 Brain review (Fable 5.2): read every added source line. retireProbe reads the checked-out branch (rev-parse --abbrev-ref HEAD, 10 s) only in the session's own repo and only after the --left-only log of a patch landing; the pure onBranch in hooks/lib/attempts.ts gives the name only when it is not empty and differs from the target ref less a leading origin/; landVia and acceptRow add `on` only when given, so every other row is unchanged. No existing test changed. hooks/register.ts 682,499 to 682,887 bytes (+388). The review's misreported row is the hand-back's wording (the HEAD test is the detached-checkout case); the work at the sha is as the card asks. Known gap, left on purpose: a local branch with the target's name that is ahead of the remote gets no `on`.
