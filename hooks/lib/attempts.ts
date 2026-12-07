@@ -160,7 +160,7 @@ export type AttemptRecord = {
   /** MOD-316: the sha the `merged` retire marker was set on (the merge finish, or the verdict tool's merged check). */
   mergedSha?: string
   /** MOD-4: why this task's owed row is gone: its work reached the default branch (`merged`), or the brain closed it by hand (`accepted`). */
-  retired?: 'merged' | 'accepted'
+  retired?: 'merged' | 'accepted' | 'set-aside'
   /** MOD-554: the judged worker handed back again at its judged commit: `report` with a report line, `none` without (nothing was judged again). */
   late?: 'report' | 'none'
   lateAt?: number
@@ -462,8 +462,8 @@ export function ledgerHas(rows: readonly Record<string, unknown>[], row: Record<
   return key !== undefined && rows.some(r => ledgerRowKey(r) === key)
 }
 
-/** MOD-35: the accept row (`how`: the branch reached the default branch, or the brain accepted it). */
-export function acceptRow(rec: Pick<AttemptRecord, 'task' | 'subtask' | 'attempt' | 'sha'>, how: 'merged' | 'accepted', at: number, via?: AcceptVia): Record<string, unknown> {
+/** MOD-35: the accept row (`how`: the branch reached the default branch, or the brain accepted it; MOD-557: or set it aside, the caller adds `note`). */
+export function acceptRow(rec: Pick<AttemptRecord, 'task' | 'subtask' | 'attempt' | 'sha'>, how: 'merged' | 'accepted' | 'set-aside', at: number, via?: AcceptVia): Record<string, unknown> {
   return { kind: 'accept', task: rec.task, subtask: rec.subtask, attempt: rec.attempt, ...(rec.sha ? { sha: rec.sha } : {}), at, how, ...(via?.route ? { route: via.route } : {}), ...(via?.landedSha ? { landedSha: via.landedSha } : {}), ...(via?.root ? { root: via.root } : {}), ...(via?.by ? { by: via.by } : {}), ...(via?.byAgent ? { byAgent: via.byAgent } : {}), ...(via?.on ? { on: via.on } : {}) }
 }
 

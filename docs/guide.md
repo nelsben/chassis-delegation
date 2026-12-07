@@ -63,9 +63,10 @@ Every brain prompt also carries one advisor line in that section, by the brain's
 | Rule | Behaviour |
 | --- | --- |
 | Owed row retires itself | The last attempt's sha is an ancestor of the configured target (`baseRef`, else `origin/main`; the local branch when the target has no copy on the remote); or its patch is on `HEAD` (`git cherry`); or the card reads `status: merged` or `status: landed`. A task for another local repo is checked in that repo, by all three routes, against that repo's own target. Consistent verdicts. Checked every 15 minutes per task at most. The record keeps `retired: merged`. Every other task in the repo's ledger whose last verdict passed and which has no `accept` or `merged` row is checked the same way, twenty tasks at a sweep. |
-| `/delegation accept <id> [<id> ...] [note]` | Records each `PREFIX-N` id as `accepted` with the note and retires its row. Non-ids are the note. |
+| `/delegation accept <id> [<id> ...] [note]` | Records each `PREFIX-N` id as `accepted` with the note and retires its row. Non-ids are the note. Both commands also reach a passed task whose attempt record is gone from the store but whose verdict is in this machine's ledger. |
 | `/delegation accept --owed [note]` | Retires every owed row of the session and says how many. |
-| `/delegation waiting` | Lists every passed card with no closing record (not merged, not accepted), oldest first, whichever session ran it: the id, the age since its verdict, the repo, the judged sha and when the landing sweep last looked. The state section counts the ones this session does not already show as owed: `waiting: <n> passed with no closing record, oldest <age>`. The list is read from this machine's ledger. |
+| `/delegation setaside <id> [<id> ...] <reason>` | Closes each passed `PREFIX-N` id whose work will not be merged: records it as `set-aside` with the reason and retires its row. The reason is required. |
+| `/delegation waiting` | Lists every passed card with no closing record (not merged, not accepted, not set aside), oldest first, whichever session ran it: the id, the age since its verdict, the repo, the judged sha and when the landing sweep last looked. The state section counts the ones this session does not already show as owed: `waiting: <n> passed with no closing record, oldest <age>`. The list is read from this machine's ledger. |
 | Old rows collapse | Older checked owed rows become `n older owed rows: <ids>`. |
 
 ## The card

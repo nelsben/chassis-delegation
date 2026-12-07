@@ -250,7 +250,7 @@ import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type
 import { appendRow, sha256Hex, homeDir, homeOf, debug, logDebug, storeGet, hhmm, readText, exists, now, okOut, isEnoent } from './lib/hosthelp'
 import { HOUR_MS, K, MIN_MS, OWED_KINDS, PATH_PROP, PLUGIN, WORK_PANE } from './lib/regconst'
 import { afterBatch, checkOf, freshSweep, nextBatch, passedUnclosed, type SweepState } from './lib/landsweep'
-import { waitingLine, waitingList, waitingSet, waitingText } from './lib/waiting'
+import { ACCEPT_ID, closeFromLedger, splitIdsReason, waitingLine, waitingList, waitingSet, waitingText } from './lib/waiting'
 import { fallbackLog, fallbackTail, fieldsOfRow, gateClaimsOfRow, isSpawnRow, latestSpawnRow, ledgerAttemptFloor, ledgerJudgedLine, parseLedger, reviewRowOf, spawnRow, verdictAfter, verdictAtOf, withTail, type LedgerRow, type RowQuery, type SpawnRow } from './lib/storeloss'
 import { closesTask, handedBackRow, plainTaskOf, postsRows, runningSection, startedRow, type RunningWorker, type StartKind } from './lib/rows'
 import { cardsHandedBack, nudgeDown, nudgeText, nudgeUp } from './lib/nudge'
@@ -3714,21 +3714,32 @@ async function retireCheck($: Host, label: string, t: number, force = false, car
   }
 }
 
-/** MOD-101: a token shaped like an existing task id (PREFIX-N, with an optional /subtask). */
-const ACCEPT_ID = /^[A-Z][A-Z0-9]*-\d+[a-z]?(\/[A-Za-z0-9_-]+)?$/
-
-/** One id of `/delegation accept`: records it on the task's last attempt and retires its owed row. One line; changed says whether a row was retired. */
-async function acceptOne($: Host, id: string, note: string): Promise<{ line: string; changed: boolean }> {
+/** One id of `/delegation accept` (MOD-557: and of `setaside`, `how` set-aside, the note its reason): records it on the task's last attempt and retires its owed row; with no record in the store, closes a passed task from the ledger. One line; changed says whether a row was retired. */
+async function acceptOne($: Host, id: string, note: string, how: 'accepted' | 'set-aside' = 'accepted'): Promise<{ line: string; changed: boolean }> {
   const { task, subtask } = splitLabel(id)
+  const cmd = how === 'accepted' ? 'accept' : 'setaside'
   const records = await loadAttempts($, task)
   const last = attemptsFor(records, subtask).at(-1)
-  if (!last) return { line: `/delegation accept: no attempts recorded for ${id}; nothing changed`, changed: false }
-  if (last.retired) return { line: `/delegation accept: ${id} already retired (${last.retired}); nothing changed`, changed: false }
+  const found = last ? undefined : closeFromLedger((await ledgerAt($, (await $.session.root()).replace(/\/+$/, ''))).rows, task)
+  if (!last && !(found && 'rec' in found)) return { line: found ? `/delegation ${cmd}: ${id} already closed in the ledger (${found.state}); nothing changed` : `/delegation ${cmd}: no attempts recorded for ${id}; nothing changed`, changed: false }
+  if (last?.retired) return { line: `/delegation ${cmd}: ${id} already retired (${last.retired}); nothing changed`, changed: false }
+  const rec = last ?? (found as { rec: Pick<AttemptRecord, 'task' | 'subtask' | 'attempt' | 'sha'> }).rec
   const at = await now($)
-  await saveAttempts($, task, patchRecord(await loadAttemptsRaw($, task), subtask, last.attempt, { retired: 'accepted', accepted: { ...(note ? { note } : {}), at } }))
-  await appendLedger($, { ...acceptRow(last, 'accepted', at), sessionId: await sessionIdOf($) })
-  await dropPathLogs($, records)
-  return { line: `accepted ${id} by hand (attempt ${last.attempt})${note ? `: ${note}` : ''}; its owed row is retired`, changed: true }
+  if (last) await saveAttempts($, task, patchRecord(await loadAttemptsRaw($, task), subtask, last.attempt, { retired: how, accepted: { ...(note ? { note } : {}), at } }))
+  await appendLedger($, { ...acceptRow(rec, how, at), ...(how === 'set-aside' ? { note } : {}), sessionId: await sessionIdOf($) })
+  if (last) await dropPathLogs($, records)
+  const [from, tail] = last ? ['', '; its owed row is retired'] : [', from the ledger', '']
+  return { line: how === 'accepted' ? `accepted ${id} by hand (attempt ${rec.attempt}${from})${note ? `: ${note}` : ''}${tail}` : `set aside ${id} (attempt ${rec.attempt}${from}): ${note}${tail}`, changed: true }
+}
+
+/** MOD-557 (#826): `/delegation setaside <id> [<id>…] <reason>`: closes each passed task whose work will not be merged, the reason on record. One line per distinct id. */
+async function setAsideTask($: Host, rest: string): Promise<string> {
+  const { ids, reason } = splitIdsReason(rest)
+  if (ids.length === 0) return 'usage: /delegation setaside <id> [<id>…] <reason>'
+  if (!reason) return '/delegation setaside: a reason is required; nothing changed'
+  const lines: string[] = []
+  for (const id of [...new Set(ids)]) lines.push((await acceptOne($, id, reason, 'set-aside')).line)
+  return lines.join('\n')
 }
 
 /**
@@ -12033,7 +12044,7 @@ export const register: Register = (on, opts) => {
       debug($, `/dispatch not registered: ${String(err)}`)
     }
     try {
-      await $.command.register({ name: 'delegation', description: 'Delegation state; "setup" checks this repo and scaffolds it; "init" is the bare scaffold', argumentHint: '[setup [path]|init [path]|update|dashboard|work [refresh|text]|land <type> <title> [--dry-run]|tree <n>|config [<field> [<value>]]|accept <id> [note]|waiting|merge <id> [--finish [--discard]]]' })
+      await $.command.register({ name: 'delegation', description: 'Delegation state; "setup" checks this repo and scaffolds it; "init" is the bare scaffold', argumentHint: '[setup [path]|init [path]|update|dashboard|work [refresh|text]|land <type> <title> [--dry-run]|tree <n>|config [<field> [<value>]]|accept <id> [note]|setaside <id> <reason>|waiting|merge <id> [--finish [--discard]]]' })
     } catch (err) {
       debug($, `/delegation not registered: ${String(err)}`)
     }
@@ -12156,6 +12167,7 @@ export const register: Register = (on, opts) => {
     if (arg === 'tree reconcile' || arg.startsWith('tree reconcile ')) return { text: await reconcileWith($, parseReconcileArgs(arg.slice('tree reconcile'.length))) }
     if (arg === 'tree' || arg.startsWith('tree ')) return { text: await treeWith($, arg.slice('tree'.length).trim()) }
     if (arg === 'accept' || arg.startsWith('accept ')) return { text: await acceptTask($, arg.slice(6)) }
+    if (arg === 'setaside' || arg.startsWith('setaside ')) return { text: await setAsideTask($, arg.slice(8)) }
     if (arg === 'waiting') return { text: await waitingAnswer($) }
     if (arg === 'merge' || arg.startsWith('merge ')) return { text: await runMerge($, parseMergeArgs(arg.slice('merge'.length))) }
     if (arg === 'work text') {

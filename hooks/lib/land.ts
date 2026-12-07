@@ -194,7 +194,7 @@ export function landedBody(o: { note?: string; supersedes?: number; paths: reado
 /** The task ids with an accepted or merged ledger row (the same rule the card tool reads siblings by). */
 export function doneTasks(rows: readonly Record<string, unknown>[]): Set<string> {
   const done = new Set<string>()
-  for (const row of rows) if (typeof row.task === 'string' && [row.kind, row.how].some(m => m === 'accepted' || m === 'merged')) done.add(row.task)
+  for (const row of rows) if (typeof row.task === 'string' && [row.kind, row.how].some(m => m === 'accepted' || m === 'merged' || m === 'set-aside')) done.add(row.task)
   return done
 }
 
