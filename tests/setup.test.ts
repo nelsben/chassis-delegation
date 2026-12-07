@@ -48,6 +48,16 @@ describe('GH-109: setupChecks over a table of probes', () => {
     )
   })
 
+  test('MOD-547: a target branch with no copy on the remote adds one line after the mode line; without it the lines are as before', () => {
+    const base = setupChecks(green())
+    expect(setupChecks(green({ targetNoCopy: undefined }))).toEqual(base)
+    const lines = setupChecks(green({ targetNoCopy: 'work' }))
+    const mode = lines.findIndex(l => l.text.startsWith('mode:'))
+    expect(lines[mode + 1]?.text).toBe('target: work has no copy on the remote; merges finish locally until it is published (git push -u origin work)')
+    expect(lines.filter((_, i) => i !== mode + 1)).toEqual(base)
+    expect(text(green({ targetNoCopy: 'work' })).split('\n')[8]).toBe('· target: work has no copy on the remote; merges finish locally until it is published (git push -u origin work)')
+  })
+
   test('no git repo: the repo, top level and commit checks fail with the fix, and the gate is still found', () => {
     const p = green({ inRepo: false, toplevel: undefined, branch: undefined, hasCommit: false, hasOriginMain: false })
     const lines = setupChecks(p)

@@ -57,6 +57,28 @@ describe('the delegation state', () => {
   })
 })
 
+describe('MOD-547: a fault line in the state', () => {
+  const FAULT = 'target work has no copy on the remote'
+  test('a snapshot with one fault renders a fault line that says target work has no copy on the remote', () => {
+    const lines = renderState({ ...busy(), faults: [FAULT] })
+    expect(lines).toContain(`- fault: ${FAULT}`)
+    const at = lines.indexOf(`- fault: ${FAULT}`)
+    expect(lines[at + 1]).toBe('- owed: OPS-231: resume agent=agent-9')
+  })
+
+  test('a snapshot that holds only a fault is not empty, and its section is shown', () => {
+    const s = { ...emptySnapshot(), faults: [FAULT] }
+    expect(isEmptyState(s)).toBe(false)
+    expect(composeSection(s)?.text.split('\n')).toEqual(['Delegation state (chassis-delegation):', `- fault: ${FAULT}`])
+  })
+
+  test('no faults, or an empty list, renders exactly as before', () => {
+    expect(renderState({ ...busy(), faults: [] })).toEqual(renderState(busy()))
+    expect(isEmptyState({ ...emptySnapshot(), faults: [] })).toBe(true)
+    expect(renderState(busy()).some(l => l.startsWith('- fault:'))).toBe(false)
+  })
+})
+
 describe('session.compact instructions', () => {
   test('KEEP VERBATIM, then the state block; appended to what was there', () => {
     expect(KEEP_VERBATIM).toBe(
