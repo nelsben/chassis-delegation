@@ -3469,8 +3469,9 @@ async function retireProbe($: Host, task: string, sha: string | undefined, repo?
   if (other) {
     // the card: that repo's target and card folder first, else the session repo's target and card folder
     const mine = await landingTarget($, sessionHome, false)
-    const found = (await cardOnRef($, root, land.ref, land.dir, task)) ?? (await cardOnRef($, sessionHome, mine.ref, mine.dir, task))
-    return found === undefined ? out : { ...out, card: found.text, ...(found.landedSha ? { landedSha: found.landedSha } : {}) }
+    const there = await cardOnRef($, root, land.ref, land.dir, task)
+    const found = there ?? (await cardOnRef($, sessionHome, mine.ref, mine.dir, task))
+    return found === undefined ? out : { ...out, ...(there ? {} : { root: sessionHome.replace(/\/+$/, '') }), card: found.text, ...(found.landedSha ? { landedSha: found.landedSha } : {}) }
   }
   const dir = land.dir
   const onTarget = await cardOnRef($, root, land.ref, dir, task)

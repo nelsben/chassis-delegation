@@ -147,6 +147,17 @@ describe('MOD-535: the route and the sha it landed as', () => {
     expect(log).toEqual([['git', '-C', ROOT, 'log', '-1', '--format=%H', 'origin/main', '--', 'agents/tasks/T-1-the-card.md']])
   })
 
+  test('(c) a task of another repo whose card is found on the session repo\'s target writes root of the session repo, the repo the sha is of', async ($, on) => {
+    const OTHER = '/Users/example/other-repo'
+    const inner = git({ card: CARD('T-1', 'merged'), cardLog: CARD_SHA })
+    const run = (argv: string[]): RunAnswer | undefined => (argv[0] === 'git' && argv[2] === OTHER && ['ls-tree', 'show'].includes(argv[3] ?? '') ? { exitCode: 128, stdout: '' } : inner(argv))
+    const w = world(on, { files: { [LEDGER]: ledgerText([judged('T-1', { root: OTHER })]) }, run })
+    await $.session.start(sessionStart)
+    await sweep($, w)
+    expect(accepts(w)).toHaveLength(1)
+    expect(accepts(w)[0]).toMatchObject({ how: 'merged', route: 'card', landedSha: CARD_SHA, root: ROOT })
+  })
+
   test('a card that does not read merged runs no log and writes no row', async ($, on) => {
     const w = world(on, { files: { [LEDGER]: ledgerText([judged('T-1')]) }, run: git({ card: CARD('T-1', 'queued'), cardLog: CARD_SHA }) })
     await $.session.start(sessionStart)
