@@ -31,7 +31,7 @@ Every number comes from [summary.json](evidence/summary.json), the anonymized ou
 | 2 | 73 | 11% |
 | 3 | 8 | 1% |
 
-**Lesson: 88% of tasks took one attempt, whatever its verdict. That is how often the work stopped after one attempt, not a pass rate: 51% of first attempts came back consistent (350 of 680). The attempt budget (default 3) caps the rest.**
+**Lesson: 88% of tasks took one attempt, whatever its verdict. That is how often the work stopped after one attempt, not a pass rate: 51% of first attempts came back consistent (350 of 680). The attempt budget (3 by default when this was measured, 2 since) caps the rest.**
 
 ## This repo, week by week
 

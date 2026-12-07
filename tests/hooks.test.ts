@@ -49,7 +49,7 @@ const nativeRun = (o: { gate?: number; delta?: string } = {}) => {
 describe('agent.spawn: tier selection, ledger, store', () => {
   test('a spawn whose prompt carries a header resolves model sonnet', async ($, on) => {
     const w = world(on)
-    const r = await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-1 subtask=main purpose=build tier=standard model=opus]]\nDo it.' }))
+    const r = await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-1 subtask=main purpose=build tier=standard model=opus budget=3-attempts]]\nDo it.' }))
     expect(w.spawns[0]?.model).toBe('sonnet')
     expect(r.model).toBe('claude-sonnet-5-5')
     expect(w.notices).toContain('tier=standard → sonnet (brief) · attempt 1/3') // GH-104: a briefed spawn names its attempt
@@ -70,7 +70,7 @@ describe('agent.spawn: tier selection, ledger, store', () => {
   test('5B: the repo file tierMap moves a tier to another alias', async ($, on) => {
     const w = world(on, { files: { [`${ROOT}/.chassis-delegation.json`]: '{"tierMap":{"standard":"opus"}}' } })
     await $.session.start(sessionStart)
-    await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-8 subtask=main tier=standard]]\nDo it.' }))
+    await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-8 subtask=main tier=standard budget=3-attempts]]\nDo it.' }))
     expect(w.spawns[0]?.model).toBe('opus')
     expect(w.notices).toContain('tier=standard → opus (brief) · attempt 1/3')
   })
@@ -155,7 +155,7 @@ describe('tool.call on Agent: report capture and verify', () => {
     const r = await $.tool.call({ tool: 'Agent', description: 'look', prompt: 'look around' })
     const context = (r.context ?? []).join('\n')
     expect(context).toContain('chassis-delegation: verdict=no-report')
-    expect(context).toContain('attempt=1/3 model=claude-sonnet-5-5 next=none') // default budget 3; no spawn seen, so no cost
+    expect(context).toContain('attempt=1/2 model=claude-sonnet-5-5 next=none') // default budget 2; no spawn seen, so no cost
   })
 
   const BRIEF = `${SCRATCH}/briefs/T-4.brief.md`

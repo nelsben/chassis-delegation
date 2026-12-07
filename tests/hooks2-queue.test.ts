@@ -48,7 +48,7 @@ describe('GH-1: the adopter review leftovers (items 2, 5, 6, 8)', () => {
     const r = await $.tool.call({ tool: 'Agent', description: 'fix', prompt: 'Fix the flaky date test.' })
     const context = (r.context ?? []).join('\n')
     expect(context).not.toContain('no brief header')
-    expect(context).toContain('chassis-delegation: verdict=refuted task=GH-77 attempt=1/3')
+    expect(context).toContain('chassis-delegation: verdict=refuted task=GH-77 attempt=1/2')
     expect(context.split('\n')[0]).toMatch(/ next=check the diff$/)
     expect(context).toContain('claim branch: held — refs/heads/agent/mod/GH-77')
     expect(context).toContain('claim sha: failed — sha 1234abcd exists but is NOT reachable on agent/mod/GH-77')
@@ -73,7 +73,7 @@ describe('GH-1: the adopter review leftovers (items 2, 5, 6, 8)', () => {
     await $.agent.spawn(spawnInput({ prompt: 'Tidy the README.', cwd: WT }))
     await $.turn.complete(turnInput('agent-c', 'Done.\n' + CARDLESS('1234abcd')))
     const row = verdictRows(w)[0] ?? ''
-    expect(row.split('\n')[0]).toMatch(/^chassis-delegation: verdict=unverified task=adhoc-ABCDEFGH attempt=1\/3 .*next=check the diff$/)
+    expect(row.split('\n')[0]).toMatch(/^chassis-delegation: verdict=unverified task=adhoc-ABCDEFGH attempt=1\/2 .*next=check the diff$/)
     expect(row).toContain('claim sha: held')
     expect(w.runs.filter(x => isVerifyStart(x.argv))[0]?.argv.slice(0, 3)).toEqual(['git', '-C', WT])
     expect(records(w, 'adhoc-ABCDEFGH')[0]).toMatchObject({ attempt: 1, verdict: 'unverified', adhoc: true })
@@ -148,7 +148,7 @@ describe('GH-1: the adopter review leftovers (items 2, 5, 6, 8)', () => {
     expect(verdictRows(w)[0]?.split('\n')[0]).toContain('verdict=unverified task=T-5 attempt=1/1 usd=~0.00 model=claude-sonnet-5-5 · gate not re-run (not in gateMap) next=check by hand — unverified is not a pass')
   })
 
-  const WARN = 'warning: budget "frontier-60m" is not <n>-attempts; using the default 3'
+  const WARN = 'warning: budget "frontier-60m" is not <n>-attempts; using the default 2'
 
   test('item 6: a card budget of frontier-60m warns once in the /dispatch output; the brief takes the default budget and the card tier', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = world(on, { files: { [`${ROOT}/agents/tasks/${FIXTURE_CARD_NAME}`]: FIXTURE_CARD }, dirs: { [`${ROOT}/agents/tasks`]: [FIXTURE_CARD_NAME] } })
@@ -157,14 +157,14 @@ describe('GH-1: the adopter review leftovers (items 2, 5, 6, 8)', () => {
     expect(out.split(WARN)).toHaveLength(2)
     const header = (w.files.get(`${SCRATCH}/briefs/BE-101.brief.md`) ?? '').split('\n')[0] ?? ''
     expect(header).toContain(' tier=frontier model=opus ')
-    expect(header).toContain(' budget=3-attempts ')
+    expect(header).toContain(' budget=2-attempts ')
   })
 
   test("item 6: the spawn hook logs the same line to debug when a header's budget= is malformed", async ($, on) => {
     const w = world(on)
     await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-6 subtask=main tier=standard budget=frontier-60m]]\nDo it.' }))
     expect(w.debugLogs).toContain(`chassis-delegation: T-6: ${WARN}`)
-    expect(w.store.get('delegation.spawn.toolu_01ABCDEFGH')).toMatchObject({ budget: 3, tier: 'standard' })
+    expect(w.store.get('delegation.spawn.toolu_01ABCDEFGH')).toMatchObject({ budget: 2, tier: 'standard' })
     expect(w.spawns[0]?.model).toBe('sonnet')
   })
 
@@ -219,11 +219,11 @@ describe('GH-1: the adopter review leftovers (items 2, 5, 6, 8)', () => {
 
   test('item 8: a brief naming model=fable (or tier=premium) spawns opus, says so in the notice, and the record keeps requestedAlias', async ($, on) => {
     const w = world(on)
-    await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-8 subtask=main tier=frontier model=fable]]\nDo it.' }))
+    await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-8 subtask=main tier=frontier model=fable budget=3-attempts]]\nDo it.' }))
     expect(w.spawns[0]?.model).toBe('opus')
     expect(w.notices.at(-1)).toBe(`${FABLE} · attempt 1/3`)
     expect(records(w, 'T-8')[0]).toMatchObject({ tier: 'frontier', alias: 'opus', requestedAlias: 'fable' })
-    await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-9 subtask=main tier=premium model=fable]]\nDo it.', tool_use_id: 'toolu_0200000002' }))
+    await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-9 subtask=main tier=premium model=fable budget=3-attempts]]\nDo it.', tool_use_id: 'toolu_0200000002' }))
     expect(w.spawns[1]?.model).toBe('opus')
     expect(w.notices.at(-1)).toBe(`${FABLE} · attempt 1/3`)
     expect(records(w, 'T-9')[0]).toMatchObject({ tier: 'frontier', alias: 'opus', requestedAlias: 'fable' })
@@ -233,7 +233,7 @@ describe('GH-1: the adopter review leftovers (items 2, 5, 6, 8)', () => {
     expect(w.notices.at(-1)).toBe(FABLE)
     expect(((w.store.get('delegation.adhoc') ?? []) as Record<string, unknown>[]).at(-1)).toMatchObject({ tier: 'frontier', alias: 'opus', requestedAlias: 'fable' })
     // a brief that never names fable keeps its plain notice and no requestedAlias
-    await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-10 subtask=main tier=frontier]]\nDo it.', tool_use_id: 'toolu_0400000004' }))
+    await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-10 subtask=main tier=frontier budget=3-attempts]]\nDo it.', tool_use_id: 'toolu_0400000004' }))
     expect(w.notices.at(-1)).toBe('tier=frontier → opus (brief) · attempt 1/3')
     expect(records(w, 'T-10')[0]?.requestedAlias).toBeUndefined()
   })

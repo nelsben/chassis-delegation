@@ -64,7 +64,7 @@ describe('2A: the dispatch tool', () => {
       ['git', '-C', ROOT, 'rev-parse', 'origin/main'], // MOD-316: the base sha the attempt record carries
     ])
     expect(w.spawns).toHaveLength(0) // MOD-12: the mod spawns no worker
-    expect(text).toContain('4. spawn prepared: backend on opus · tier=frontier (brief) · attempt 1/3')
+    expect(text).toContain('4. spawn prepared: backend on opus · tier=frontier (brief) · attempt 1/2')
     expect(spawnCallOf(text)).toMatchObject({ subagent_type: 'backend', model: 'opus' })
     await brainSpawn($, text)
     expect(w.spawns[0]).toMatchObject({ cwd: `${ROOT}-BE-101`, model: 'opus' })
@@ -450,7 +450,7 @@ describe('2E: compaction and the system prompt', () => {
 
   test('the section carries what is owed after a failed verdict', OFF, async ($, on) => {
     world(on, { listAgents: false })
-    await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-1 subtask=main tier=standard]]\nDo it.' }))
+    await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-1 subtask=main tier=standard budget=3-attempts]]\nDo it.' }))
     await $.turn.complete(turnInput('agent-1', 'I could not finish.'))
     const out = await $.prompt.compose(composeInput(['Agent']))
     const text = out.sections.at(-1)?.text ?? ''

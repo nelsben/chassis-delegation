@@ -266,7 +266,7 @@ describe('/dispatch', () => {
     await brainSpawn($, String(out.text))
     const brief = w.files.get(`${SCRATCH}/briefs/BE-101.brief.md`) ?? ''
     const header = brief.split('\n')[0] ?? ''
-    expect(header).toContain(' gate=G2,G8p repo=here ignore=.delegation/**,agents/tasks/** scratch=/tmp/td/chassis-delegation/BE-101 spend=25 budget=3-attempts report=chassis.report.v1]]') // MOD-22: a repo=here brief names its scratch folder
+    expect(header).toContain(' gate=G2,G8p repo=here ignore=.delegation/**,agents/tasks/** scratch=/tmp/td/chassis-delegation/BE-101 spend=25 budget=2-attempts report=chassis.report.v1]]') // MOD-22: a repo=here brief names its scratch folder
     expect(header).not.toContain(' base=')
     // no worktree, no fetch: the only git the dispatch runs reads the current branch
     expect(argvs(w).filter(a => a[0] === 'git')).toEqual([['git', '-C', ROOT, 'rev-parse', '--abbrev-ref', 'HEAD']])
@@ -299,7 +299,7 @@ describe('/dispatch', () => {
     await $.session.start(sessionStart)
     const out = await $.command.run(commandInput(`BE-101 --scope ${LLM}`))
     const header = (w.files.get(`${SCRATCH}/briefs/BE-101.brief.md`) ?? '').split('\n')[0] ?? ''
-    expect(header).toContain(` gate=G2,G8p repo=here base=${HEAD_SHA} ignore=.delegation/**,traces/**,agents/tasks/**,src/b.ts scratch=/tmp/td/chassis-delegation/BE-101 spend=25 budget=3-attempts`)
+    expect(header).toContain(` gate=G2,G8p repo=here base=${HEAD_SHA} ignore=.delegation/**,traces/**,agents/tasks/**,src/b.ts scratch=/tmp/td/chassis-delegation/BE-101 spend=25 budget=2-attempts`)
     expect(argvs(w).filter(a => a[0] === 'git')).toEqual([
       ['git', '-C', ROOT, 'rev-parse', '--abbrev-ref', 'HEAD'],
       ['git', '-C', ROOT, 'rev-parse', 'HEAD'],
@@ -356,7 +356,7 @@ describe('/dispatch', () => {
     const REPORT = `[[report v=1 task=BE-101 subtask=main branch=main pr=none sha=HEAD gate=pass red=.delegation/BE-101/red-1.txt files=app/billing/RateA.ts]]`
     await $.turn.complete(turnInput('agent-h', `Done.\n${AMEND}\n${REPORT}`))
     const row = delivered(w)
-    expect(row).toContain('chassis-delegation: verdict=consistent task=BE-101 attempt=1/3')
+    expect(row).toContain('chassis-delegation: verdict=consistent task=BE-101 attempt=1/2')
     expect(row).toContain('claim branch: held — main is the current branch of ' + ROOT)
     expect(row).toContain('ignored: 1 path by ignore= (.delegation/briefs/BE-101.brief.md), 1 path belonging to GH-19 (src/b.ts)')
     expect(row).toContain('claim files: held — files= matches the dirty-tree delta exactly')
@@ -393,7 +393,7 @@ describe('/dispatch', () => {
       await edit($, `${ROOT}/app/billing/RateA.ts`)
       await $.turn.complete(turnInput('agent-h', REPORT))
       const row = delivered(w)
-      expect(row).toContain('verdict=consistent task=BE-101 attempt=1/3')
+      expect(row).toContain('verdict=consistent task=BE-101 attempt=1/2')
       expect(row).toContain('changed during the run, not by this worker: src/sibling.ts')
     })
 

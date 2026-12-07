@@ -1,6 +1,8 @@
 import { scopedId } from './taskkeys'
 
 export const PLUGIN = 'chassis-delegation'
+/** The attempts for a task whose card or brief names no valid budget. */
+export const DEFAULT_BUDGET = 2
 /** MOD-354: the pane `/delegation work` opens. */
 export const WORK_PANE = 'delegation-work'
 
