@@ -42,6 +42,7 @@ import {
   roundBase,
   acceptRow,
   landVia,
+  onBranch,
   ledgerHas,
   retireDue,
   retirePatch,
@@ -3426,12 +3427,12 @@ async function patchOnTarget($: Host, root: string, ref: string, patchId: string
  * does its card read merged or landed (on the target, else in the working tree). A task for another local repo is looked for in that repo,
  * against that repo's own target, by all three routes (MOD-533). undefined: could not say.
  */
-async function retireProbe($: Host, task: string, sha: string | undefined, repo?: string, cardOnly = false, baseSha?: string, at?: number, patchId?: string, verdictAt?: number): Promise<{ ancestor?: boolean; picked?: boolean; card?: string; landedSha?: string; root: string }> {
+async function retireProbe($: Host, task: string, sha: string | undefined, repo?: string, cardOnly = false, baseSha?: string, at?: number, patchId?: string, verdictAt?: number): Promise<{ ancestor?: boolean; picked?: boolean; card?: string; landedSha?: string; root: string; on?: string }> {
   const sessionHome = await $.session.root()
   const other = repo !== undefined && repo.replace(/\/+$/, '') !== sessionHome.replace(/\/+$/, '')
   const root = other ? (repo as string).replace(/\/+$/, '') : sessionHome
   const land = await landingTarget($, root, other)
-  const out: { ancestor?: boolean; picked?: boolean; card?: string; landedSha?: string; root: string } = { root: root.replace(/\/+$/, '') }
+  const out: { ancestor?: boolean; picked?: boolean; card?: string; landedSha?: string; root: string; on?: string } = { root: root.replace(/\/+$/, '') }
   if (!cardOnly && sha !== undefined && isSha(sha)) {
     // MOD-324: no base recorded (an attempt spawned before 0.9.51): a commit older than the spawn is not this attempt's work
     let older = false
@@ -3454,7 +3455,10 @@ async function retireProbe($: Host, task: string, sha: string | undefined, repo?
         // MOD-535: the landing found, the same log from the other side names the commit on the target
         const left = await cherry('--left-only')
         const hit = left.ok && left.exitCode === 0 ? left.stdout.split('\n').map(l => l.trim()).find(l => l.startsWith('=')) : undefined
-        return { ...out, picked: true, ...(hit && isSha(hit.slice(1)) ? { landedSha: hit.slice(1) } : {}) }
+        // MOD-552: the session repo's checked-out branch, named when it is not the target's
+        const br = other ? undefined : await run($, ['git', '-C', root, 'rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root, timeoutMs: 10000 })
+        const on = br?.ok && br.exitCode === 0 ? onBranch(br.stdout, land.ref) : undefined
+        return { ...out, picked: true, ...(hit && isSha(hit.slice(1)) ? { landedSha: hit.slice(1) } : {}), ...(on ? { on } : {}) }
       }
       if (marks.length > 0) out.picked = false
     }
