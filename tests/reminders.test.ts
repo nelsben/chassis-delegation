@@ -18,6 +18,7 @@ const mainTurn = (u: ReturnType<typeof usage>) => ({ answer: 'ok', durationMs: 1
 const passed = () => ({ result: { stdout: 'ran', stderr: '', interrupted: false } }) as never
 const ledgerOf = (w: { files: Map<string, string> }) => (w.files.get(LEDGER) ?? '').trim().split('\n').filter(Boolean).map(l => JSON.parse(l) as Record<string, unknown>)
 const raised = (w: { files: Map<string, string> }, name?: string) => ledgerOf(w).filter(r => r.kind === 'reminder' && r.event === 'raised' && (name === undefined || r.name === name))
+const outcomes = (w: { files: Map<string, string> }, name?: string) => ledgerOf(w).filter(r => r.kind === 'reminder' && r.event === 'outcome' && (name === undefined || r.name === name))
 const count = (w: { appended: { text: string }[] }, part: string) => w.appended.filter(a => a.text.includes(part)).length
 const edit = { tool: 'Edit', file_path: `${ROOT}/hooks/lib/a.ts`, old_string: 'a', new_string: 'b' } as never
 const startTurn = ($: { turn: { start: (e: never) => Promise<unknown> } }, id: string) => $.turn.start({ text: '', turnId: id } as never)
@@ -209,6 +210,38 @@ describe('MOD-528: spendWarn', () => {
     expect(raised(w)).toHaveLength(1)
   })
 
+  // ---- MOD-529: the outcome of the spend warning ----
+  const GATE = { options: { gateMap: '{"prettier":"npx prettier --check {files}"}' } }
+  const REPORT = '[[report v=1 task=T-4 subtask=main branch=b pr=none sha=abc1234 gate=pass files=a]]'
+  const warned = async ($: any, on: Parameters<typeof world>[0]) => {
+    const w = spendWorld(on)
+    await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
+    await $.turn.complete(turnInput('agent-4', 'working', usage(SONNET, 600_000, 100_000)))
+    expect(raised(w, 'spendWarn')).toHaveLength(1)
+    return w
+  }
+
+  test('a spend warning followed by a turn that ends with a report line writes an outcome row with followed true and the raise\'s rid', GATE, async ($, on) => {
+    const w = await warned($, on)
+    expect(outcomes(w)).toHaveLength(0)
+    // a turn without a report line settles nothing
+    await $.turn.complete(turnInput('agent-4', 'still going', undefined, 'turn-2'))
+    expect(outcomes(w)).toHaveLength(0)
+    await $.turn.complete(turnInput('agent-4', `done\n${REPORT}`, undefined, 'turn-3'))
+    expect(outcomes(w)).toMatchObject([{ kind: 'reminder', event: 'outcome', name: 'spendWarn', followed: true, rid: raised(w, 'spendWarn')[0]?.rid, sessionId: 'sess-1' }])
+    expect(typeof outcomes(w)[0]?.at).toBe('number')
+  })
+
+  test('a spend warning followed by the over-spend verdict writes an outcome row with followed false and the raise\'s rid', GATE, async ($, on) => {
+    const w = await warned($, on)
+    await $.turn.complete(turnInput('agent-4', 'more', usage(SONNET, 600_000, 100_000), 'turn-2')) // past twice the ceiling
+    expect(ledgerOf(w).some(r => r.verdict === 'over-spend')).toBe(true)
+    expect(outcomes(w)).toMatchObject([{ name: 'spendWarn', followed: false, rid: raised(w, 'spendWarn')[0]?.rid }])
+    // one outcome per raise
+    await $.turn.complete(turnInput('agent-4', `done\n${REPORT}`, undefined, 'turn-3'))
+    expect(outcomes(w)).toHaveLength(1)
+  })
+
   test('ledgerFile off: the warning is still shown and no row is written', { options: { gateMap: '{"prettier":"npx prettier --check {files}"}', ledgerFile: false } }, async ($, on) => {
     const w = spendWorld(on)
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
@@ -296,6 +329,84 @@ describe('MOD-528: landNudge', () => {
     expect(raised(w, 'landNudge')).toHaveLength(0)
   })
 
+  // ---- MOD-529: the outcome of the lead line ----
+  const LEAD = { options: { landAuto: true } }
+  const TOOL = (n: string) => `mcp__chassis-delegation__${n}`
+  const lead = async ($: any, on: Parameters<typeof world>[0]) => {
+    const w = world(on)
+    await $.session.start(sessionStart)
+    await $.prompt.submit({ text: PROMPT } as never)
+    await $.turn.complete({ turnId: 't1', answer: 'ok' } as never)
+    expect(raised(w, 'landNudge')).toHaveLength(1)
+    return w
+  }
+
+  test('a land nudge cleared by a card call writes an outcome row with followed true and the raise\'s rid', LEAD, async ($, on) => {
+    const w = await lead($, on)
+    expect(outcomes(w)).toHaveLength(0)
+    await $.tool.call({ tool: TOOL('card'), title: 'The thing works', why: 'Because.', doneWhen: ['it works'], scope: ['a/**'], redTest: 'x' } as never)
+    const rows = outcomes(w, 'landNudge')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ kind: 'reminder', event: 'outcome', name: 'landNudge', followed: true, rid: raised(w, 'landNudge')[0]?.rid, sessionId: 'sess-1' })
+    expect(typeof rows[0]?.at).toBe('number')
+  })
+
+  for (const tool of ['land', 'land_plan']) {
+    test(`a land nudge cleared by a ${tool} call is followed too`, LEAD, async ($, on) => {
+      const w = await lead($, on)
+      await $.tool.call({ tool: TOOL(tool) } as never)
+      expect(outcomes(w, 'landNudge')).toMatchObject([{ followed: true, rid: raised(w, 'landNudge')[0]?.rid }])
+    })
+  }
+
+  test('a land nudge the next prompt finds still set writes an outcome row with followed false and the raise\'s rid', LEAD, async ($, on) => {
+    const w = await lead($, on)
+    await $.prompt.submit({ text: 'thanks' } as never)
+    expect(outcomes(w)).toMatchObject([{ kind: 'reminder', event: 'outcome', name: 'landNudge', followed: false, rid: raised(w, 'landNudge')[0]?.rid, sessionId: 'sess-1' }])
+    // one outcome per raise: a land call after it writes nothing more
+    await $.tool.call({ tool: TOOL('card'), title: 'x', why: 'y', doneWhen: ['z'], scope: ['a/**'], redTest: 'x' } as never)
+    expect(outcomes(w)).toHaveLength(1)
+  })
+
+  for (const tool of ['dispatch', 'verdict', 'merge']) {
+    test(`a land nudge cleared by a ${tool} call writes no outcome row`, LEAD, async ($, on) => {
+      const w = await lead($, on)
+      await $.tool.call({ tool: TOOL(tool) } as never)
+      expect(outcomes(w)).toHaveLength(0)
+      // the raise was dropped: the next prompt writes none either
+      await $.prompt.submit({ text: 'thanks' } as never)
+      expect(outcomes(w)).toHaveLength(0)
+    })
+  }
+
+  test('a prompt the mod sends itself settles nothing', LEAD, async ($, on) => {
+    const w = await lead($, on)
+    await $.prompt.submit({ text: 'wake', origin: { kind: 'plugin', name: 'chassis-delegation' } } as never)
+    expect(outcomes(w)).toHaveLength(0)
+    await $.prompt.submit({ text: 'thanks' } as never)
+    expect(outcomes(w)).toHaveLength(1)
+  })
+
+  test('the raises waiting for an outcome are in memory only: no store key is added', LEAD, async ($, on) => {
+    const w = await lead($, on)
+    const before = [...w.store.keys()].sort()
+    // a raise whose outcome was not seen (a turn passes, the session just goes on): no row, no error
+    await $.turn.start({ text: '', turnId: 't2' } as never)
+    expect(outcomes(w)).toHaveLength(0)
+    await $.prompt.submit({ text: 'thanks' } as never)
+    expect(outcomes(w)).toHaveLength(1)
+    expect([...w.store.keys()].sort()).toEqual(before)
+  })
+
+  test('ledgerFile off: no outcome row is written', { options: { landAuto: true, ledgerFile: false } }, async ($, on) => {
+    const w = world(on)
+    await $.session.start(sessionStart)
+    await $.prompt.submit({ text: PROMPT } as never)
+    await $.turn.complete({ turnId: 't1', answer: 'ok' } as never)
+    await $.prompt.submit({ text: 'thanks' } as never)
+    expect(w.files.has(LEDGER)).toBe(false)
+  })
+
   test('ledgerFile off: the line is still set and no row is written', { options: { landAuto: true, ledgerFile: false } }, async ($, on) => {
     const w = world(on)
     await $.session.start(sessionStart)
@@ -355,6 +466,35 @@ describe('MOD-528: parentNudge', () => {
     expect(raised(w, 'parentNudge')).toHaveLength(0)
   })
 
+  // ---- MOD-529: the outcome of the parent line ----
+  const CARD_CALL = { tool: 'mcp__chassis-delegation__card', title: 'x', why: 'y', doneWhen: ['z'], scope: ['a/**'], redTest: 'x' } as never
+
+  test('a parent line cleared by a card call writes an outcome row with followed true and the raise\'s rid', async ($, on) => {
+    const w = await finish($, on, 'OPEN')
+    expect(outcomes(w)).toHaveLength(0)
+    await $.tool.call(CARD_CALL)
+    expect(outcomes(w)).toMatchObject([{ kind: 'reminder', event: 'outcome', name: 'parentNudge', followed: true, rid: raised(w, 'parentNudge')[0]?.rid, sessionId: 'sess-1' }])
+  })
+
+  test('a parent line the next prompt finds still set writes one outcome row with followed false and the raise\'s rid; a land call after it writes nothing more', async ($, on) => {
+    const w = await finish($, on, 'OPEN')
+    await $.prompt.submit({ text: 'thanks' } as never)
+    expect(outcomes(w)).toMatchObject([{ name: 'parentNudge', followed: false, rid: raised(w, 'parentNudge')[0]?.rid }])
+    await $.tool.call(CARD_CALL)
+    await $.prompt.submit({ text: 'thanks again' } as never)
+    expect(outcomes(w)).toHaveLength(1)
+  })
+
+  test('a parent line cleared by a dispatch call writes no outcome row; a verdict or merge call leaves the line and its raise waiting', async ($, on) => {
+    const w = await finish($, on, 'OPEN')
+    await $.tool.call({ tool: 'mcp__chassis-delegation__verdict' } as never)
+    expect(outcomes(w)).toHaveLength(0)
+    await $.tool.call({ tool: 'mcp__chassis-delegation__dispatch' } as never)
+    expect(outcomes(w)).toHaveLength(0)
+    await $.prompt.submit({ text: 'thanks' } as never)
+    expect(outcomes(w)).toHaveLength(0)
+  })
+
   test('ledgerFile off: no row is written', { options: { ledgerFile: false } }, async ($, on) => {
     const w = await finish($, on, 'OPEN')
     expect(raised(w)).toHaveLength(0)
@@ -381,6 +521,40 @@ describe('MOD-528: readyFallback', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ kind: 'reminder', event: 'raised', name: 'readyFallback', audience: 'brain', task: 'T-3' })
     expect('subtask' in (rows[0] ?? {})).toBe(false)
+  })
+
+  // ---- MOD-529: the outcome of the ready line ----
+  const readyLine = async ($: any, on: Parameters<typeof world>[0]) => {
+    const w = world(on, { listAgents: true })
+    await $.session.start(sessionStart)
+    await three($)
+    await $.turn.complete(turnInput('agent-1', report('T-1')))
+    expect(raised(w, 'readyFallback')).toHaveLength(1)
+    return w
+  }
+  const mainDone = { answer: 'ok', durationMs: 10, isAborted: false, turnId: 'turn-main', reason: 'answer' } as never
+
+  test('a ready line followed by a spawn row for its task writes an outcome row with followed true and the raise\'s rid', async ($, on) => {
+    const w = await readyLine($, on)
+    expect(outcomes(w)).toHaveLength(0)
+    await $.agent.spawn(spawnInput({ prompt: brief('T-3'), tool_use_id: 'toolu_C0000004' }))
+    expect(outcomes(w)).toMatchObject([{ kind: 'reminder', event: 'outcome', name: 'readyFallback', followed: true, rid: raised(w, 'readyFallback')[0]?.rid, sessionId: 'sess-1' }])
+    await startTurn($, 'turn-2')
+    await $.turn.complete(mainDone)
+    expect(outcomes(w)).toHaveLength(1)
+  })
+
+  test('a ready line whose first turn ends with no spawn row for its task writes an outcome row with followed false and the raise\'s rid', async ($, on) => {
+    const w = await readyLine($, on)
+    // the turn the raise was made in does not count
+    await $.turn.complete(mainDone)
+    expect(outcomes(w)).toHaveLength(0)
+    await startTurn($, 'turn-2')
+    await $.turn.complete(mainDone)
+    expect(outcomes(w)).toMatchObject([{ name: 'readyFallback', followed: false, rid: raised(w, 'readyFallback')[0]?.rid }])
+    // a spawn row after it writes nothing more
+    await $.agent.spawn(spawnInput({ prompt: brief('T-3'), tool_use_id: 'toolu_C0000004' }))
+    expect(outcomes(w)).toHaveLength(1)
   })
 
   test('the line for a task the mod starts itself writes none', { options: { maxWorkers: 1, workerSpawn: 'mod' } }, async ($, on) => {

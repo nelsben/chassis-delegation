@@ -10,7 +10,7 @@
 
 ### Changed
 
-- **Reminders are counted, and at most one shows per turn.** Each reminder the mod raises writes a `reminder` row to the ledger. When two would be appended to the brain's conversation in one turn, the first is shown and the other waits for its next chance. Nothing needs changing. (MOD-527, #755, MOD-528, #756)
+- **Reminders are counted, and at most one shows per turn.** Each reminder the mod raises writes a `reminder` row to the ledger. When two would be appended to the brain's conversation in one turn, the first is shown and the other waits for its next chance. Nothing needs changing. (MOD-527, #755, MOD-528, #756, MOD-529)
 
 ### Removed
 
