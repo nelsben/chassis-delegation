@@ -41,6 +41,7 @@ import {
   priorRedHashes,
   roundBase,
   acceptRow,
+  landVia,
   ledgerHas,
   retireDue,
   retirePatch,
@@ -237,6 +238,7 @@ import { PRESSURE_BYTES, PRESSURE_TEXT_MS, SizeEstimate, TARGET_BYTES, WATCH_SCA
 import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type MigrationPlan } from './lib/taskkeys'
 import { appendRow, sha256Hex, homeDir, homeOf, debug, logDebug, storeGet, hhmm, readText, exists, now, okOut, isEnoent } from './lib/hosthelp'
 import { HOUR_MS, K, MIN_MS, OWED_KINDS, PATH_PROP, PLUGIN, WORK_PANE } from './lib/regconst'
+import { afterBatch, checkOf, freshSweep, nextBatch, passedUnclosed, type SweepState } from './lib/landsweep'
 import { fallbackLog, fallbackTail, fieldsOfRow, gateClaimsOfRow, isSpawnRow, latestSpawnRow, ledgerAttemptFloor, ledgerJudgedLine, parseLedger, reviewRowOf, spawnRow, verdictAfter, verdictAtOf, withTail, type LedgerRow, type RowQuery, type SpawnRow } from './lib/storeloss'
 import { closesTask, handedBackRow, plainTaskOf, postsRows, runningSection, startedRow, type RunningWorker, type StartKind } from './lib/rows'
 import { cardsHandedBack, nudgeDown, nudgeText, nudgeUp } from './lib/nudge'
@@ -3197,12 +3199,48 @@ async function retireSweep($: Host): Promise<void> {
     const t = await now($)
     const seen = new Map<string, { retired: boolean; checked: boolean }>()
     await withLandingMemo(async () => {
-      for (const r of owedRowsFrom(recent, busy)) seen.set(r.task, await retireCheck($, r.task, t))
+      const owed = owedRowsFrom(recent, busy)
+      for (const r of owed) seen.set(r.task, await retireCheck($, r.task, t))
+      await landingSweep($, t, new Set(owed.map(r => splitLabel(r.task).task)))
     })
     retireSeen = seen
     snapChanged()
   } catch (err) {
     debug($, `retire sweep failed: ${String(err)}`)
+  }
+}
+/** MOD-535: the cursor of the sweep's second part, and when it last looked at each task of its set: in memory, a reload starts it again. */
+let landState: SweepState = freshSweep()
+/**
+ * MOD-535 (#766): the sweep's second part: up to twenty of the repo's ledger tasks that passed and have no closing record (not the owed rows, which the first part checked),
+ * each checked from its last judged row's values; a landing writes the accept row, and marks the attempt retired when its record is still in the store.
+ */
+async function landingSweep($: Host, t: number, owed: ReadonlySet<string>): Promise<void> {
+  try {
+    const set = passedUnclosed((await ledgerAt($, (await $.session.root()).replace(/\/+$/, ''))).rows).filter(p => !owed.has(p.task))
+    const tasks = set.map(p => p.task)
+    const next = nextBatch(tasks, landState, t)
+    landState = next.state
+    let landed = 0
+    for (const task of next.batch) {
+      try {
+        const c = checkOf(set.find(p => p.task === task)?.row ?? {})
+        const probe = await retireProbe($, task, c.sha, c.root, false, c.baseSha, c.at, c.patchId, c.verdictAt)
+        const patch = retirePatch(probe, t)
+        if (patch.retired !== 'merged') continue
+        landed += 1
+        await appendLedger($, acceptRow({ task, subtask: c.subtask, attempt: c.attempt, sha: c.sha }, 'merged', t, landVia(probe)))
+        const ref: TaskRef = c.root ? { task, repo: c.root } : task
+        const raw = await loadAttemptsRaw($, ref)
+        const rec = attemptsFor(raw, c.subtask).find(r => r.attempt === c.attempt)
+        if (rec && !rec.retired) await saveAttempts($, ref, patchRecord(raw, c.subtask, c.attempt, patch))
+      } catch (err) {
+        debug($, `${task}: landing check failed: ${String(err)}`)
+      }
+    }
+    if (next.batch.length > 0) landState = afterBatch(tasks, landState, landed)
+  } catch (err) {
+    debug($, `landing sweep failed: ${String(err)}`)
   }
 }
 /** MOD-238: the snapshot for prompt.compose: cached 3 s, no inline retire check. */
@@ -3334,7 +3372,7 @@ function landingTarget($: Host, root: string, other: boolean): Promise<{ ref: st
 }
 
 /** MOD-533: the card of a task on a ref in a repo's card folder, undefined when not found. Any ref but `origin/main` is read through its sha (the allowlist names only origin/main and a sha). */
-async function cardOnRef($: Host, root: string, ref: string, dir: string, task: string): Promise<string | undefined> {
+async function cardOnRef($: Host, root: string, ref: string, dir: string, task: string): Promise<{ text: string; landedSha?: string } | undefined> {
   let at = ref
   if (ref !== 'origin/main') {
     const r = await run($, ['git', '-C', root, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd: root, timeoutMs: 10000 })
@@ -3347,7 +3385,11 @@ async function cardOnRef($: Host, root: string, ref: string, dir: string, task: 
   const name = cardMatches(cardNamesFromLsTree(listed.stdout), task)[0]
   if (name === undefined) return undefined
   const shown = await run($, ['git', '-C', root, 'show', `${at}:${dir}/${name}`], { cwd: root, timeoutMs: 10000 })
-  return shown.ok && shown.exitCode === 0 ? shown.stdout : undefined
+  if (!shown.ok || shown.exitCode !== 0) return undefined
+  // MOD-535: a card that reads merged names the commit that last touched it on that ref
+  const l = cardReadsMerged(shown.stdout) ? await run($, ['git', '-C', root, 'log', '-1', '--format=%H', at, '--', `${dir}/${name}`], { cwd: root, timeoutMs: 10000 }) : undefined
+  const landed = l?.ok && l.exitCode === 0 ? l.stdout.trim() : ''
+  return { text: shown.stdout, ...(isSha(landed) ? { landedSha: landed } : {}) }
 }
 
 /** MOD-534 (#765): how a commit's patch is printed for `git patch-id --stable`, the same for the judged commit and for the window of the target. */
@@ -3383,12 +3425,12 @@ async function patchOnTarget($: Host, root: string, ref: string, patchId: string
  * does its card read merged or landed (on the target, else in the working tree). A task for another local repo is looked for in that repo,
  * against that repo's own target, by all three routes (MOD-533). undefined: could not say.
  */
-async function retireProbe($: Host, task: string, sha: string | undefined, repo?: string, cardOnly = false, baseSha?: string, at?: number, patchId?: string, verdictAt?: number): Promise<{ ancestor?: boolean; picked?: boolean; card?: string; landedSha?: string }> {
+async function retireProbe($: Host, task: string, sha: string | undefined, repo?: string, cardOnly = false, baseSha?: string, at?: number, patchId?: string, verdictAt?: number): Promise<{ ancestor?: boolean; picked?: boolean; card?: string; landedSha?: string; root: string }> {
   const sessionHome = await $.session.root()
   const other = repo !== undefined && repo.replace(/\/+$/, '') !== sessionHome.replace(/\/+$/, '')
   const root = other ? (repo as string).replace(/\/+$/, '') : sessionHome
   const land = await landingTarget($, root, other)
-  const out: { ancestor?: boolean; picked?: boolean; card?: string; landedSha?: string } = {}
+  const out: { ancestor?: boolean; picked?: boolean; card?: string; landedSha?: string; root: string } = { root: root.replace(/\/+$/, '') }
   if (!cardOnly && sha !== undefined && isSha(sha)) {
     // MOD-324: no base recorded (an attempt spawned before 0.9.51): a commit older than the spawn is not this attempt's work
     let older = false
@@ -3396,16 +3438,23 @@ async function retireProbe($: Host, task: string, sha: string | undefined, repo?
     // MOD-316: the dispatch base is an ancestor of the target trivially: it is no landing, so the ancestry read is skipped for it
     if (!older && landedSha(sha, baseSha)) {
       const r = await run($, ['git', '-C', root, 'merge-base', '--is-ancestor', sha, land.ref], { cwd: root, timeoutMs: 10000 })
-      if (r.ok && r.exitCode === 0) return { ancestor: true }
+      if (r.ok && r.exitCode === 0) return { ...out, ancestor: true, landedSha: sha }
       if (r.ok && r.exitCode === 1) out.ancestor = false
     }
     // MOD-101: git cherry's answer, spelled as a log the allowlist knows: `=` marks a commit of the sha's side with a patch-equal commit on the range's left, `>` one without.
     // Landed means at least one `=` and no `>`; an empty list proves nothing (and, for a consistent verdict only, as the ancestry check is)
     // the left side is HEAD for the session's own repo (whatever the branch), and a task for another local repo's target in that repo (MOD-533)
-    const c = older ? undefined : await run($, ['git', '-C', root, 'log', '--cherry-mark', '--right-only', '--no-merges', '--format=%m%H', `${other ? land.ref : 'HEAD'}...${sha}`], { cwd: root, timeoutMs: 10000 })
+    const range = `${other ? land.ref : 'HEAD'}...${sha}`
+    const cherry = (side: string) => run($, ['git', '-C', root, 'log', '--cherry-mark', side, '--no-merges', '--format=%m%H', range], { cwd: root, timeoutMs: 10000 })
+    const c = older ? undefined : await cherry('--right-only')
     if (c?.ok && c.exitCode === 0) {
       const marks = c.stdout.split('\n').map(l => l.trim()[0]).filter(Boolean)
-      if (marks.includes('=') && !marks.includes('>')) return { ...out, picked: true }
+      if (marks.includes('=') && !marks.includes('>')) {
+        // MOD-535: the landing found, the same log from the other side names the commit on the target
+        const left = await cherry('--left-only')
+        const hit = left.ok && left.exitCode === 0 ? left.stdout.split('\n').map(l => l.trim()).find(l => l.startsWith('=')) : undefined
+        return { ...out, picked: true, ...(hit && isSha(hit.slice(1)) ? { landedSha: hit.slice(1) } : {}) }
+      }
       if (marks.length > 0) out.picked = false
     }
     // MOD-534: the judged commit pruned, its recorded patch id looked for among the target's commits near the verdict (a window that gives no answer is no "not landed")
@@ -3421,11 +3470,11 @@ async function retireProbe($: Host, task: string, sha: string | undefined, repo?
     // the card: that repo's target and card folder first, else the session repo's target and card folder
     const mine = await landingTarget($, sessionHome, false)
     const found = (await cardOnRef($, root, land.ref, land.dir, task)) ?? (await cardOnRef($, sessionHome, mine.ref, mine.dir, task))
-    return found === undefined ? out : { ...out, card: found }
+    return found === undefined ? out : { ...out, card: found.text, ...(found.landedSha ? { landedSha: found.landedSha } : {}) }
   }
   const dir = land.dir
   const onTarget = await cardOnRef($, root, land.ref, dir, task)
-  if (onTarget !== undefined) out.card = onTarget
+  if (onTarget !== undefined) Object.assign(out, { card: onTarget.text, ...(onTarget.landedSha ? { landedSha: onTarget.landedSha } : {}) })
   if (out.card !== undefined && cardReadsMerged(out.card)) return out
   // MOD-101: the working tree's card, for a branch that carries the card commit itself
   try {
@@ -3512,11 +3561,12 @@ async function retireCheck($: Host, label: string, t: number, force = false, car
     }
     if (!last) return { retired: false, checked: false }
     if (!force && !retireDue(records, subtask, t)) return { retired: false, checked: last.retireCheckedAt !== undefined }
-    const patch = retirePatch(await retireProbe($, task, last.sha, last.root, cardOnly, last.baseSha, last.at, last.patchId, last.verdictAt), t)
+    const probe = await retireProbe($, task, last.sha, last.root, cardOnly, last.baseSha, last.at, last.patchId, last.verdictAt)
+    const patch = retirePatch(probe, t)
     // a card-only check (a non-consistent verdict) records nothing unless the card reads merged: it must not hold off the sha check of the 15-minute retire sweep
     if (cardOnly && patch.retired === undefined) return { retired: false, checked: last.retireCheckedAt !== undefined }
     await saveAttempts($, ref, patchRecord(await loadAttemptsRaw($, ref), subtask, last.attempt, patch))
-    if (patch.retired === 'merged') await appendLedger($, acceptRow(last, 'merged', t))
+    if (patch.retired === 'merged') await appendLedger($, acceptRow(last, 'merged', t, landVia(probe)))
     if (patch.retired !== undefined) await clearOwed($, label)
     return { retired: patch.retired !== undefined, checked: patch.retireCheckedAt !== undefined || last.retireCheckedAt !== undefined }
   } catch (err) {
@@ -3616,7 +3666,7 @@ async function noteMergeCommand($: Host, command: string): Promise<void> {
       if (!last) continue
       if (!last.retired) await saveAttempts($, id, patchRecord(raw, last.subtask, last.attempt, { retired: 'merged', retireTriedAt: t, retireCheckedAt: t }))
       await clearOwed($, taskLabel(last.task, last.subtask))
-      await appendLedger($, { ...acceptRow(last, 'merged', t), sessionId: await sessionIdOf($) })
+      await appendLedger($, { ...acceptRow(last, 'merged', t, { route: 'hand' }), sessionId: await sessionIdOf($) })
     } catch (err) {
       debug($, `${id}: merge not recorded: ${String(err)}`)
     }
@@ -4307,7 +4357,7 @@ async function finishRecord($: Host, o: { root: string; id: string; def: string;
     debug($, `${id}: merge not recorded on the task: ${String(err)}`)
   }
   const stamp = await brainStampNow($)
-  await appendLedger($, { kind: 'merged', task: id, sha, ...(pr ? { pr: Number(pr) } : {}), at: t, ...(sid ? { sessionId: sid } : {}), ...(stamp ? { brain: stamp } : {}) })
+  await appendLedger($, { kind: 'merged', task: id, sha, ...(pr ? { pr: Number(pr) } : {}), at: t, ...(sid ? { sessionId: sid } : {}), ...(stamp ? { brain: stamp } : {}), route: 'tool', root })
   await clearOwed($, id)
   try {
     await dropPathLogs($, await loadAttemptsRaw($, { task: id }))
@@ -7857,7 +7907,7 @@ async function mergedNow($: Host, task: string, subtask: string, repo: string | 
         const t = await now($)
         const ref: TaskRef = repo !== undefined && repo !== '' ? { task, repo } : task
         await saveAttempts($, ref, patchRecord(await loadAttemptsRaw($, ref), subtask, last.attempt, { retired: 'merged', retireTriedAt: t, retireCheckedAt: t, mergedSha: d.sha }))
-        await appendLedger($, { ...acceptRow({ ...last, sha: d.sha }, 'merged', t), sessionId: await sessionIdOf($) })
+        await appendLedger($, { ...acceptRow({ ...last, sha: d.sha }, 'merged', t, { route: 'ancestor', landedSha: d.sha, root }), sessionId: await sessionIdOf($) })
         await clearOwed($, taskLabel(task, subtask))
       }
       return d.line

@@ -79,7 +79,7 @@ describe('MOD-533: the session\'s own repo keeps its patch range', () => {
     await $.session.start(sessionStart)
     expect(await text($)).not.toContain('owed: T-1')
     expect(records(w)[0]).toMatchObject({ retired: 'merged' })
-    expect(gitIn(w, ROOT, 'log').map(a => a[a.length - 1])).toEqual([`HEAD...${SHA}`])
+    expect(gitIn(w, ROOT, 'log').map(a => a[a.length - 1])).toEqual([`HEAD...${SHA}`, `HEAD...${SHA}`])
   })
 })
 
@@ -92,7 +92,7 @@ describe('MOD-533: a task for another repo runs all three routes in that repo, a
     expect(await text($)).not.toContain('owed: T-1')
     expect(records(w)[0]).toMatchObject({ retired: 'merged' })
     expect(gitIn(w, OTHER, 'merge-base').map(a => a[a.length - 1])).toEqual(['origin/work'])
-    expect(gitIn(w, OTHER, 'log').map(a => a.slice(4))).toEqual([['--cherry-mark', '--right-only', '--no-merges', '--format=%m%H', `origin/work...${SHA}`]])
+    expect(gitIn(w, OTHER, 'log').map(a => a.slice(4))).toEqual([['--cherry-mark', '--right-only', '--no-merges', '--format=%m%H', `origin/work...${SHA}`], ['--cherry-mark', '--left-only', '--no-merges', '--format=%m%H', `origin/work...${SHA}`]])
     // nothing of the other repo's check ran in the session's repo, except the session repo's own probe-free card read
     expect(gitIn(w, ROOT, 'log')).toEqual([])
   })
