@@ -78,6 +78,16 @@ Read first: `MAX_CONCURRENT_GATES`, `REPO_KEYS`, `RETIRED_REPO_KEYS`, the two `m
 - hooks/register.ts bytes before and after are stated in the hand-back
 - The gates pass: validate, node, typecheck, test
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-571/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 16 s
+- Gate node: pass · 2806 pass, 0 fail, 1549 skipped (engine tests: claude plugin test runs them) · 30 s
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 11 s
+- Gate test: pass · 2665 pass, 0 fail, Ran 2665 tests across 150 files. [150.46s] · 4.3 min
+- Test files changed: 6 (tests/configcmd.test.ts, tests/gatespawn.test.ts, tests/node/gatequeue.node.mjs, tests/node/nogatecap.node.mjs, tests/options.test.ts, tests/repoconfig.test.ts); tests added: 7
+
 ## Review
 
 Brain review (Opus 5.5): the diff matches the card. The option leaves the manifest, table, regtypes and repoconfig; RETIRED_REPO_KEYS ends with it; gateQueue, the gates constant, the acquire line and the release call are gone and spawnGate is otherwise unchanged. Tests deleted and changed exactly as named; nogatecap node test new. register.ts 706,515 to 706,131 bytes. Review 24 confirmed, 0 unverifiable, 0 misreported. Hygiene scan clean.
