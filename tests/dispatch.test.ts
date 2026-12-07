@@ -184,7 +184,7 @@ describe('command arguments', () => {
   })
   test('refusals', () => {
     expect(parseDispatchArgs('BE-101 --base HEAD~3').error).toBe('refused --base HEAD~3: use origin/main or a 7-40 character hex sha')
-    expect(parseDispatchArgs('').error).toBe('usage: /dispatch <TASK-ID> [--dry-run] [--base <origin/main|sha>] [--replay --base <sha>] [--scope <globs>] [--forbid <globs>] [--here] [--repo <abs path>] [--force-overlap] | /dispatch <TASK-ID> --verify <sha>')
+    expect(parseDispatchArgs('').error).toBe('usage: /dispatch <TASK-ID> [--dry-run] [--base <origin/main|sha>] [--replay --base <sha>] [--scope <globs>] [--forbid <globs>] [--here] [--repo <abs path>] [--force-overlap] | /dispatch <TASK-ID> --verify <sha> | /dispatch <TASK-ID> --step-up')
     expect(parseDispatchArgs('../etc').error).toBe('refused task id ../etc')
     expect(parseDispatchArgs('BE-101 --force').error).toBe('unknown option --force')
   })

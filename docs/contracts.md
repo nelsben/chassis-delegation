@@ -35,7 +35,7 @@ Optional fields go after `gate=` and before `spend=`, in this order: `repo=`, `b
 | `red_test` | a command, `none`, empty | the test that fails before the fix | none | set: the red claim is checked; dispatch warns when a path in it is outside scope or inside forbid. `none (test-only)` is for a card whose change is only new tests of behaviour that already holds: no red is asked, and the verifier refuses a delta that changes anything outside the test folders (and CHANGELOG.md, README.md, docs/). |
 | `gate` | gate ids | what must pass | required unless `repo=none` | each id runs from `gateMap` in the worker's tree |
 | `spend` | dollars | per-attempt ceiling | the card's `spend:`, else `spendByTier`; `0` writes none | rendered as the Rules' spend line ([Spend](spend.md)) |
-| `budget` | `<n>-attempts` | attempts for the task | `defaultBudget` | counts spawns, resumes and verify attempts, then denies the next spawn; another form falls back to the default with a warning |
+| `budget` | `<n>-attempts` | attempts for the task | `defaultBudget` | counts spawns and resumes; a verify, a review, a failed exploratory attempt, a blocked attempt and a stepped-up attempt are not counted; then denies the next spawn; another form falls back to the default with a warning |
 | `report` | `chassis.report.v1` | report grammar | that value | not checked |
 | `repo` | absent, `here`, `none`, an absolute path | where the tree is | absent: a worktree | see [repo=here](#repohere-the-main-checkout), [Research cards](#research-cards), [Delegating into another repo](#delegating-into-another-repo) |
 | `base` | branch, sha, `HEAD~2` | where the delta starts | `baseRef`, else the `origin/main` chain below | cut point and diff base; written when `--base` is not `origin/main`; a value starting `-` or an `a..b` range refuses the brief |
@@ -300,7 +300,7 @@ else `baseRef`, else the first of `origin/main`, `main`, `origin/master`, `maste
 | all held | | **consistent** | `accept`; with `review` on, `review` and a reviewer's spawn block ([Review](review-and-merge.md#review)) |
 | none failed, one unchecked | | **unverified** | `resume agent=<id> — prove: <claim> (<reason>)`, reasons cut to 160 characters, while the budget lasts; else `check by hand — unverified is not a pass`. Only a gate stopped at the verifier's time limit: time it by hand, then `/dispatch <ID> --verify <sha>` (no attempt spent). Only a red file with no marker, under `gate=pass`: `check red by hand — … if it shows the red state, accept`, plus a resume while the budget lasts |
 
-At the budget, a refuted, no-report or confirmed `gate=fail` verdict advises `stop — budget exhausted for <ID> (<n> attempts); raise budget= in <brief> to continue (the ladder resumes from attempt <n>, the brief is re-read)`.
+At the budget, a refuted, no-report or confirmed `gate=fail` verdict advises `stop — budget exhausted for <ID> (<n> attempts); raise budget= in <brief> to continue (the ladder resumes from attempt <n>, the brief is re-read)`. Where the stop row offers a step-up (a task stopped on gate, red or sha failures only), it names the tier one up, and `dispatch <ID> --step-up` takes that one attempt, once per task.
 
 Failure markers, in any case: `fail`, `error`, `not ok`, `✗`, `exit code 1`-`9`, `exit 1`, `AssertionError`,
 `expected`. A held red claim shows the file's size and its first marker line with a failing word, else the first that
@@ -351,7 +351,7 @@ resets <time>]; dispatch it when the limit resets`.
 `next=resume agent=<id>` means SendMessage the worker the claim lines. A later failure advises a respawn, whose verdict
 carries the spawn block for the brain to make. A refute on `sha`, `gate` or `red`, or a confirmed `gate=fail`, goes one
 tier up; a first failed claim of `scope`, `files`, `branch` or `pr` holds the tier (`(held: a scope refute)`), and a
-no-report always stays. Where the repo file's `early` names `modResume`, the mod sends the first resume itself for a refute on the gate, the red test or the sha and for a prove verdict; it never spawns.
+no-report always stays. Where the repo file's `early` names `modResume`, the mod sends the first resume itself for a refute on the gate, the red test or the sha and for a prove verdict; it never spawns. A stop at the budget on gate, red or sha failures only is offered one attempt one tier up: `dispatch <ID> --step-up` takes it once per task, and nothing steps up on its own.
 
 The brain may resume a consistent or unverified worker when the diff shows a problem: a hand-back at a new sha is the
 next attempt (kind `resume`), judged even past the budget; at the same sha nothing changes.

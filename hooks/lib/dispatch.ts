@@ -50,7 +50,7 @@ export type Card = {
   fields: Record<string, FieldValue>
 }
 
-export const USAGE = 'usage: /dispatch <TASK-ID> [--dry-run] [--base <origin/main|sha>] [--replay --base <sha>] [--scope <globs>] [--forbid <globs>] [--here] [--repo <abs path>] [--force-overlap] | /dispatch <TASK-ID> --verify <sha>'
+export const USAGE = 'usage: /dispatch <TASK-ID> [--dry-run] [--base <origin/main|sha>] [--replay --base <sha>] [--scope <globs>] [--forbid <globs>] [--here] [--repo <abs path>] [--force-overlap] | /dispatch <TASK-ID> --verify <sha> | /dispatch <TASK-ID> --step-up'
 export const REPLAY_NEEDS_BASE = 'refused --replay without --base <sha>: a replay reads the card at the commit where it was still queued'
 export const HERE_NO_REPLAY = 'refused --here with --replay: a replay works in its own worktree at the base commit'
 /** MOD-44: another repo's task has no replay (a replay reads the card at a commit of the session's own repo). */
@@ -60,6 +60,8 @@ export const REPO_NO_HERE = 'refused --repo with --here: a task for another repo
 export const REPO_NONE = 'refused --repo none: repo none is a card\'s mode (write repo: none on the card); --repo takes the absolute path of a git checkout'
 /** GH-104: `--verify <sha>` judges the work already in the task's tree; it takes no other option. */
 export const VERIFY_ALONE = 'refused --verify with another option: /dispatch <TASK-ID> --verify <sha> takes the task id and the sha alone'
+/** MOD-551: `--step-up` takes the task id alone. */
+export const STEP_UP_ALONE = '--step-up takes no other option'
 export const verifyShaRefusal = (sha: string): string => `refused --verify ${sha || '(empty)'}: name the branch head as a 7-40 character hex sha`
 
 /**
@@ -577,7 +579,7 @@ export const TEMPLATE_FILES = ['brief.md', 'review.md', 'debrief.md'] as const
 export const templatePath = (pluginRoot: string, name: string): string => `${pluginRoot.replace(/\/+$/, '')}/hooks/templates/${name}`
 
 export type DispatchArgs =
-  | { id: string; dryRun: boolean; base: string; replay?: true; scope?: string[]; forbid?: string[]; here?: true; /** MOD-44: the absolute path of another local checkout this task is for, as written (the caller checks it). */ repo?: string; forceOverlap?: true; verify?: string; /** MOD-293: amend tokens the brain grants, appended to the brief before the rest of the call. */ amend?: string; error?: undefined }
+  | { id: string; dryRun: boolean; base: string; replay?: true; scope?: string[]; forbid?: string[]; here?: true; /** MOD-44: the absolute path of another local checkout this task is for, as written (the caller checks it). */ repo?: string; forceOverlap?: true; verify?: string; /** MOD-293: amend tokens the brain grants, appended to the brief before the rest of the call. */ amend?: string; /** MOD-551: one more attempt one tier up, when the stop row offered it. */ stepUp?: true; error?: undefined }
   | { error: string; id?: undefined }
 
 /** `a/**,b.ts,` → ['a/**', 'b.ts']; an empty list, a quote or `]]` (which would break the header) is refused. */
@@ -603,6 +605,7 @@ export function parseDispatchArgs(args: string): DispatchArgs {
   let forceOverlap = false
   let verify: string | undefined
   let amend: string | undefined
+  let stepUp = false
   let repo: string | undefined
   let others = 0
   for (let i = 0; i < tokens.length; i += 1) {
@@ -619,6 +622,10 @@ export function parseDispatchArgs(args: string): DispatchArgs {
       while (i + 1 < tokens.length && !(tokens[i + 1] as string).startsWith('--')) words.push(tokens[++i] as string)
       if (words.join('').trim() === '') return { error: AMEND_NEEDS_TOKENS }
       amend = words.join(' ')
+      continue
+    }
+    if (t === '--step-up') {
+      stepUp = true
       continue
     }
     if (t.startsWith('-')) others += 1
@@ -651,6 +658,7 @@ export function parseDispatchArgs(args: string): DispatchArgs {
   }
   if (id === undefined) return { error: USAGE }
   if (!isTaskId(id)) return { error: `refused task id ${id}` }
+  if (stepUp) return others > 0 || verify !== undefined || amend !== undefined || replay || here || repo !== undefined || scope !== undefined || forbid !== undefined ? { error: STEP_UP_ALONE } : { id, dryRun: false, base: 'origin/main', stepUp: true as const }
   if (verify !== undefined) return others > 0 ? { error: VERIFY_ALONE } : { id, dryRun: false, base: 'origin/main', verify, ...(amend !== undefined ? { amend } : {}) }
   if (replay && !isSha(base)) return { error: REPLAY_NEEDS_BASE }
   if (replay && here) return { error: HERE_NO_REPLAY }
@@ -762,7 +770,7 @@ export const spawnBlock = (call: SpawnCall): string => ['spawn: Agent', '```json
 export const DISPATCH_TOOL = {
   name: 'dispatch',
   description:
-    "Prepare a chassis task card for a worker: writes the brief from the card, cuts the worktree (or, with here, shares the session's own checkout) and picks the tier, then returns the Agent call to make (a spawn block of JSON): the worker starts when you make it, and the mod records and verifies it. When every worker slot is taken it says queued, and tells you when a slot frees. Pass scope/forbid globs when the card's are prose. Pass repo, the absolute path of another local git checkout, for a task that works in that repo (a card written by the card tool with repo set to a path is found by its id alone). With verify (a sha), spawns nothing: runs the verifier on the work already in the task's worktree.",
+    "Prepare a chassis task card for a worker: writes the brief from the card, cuts the worktree (or, with here, shares the session's own checkout) and picks the tier, then returns the Agent call to make (a spawn block of JSON): the worker starts when you make it, and the mod records and verifies it. When every worker slot is taken it says queued, and tells you when a slot frees. Pass scope/forbid globs when the card's are prose. Pass repo, the absolute path of another local git checkout, for a task that works in that repo (a card written by the card tool with repo set to a path is found by its id alone). With verify (a sha), spawns nothing: runs the verifier on the work already in the task's worktree. With stepUp, after a stop row that carries an offer: starts one more attempt one tier up, once per task.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -776,6 +784,7 @@ export const DISPATCH_TOOL = {
       repo: { type: 'string', description: "The absolute path of another local git checkout this task is for (the folder holding .git): the worktree is cut from that repo's origin/main beside it, and the verifier, the gate and the config are that repo's. Leave it out for a task of this repo; a card written with repo set to a path remembers it" },
       forceOverlap: { type: 'boolean', description: "repo=here: dispatch even when the card's scope overlaps an in-flight card's" },
       verify: { type: 'string', description: "A 7-40 hex sha, the branch head: run the verifier on the work in the task's worktree with a synthetic report naming the delta; no spawn. Takes no other option but amend" },
+      stepUp: { type: 'boolean', description: 'After a stop row that carries an offer: starts one more attempt one tier up, once per task. Takes no other option' },
       amend: { type: 'string', description: "Amend tokens to grant in the task's brief, e.g. 'scope+=hooks/lib/x.ts forbid-=hooks/lib/**': appended as one [[amend]] line (reason brain grant) and the header's scope/forbid rewritten, before the rest of the call. Alone it spawns nothing. A scope+= path under a forbid is refused unless the same line lifts it with forbid-=" },
     },
     required: ['task'],
@@ -794,7 +803,7 @@ export const DISPATCH_TOOL_NAME = 'mcp__chassis-delegation__dispatch'
 export function parseDispatchTool(input: Record<string, unknown>): DispatchArgs {
   const task = input.task
   if (typeof task !== 'string' || task.trim() === '') return { error: 'dispatch: task is required (a task id such as BE-101)' }
-  for (const k of ['dryRun', 'replay', 'here', 'forceOverlap'] as const) {
+  for (const k of ['dryRun', 'replay', 'here', 'forceOverlap', 'stepUp'] as const) {
     if (input[k] !== undefined && typeof input[k] !== 'boolean') return { error: `dispatch: ${k} must be a boolean` }
   }
   for (const k of ['scope', 'forbid', 'base', 'verify', 'repo', 'amend'] as const) {
@@ -804,6 +813,10 @@ export function parseDispatchTool(input: Record<string, unknown>): DispatchArgs 
   if (!isTaskId(id)) return { error: `refused task id ${id}` }
   if (input.amend !== undefined && (input.amend as string).trim() === '') return { error: AMEND_NEEDS_TOKENS }
   const amendIn = input.amend !== undefined ? { amend: (input.amend as string).trim() } : {}
+  if (input.stepUp === true) {
+    const others = (['dryRun', 'replay', 'here', 'forceOverlap', 'scope', 'forbid', 'base', 'repo', 'verify', 'amend'] as const).some(k => input[k] !== undefined && input[k] !== false)
+    return others ? { error: STEP_UP_ALONE } : { id, dryRun: false, base: 'origin/main', stepUp: true as const }
+  }
   if (input.verify !== undefined) {
     const sha = (input.verify as string).trim()
     if (!isSha(sha)) return { error: verifyShaRefusal(sha) }
@@ -850,8 +863,8 @@ export function parseDispatchTool(input: Record<string, unknown>): DispatchArgs 
 }
 
 /** MOD-293: whether a dispatch call is a grant and nothing else (no spawn, no verify, no brief change): it prints the lines and stops. */
-export const amendAlone = (p: { dryRun?: boolean; base?: string; replay?: true; scope?: string[]; forbid?: string[]; here?: true; repo?: string; forceOverlap?: true; verify?: string; amend?: string }): boolean =>
-  p.amend !== undefined && p.verify === undefined && p.dryRun !== true && p.base === 'origin/main' && p.replay === undefined && p.scope === undefined && p.forbid === undefined && p.here === undefined && p.repo === undefined && p.forceOverlap === undefined
+export const amendAlone = (p: { dryRun?: boolean; base?: string; replay?: true; scope?: string[]; forbid?: string[]; here?: true; repo?: string; forceOverlap?: true; verify?: string; amend?: string; stepUp?: true }): boolean =>
+  p.amend !== undefined && p.stepUp === undefined && p.verify === undefined && p.dryRun !== true && p.base === 'origin/main' && p.replay === undefined && p.scope === undefined && p.forbid === undefined && p.here === undefined && p.repo === undefined && p.forceOverlap === undefined
 
 /** MOD-141: the refusal when a worker on the task is live and the brief it reads would change. */
 export const liveBriefRefusal = (id: string, briefPath: string): string =>

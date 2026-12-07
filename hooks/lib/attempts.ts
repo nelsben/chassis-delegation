@@ -18,7 +18,7 @@ export const readLine = (line: string): string =>
   line
     .replace(new RegExp(`^(chassis-delegation: \\S+ attempt \\d+/\\d+ )${RETIRED_VERDICT}\\b`), '$1consistent')
     .replace(new RegExp(`^(chassis-delegation: verdict=)${RETIRED_VERDICT}\\b`), '$1consistent')
-import type { Tier, TierSource } from './tier'
+import { nextTier, type Tier, type TierSource } from './tier'
 
 /**
  * `work-present` (GH-104): a respawn or an auto-resume found finished work in
@@ -76,6 +76,12 @@ export type AttemptRecord = {
   judgedFrom?: 'git'
   /** MOD-549: on a resume attempt, `mod` when the delivered message came from this plugin; absent when the main assistant sent it. */
   by?: 'mod'
+  /** MOD-551: a stepped-up attempt (`dispatch --step-up`): true on its record; the budget does not count it. */
+  stepUp?: true
+  /** MOD-551: the step-up offer the stop row made on the judged attempt (`step-up`), and once taken (`taken`). */
+  offer?: 'step-up' | 'taken'
+  /** MOD-551: the tier the offer named. */
+  offerTier?: Tier
   /** MOD-338: how many decisions the worker listed as left open by the card; 0 when it wrote 'choice: none'; absent when it stated nothing. */
   choices?: number
   /**
@@ -180,7 +186,47 @@ export const attemptsFor = (records: readonly AttemptRecord[], subtask: string, 
  * confirmed gate=fail) is left out, as a reviewer's is; MOD-300: so is a verify record (the brain judging a head that is already there, a rejudge too: it runs no worker); MOD-279: so is an attempt blocked by the environment (the host refused its Bash); it still numbers the ladder (`attemptsFor`, `nextAttempt`).
  */
 export const budgetCount = (records: readonly AttemptRecord[], subtask: string, lane?: Lane): number =>
-  attemptsFor(records, subtask, lane).filter(r => !(r.explore && recordFailed(r)) && r.blocked === undefined && r.kind !== 'verify').length
+  attemptsFor(records, subtask, lane).filter(countsOnBudget).length
+
+/** MOD-551: a stepped-up attempt (`stepUp`) is not counted: the budget stays where it was. */
+const countsOnBudget = (r: AttemptRecord): boolean => !(r.explore && recordFailed(r)) && r.blocked === undefined && r.kind !== 'verify' && r.stepUp === undefined
+
+/** MOD-551: whether one of the task's attempts is a stepped-up one (its record carries stepUp). */
+export const steppedUp = (records: readonly AttemptRecord[], subtask: string, lane?: Lane): boolean => attemptsFor(records, subtask, lane).some(r => r.stepUp === true)
+
+/** MOD-551: the last attempt the budget counts: the one a stop row judged. */
+export const lastCounted = (records: readonly AttemptRecord[], subtask: string, lane?: Lane): AttemptRecord | undefined => attemptsFor(records, subtask, lane).filter(countsOnBudget).at(-1)
+
+/** MOD-551: why `dispatch --step-up` is refused on a task (undefined: accepted). `used`: a stepped-up attempt exists; `no-offer`: the last counted attempt carries no offer. */
+export function stepUpRefusal(records: readonly AttemptRecord[], subtask: string, lane?: Lane): 'used' | 'no-offer' | undefined {
+  if (steppedUp(records, subtask, lane)) return 'used'
+  const offer = lastCounted(records, subtask, lane)?.offer
+  return offer === 'step-up' || offer === 'taken' ? undefined : 'no-offer'
+}
+
+/** MOD-551: the tier of a taken offer whose stepped-up attempt has not been recorded yet: the spawn being planned is that attempt. */
+export function stepUpPlanned(records: readonly AttemptRecord[], subtask: string, lane?: Lane): Tier | undefined {
+  const last = lastCounted(records, subtask, lane)
+  return last?.offer === 'taken' && last.offerTier !== undefined && !steppedUp(records, subtask, lane) ? last.offerTier : undefined
+}
+
+/** MOD-551: the offer line a stop row carries (both forms of the row, the way the note lines ride). */
+export const stepUpLine = (tier: Tier, task: string): string => `offer: one more attempt at ${tier}, once for this task and not counted against the budget: dispatch task=${task} stepUp=true (or /dispatch ${task} --step-up)`
+
+/**
+ * MOD-551: the tier one step up that a task's stop row offers, or undefined. Offered only when every counted attempt
+ * is a failure that climbs the ladder (refuted on a gate, red or sha claim, or a confirmed gate=fail), no record of the
+ * task is already a step-up, and the last counted tier has a tier above it.
+ */
+export function stepUpOffer(records: readonly AttemptRecord[], subtask: string, lane?: Lane): Tier | undefined {
+  const counted = attemptsFor(records, subtask, lane).filter(countsOnBudget)
+  const last = counted.at(-1)
+  if (last === undefined) return undefined
+  if (attemptsFor(records, subtask, lane).some(r => r.stepUp === true)) return undefined
+  if (!counted.every(r => escalatesOn(r.verdict, r.reportGate) && heldClaim(r) === undefined)) return undefined
+  const next = nextTier(last.tier)
+  return next === last.tier ? undefined : next
+}
 
 /**
  * MOD-464 (#700): an attempt's text in a row. The attempt number is its place on the ladder, which also counts verify
