@@ -15,7 +15,11 @@ describe('MOD-285: treeLines', () => {
     expect(t).toContain('type:task, type:bug, type:spike')
   })
   test('project unset names the config command; none in the repo file is fine', async () => {
-    expect(await text({ ...good, projectSet: false })).toContain('/delegation config project <owner>/<number>')
+    const t = await text({ ...good, projectSet: false })
+    expect(t).toContain('tree: no GitHub Project is set; one Project per repo is the usual shape')
+    expect(t).toContain('gh project create --owner o --title "r"')
+    expect(t).toContain('/delegation config repo project <owner>/<number>   (the number is the last part of the URL gh prints)')
+    expect(t).toContain('or, to say none on purpose, put "project": "none" in .chassis-delegation.json')
     expect(await text({ ...good, projectSet: true })).not.toContain('config project')
   })
   test('parent cards with scopeAmends apply name within-parent; within-parent or no parents is fine', async () => {

@@ -239,6 +239,7 @@ import { choiceLine, cleanReason, historyLine, pairHistory, reasonsCut, type Cla
 import { classOfCardText } from './lib/classof'
 import { cardClassName, cardKind, cardSize, liveClass, clampExplore, explorePlan, exploreLabel, type ExplorePlan } from './lib/explore'
 import { CARD_TOOL, cardsFromFields, fixesOf, spikeLinkOf, slugOf, cardSummary, doneStatementCount, doneWhenOf, forbidCollisions, forbidFix, globGapWarnings, redTestWarnings, sayGo, type NewCard } from './lib/card'
+import { readRepoView, type RepoViewCache } from './lib/repoview'
 import { PATH_TOOLS, ROOT_MARKERS, SHADOWS, labelNames, treeLines as setupTreeLines, treeText as setupTreeText, untypedIssues, type TreeProbe, allRequiredHold, configLines, detectGate, foundOf, gateMapFirst, proposedSpend, handoverText, BRAIN_HANDOVER, scaffoldConfig, setupChecks, setupText, wouldSet, type SetupProbe } from './lib/setup'
 import { artefactsCheck, bashReadOnly, chargeDelta, commandNamesRoot, deltaPaths, defaultScratch, normalizePath, expandTilde, globList, globRoot, isAbsolute, isNotWorkTree, noRepoVerdict, outdirOf, outsideCheck, outsideRoots, reportArtefacts, reportFiles, reportMetrics, scopeCheck, workTreeArgv, type ArtefactStat, type DeltaWindow, type WriteEvent } from './lib/norepo'
 import { ceilingMs, gateIdOf, gateOutput, gateProgressText, pastCeilingWith, spawnExitCode, passedGateLines, shapeOldGates, GATES_SWEEP_BYTES, GATES_SWEEP_EXAMINE, GATES_SWEEP_REWRITE, gateDeadlineEnv, outputTail, GATE_TAIL_LINES as GATE_KEEP_LINES, type GateNote, type GateProgress } from './lib/gaterun'
@@ -9968,6 +9969,7 @@ async function gatherSetup($: Host, root: string, own = true): Promise<SetupProb
   }
   const gitignore = await readText($, `${root}/.gitignore`)
   const targetNoCopy = own ? await noteTargetFault($, root) : undefined
+  const targetView = own ? await setupTargetView($, root, onPath) : undefined
   return {
     root,
     home,
@@ -9977,6 +9979,7 @@ async function gatherSetup($: Host, root: string, own = true): Promise<SetupProb
     hasCommit,
     hasOriginMain,
     ...(targetNoCopy ? { targetNoCopy } : {}),
+    ...(targetView ? { targetView } : {}),
     dirty,
     markers,
     ...(packageJson !== undefined ? { packageJson } : {}),
@@ -9988,6 +9991,21 @@ async function gatherSetup($: Host, root: string, own = true): Promise<SetupProb
     gateMap: await setupGateMap($, root),
     autoDebrief: cfg.autoDebrief,
   }
+}
+
+/** MOD-582: the remote's default branch, read once per setup run through readRepoView (held ten minutes in this cache). */
+const repoViews: RepoViewCache = new Map()
+async function setupTargetView($: Host, root: string, onPath: readonly string[]): Promise<SetupProbe['targetView']> {
+  const target = defaultBranchOf((cfg.baseRef ?? '').trim())
+  const ownerRepo = ownerRepoOf(gitConfigValue((await readText($, `${root}/.git/config`)) ?? '', 'remote "origin"', 'url') ?? '')
+  if (target === 'HEAD' || isSha(target) || !ownerRepo || !onPath.includes('gh')) return undefined
+  landRepo = ownerRepo
+  const view = await readRepoView(ownerRepo, Date.now(), repoViews, async argv => {
+    const r = await run($, argv, { cwd: root, timeoutMs: 60000 })
+    if (!r.ok) throw new Error(r.why)
+    return r
+  })
+  return { target, ...(view.visibility !== 'unknown' && view.defaultBranch ? { remoteDefault: view.defaultBranch } : {}) }
 }
 
 /** MOD-315: the gateMap the gate check reads: the repo's config read the way loadTarget reads it (parseRepoConfig, then mergeConfig). */
