@@ -134,6 +134,13 @@ const FULL = `{
 `
 
 describe('MOD-3: migrating the repo config', () => {
+  test('MOD-519 (#743): a config without autoEval does not gain it, and a retired key it still holds is left in place', () => {
+    const m = migrateConfig(FULL.replace('  "autoEval": false,\n', ''))
+    expect(m.text).not.toContain('autoEval')
+    expect(m.added).toEqual(['delegateOnly'])
+    expect(migrateConfig(FULL).text).toContain('"autoEval": false,')
+    expect('autoEval' in updateLib.migrationDefaults()).toBe(false)
+  })
   test('a config that lacks delegateOnly gains _delegateOnly and delegateOnly: "warn", every other byte unchanged', () => {
     const m = migrateConfig(FULL)
     expect(m.error).toBeUndefined()

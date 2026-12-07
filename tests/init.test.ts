@@ -89,7 +89,7 @@ describe('5B: the scaffolded files are usable as written', () => {
     const e = mergeConfig(config, {})
     expect(e.gateMap).toEqual({})
     expect(e.maxWorkers).toBe(2)
-    expect(e.autoEval).toBe(false)
+    for (const k of ['_evalCommand', 'evalCommand', 'evalLiveCommand', 'autoEval']) expect(Object.keys(JSON.parse(CONFIG_TEMPLATE))).not.toContain(k)
     expect(e.domains).toEqual(['frontend', 'backend', 'ops', 'dispatcher', 'cross', 'shared'])
     expect(JSON.parse(CONFIG_TEMPLATE)._comment).toContain('defaults < this file < the mod options (/delegation config <field> <value>')
   })

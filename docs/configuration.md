@@ -24,9 +24,9 @@ Shows the options in force and where each value came from; works in VS Code.
 
 | Command | What it does |
 | --- | --- |
-| `/delegation config` | Short view: `chassis-delegation: 49 options, <k> set (<a> repo, <b> yours, <c> host, <d> locked)`, then only non-default options by group. Nothing set: `all 49 at their defaults`. |
+| `/delegation config` | Short view: `chassis-delegation: 65 options, <k> set (<a> repo, <b> yours, <c> host, <d> locked)`, then only non-default options by group. Nothing set: `all 65 at their defaults`. |
 | `/delegation config all` | Every option, grouped: `<field> = <value> (<source>)`. |
-| `/delegation config <group>` | One group: `workers`, `checking`, `where`, `debriefs`, `evals`, `guards`, `display`. |
+| `/delegation config <group>` | One group: `workers`, `checking`, `where`, `debriefs`, `guards`, `display`. |
 | `/delegation config <field>` | One option in full, with an `in effect:` line when the mod acts differently (`maxWorkers` 0: `in effect: 2`). |
 | `/delegation config <field> <value>` | Sets it: your options file (`(yours)`), or the host row if there is one (`(host)`). Refusal: `<field> was not set: <reason>`. |
 | `/delegation config <field> default` | Removes it from your file or resets the host row. |
@@ -68,9 +68,6 @@ Shows the options in force and where each value came from; works in VS Code.
 | `briefTemplate` | repo | `hooks/templates/brief.md` | brief template file. |
 | `briefExtra` | repo | `""` | lines added to every brief. |
 | `briefLocal` | repo | `""` | a gitignored rules file, relative to the repo root or absolute. Its text up to the first `### allow:` heading is copied into every brief after `briefExtra`, under `## Local rules (not for debrief)`; a missing file renders nothing; a tracked or unreadable file refuses the dispatch. The file is free text, then optional `### allow: <id>` blocks (each to the next `###` heading): a card with `allow: [<id>]` gets that block as `## Exception for this card: <id>`, and the brief header and the verdict row carry `allow=<id>`. An id with no block, or `allow:` with no `briefLocal`, refuses the dispatch. The debrief skips both sections and drops any finding that quotes them. |
-| `evalCommand` | repo | `""` | what the T1 eval runs; empty = no eval. |
-| `evalLiveCommand` | repo | `""` | what the T2 (live, paid) runner runs. |
-| `autoEval` | repo | `false` | run `evalCommand` once per new `origin/main` sha while idle. Needs `evalCommand`. |
 | `baseRef` | repo | `""` (`origin/main`, `main`, `origin/master`, `master`) | where the delta starts when a brief names no `base=`. A branch must be on origin, because merge lands through a PR there; a local-only branch is refused with a line saying to push it first. |
 | `ignore` | repo | `[".delegation/**"]` | globs dropped from a `repo=here` delta. `[]` ignores nothing. |
 | `issueRepo` | repo | the manifest's `repository` | `owner/name` where findings are filed. `""` in the repo file turns posting off. |
@@ -113,11 +110,6 @@ Shows the options in force and where each value came from; works in VS Code.
 | `debriefMinEvents` | user | `5` | without breadcrumbs: events needed. |
 | `debriefCooldownHours` | user | `6` | hours between debriefs, from the latest start (failed checks count). |
 | `debriefAgent` | user | `general-purpose` | the debrief's subagent type. |
-| `evalIdleMinutes` | user | `10` | idle minutes before the eval checks `origin/main`. |
-| `evalLive` | user | `false` | run T2 after a clean T1, once a session, within the cap. |
-| `evalLiveMaxUsd` | user | `1` | what one T2 run may spend. |
-| `sessionUsdCap` | user | `50` | T2 never starts past this session cost. |
-| `evalAgent` | user | `general-purpose` | the eval runner's subagent type. |
 | `redact` | user | `""` | words the findings scrub replaces; `/config` only, never the repo file. |
 
 ### The debrief from your review note

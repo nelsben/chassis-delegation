@@ -277,10 +277,10 @@ describe('MOD-73: /delegation config shows what the mod runs with', () => {
     expect(await say($, 'modelGlyphs')).not.toContain('in effect')
   })
 
-  test('nothing set: the count line, "all 73 at their defaults", the how-to line, nothing else', async ($, on) => {
+  test('nothing set: the count line, "all 65 at their defaults", the how-to line, nothing else', async ($, on) => {
     bare(on)
     await $.session.start(sessionStart)
-    expect((await say($, '')).split('\n')).toEqual(['chassis-delegation: 73 options, 0 set (0 repo, 0 yours, 0 host, 0 locked)', 'all 73 at their defaults', HOW])
+    expect((await say($, '')).split('\n')).toEqual(['chassis-delegation: 65 options, 0 set (0 repo, 0 yours, 0 host, 0 locked)', 'all 65 at their defaults', HOW])
   })
 
   test('MOD-223: a repo file project (none or owner/number) is the value in effect, source repo, over the user option', async ($, on) => {
@@ -337,7 +337,7 @@ describe('MOD-73: /delegation config shows what the mod runs with', () => {
     expect(await say($, 'maxworkers 4')).toBe('maxWorkers = 4 (yours)')
     expect(await say($, 'DEBRIEFIDLEMINUTES 45')).toBe('debriefIdleMinutes = 45 min (yours)')
     expect((await say($, '')).split('\n')).toEqual([
-      'chassis-delegation: 73 options, 3 set (1 repo, 2 yours, 0 host, 0 locked)',
+      'chassis-delegation: 65 options, 3 set (1 repo, 2 yours, 0 host, 0 locked)',
       'Workers and models',
       ' maxWorkers = 4 (yours)',
       'Checking the work',
@@ -356,7 +356,6 @@ describe('MOD-73: /delegation config shows what the mod runs with', () => {
     expect(all).toContain('tierMap = economy→haiku, standard→sonnet, frontier→opus, premium→opus (repo)')
     expect(all).toContain('debriefIdleMinutes = 20 min (default)')
     expect(all).toContain('debriefCooldownHours = 6 h (default)')
-    expect(all).toContain('evalLiveMaxUsd = $1 (default)')
     expect(all).toContain('driveWarnTokens = 200K (default)')
     expect(all).toContain('guardBranches = main, master (default)')
     expect(all).toContain('redact = (none) (default)')
@@ -377,17 +376,19 @@ describe('MOD-73: /delegation config shows what the mod runs with', () => {
     expect(await say($, 'maxWorker 3')).toBe('no option "maxWorker"; did you mean maxWorkers?')
     expect(await say($, 'debriefCooldown')).toBe('no option "debriefCooldown"; did you mean debriefCooldownHours?')
     expect(await say($, 'qqqqzzzz')).toBe('no option "qqqqzzzz"; /delegation config all lists them')
+    // MOD-519 (#743): the eight eval options are gone, so their names are unknown like any other, and so is their group
+    for (const gone of ['autoEval', 'evalCommand', 'evalLive', 'sessionUsdCap']) expect(await say($, `${gone} on`)).toBe(unknownName(gone, TABLE_FIELDS))
+    expect(await say($, 'evals')).toBe(unknownName('evals', TABLE_FIELDS))
   })
 
   test('the show view: the whole value, gate commands each on a line, in effect, scope, how to set', async ($, on) => {
-    bare(on, { [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node --no-warnings t.mjs', validate: 'node --no-warnings b.mjs' }, autoEval: true, review: 'off' }) })
+    bare(on, { [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node --no-warnings t.mjs', validate: 'node --no-warnings b.mjs' }, review: 'off' }) })
     await $.session.start(sessionStart)
     const gm = (await say($, 'gatemap')).split('\n')
     expect(gm[0]).toBe('gateMap = node, validate (repo)')
     expect(gm).toContain('  node: node --no-warnings t.mjs')
     expect(gm).toContain('  validate: node --no-warnings b.mjs')
     expect(gm).toContain('scope: repo (set with /delegation config repo gateMap <value>; also from your options)')
-    expect(await say($, 'autoEval')).toContain('in effect: off (no evalCommand)')
     expect(await say($, 'reviewTier')).toContain('unused (review is off)')
     const mw = await say($, 'maxWorkers')
     expect(mw).not.toContain('in effect')
@@ -477,11 +478,9 @@ describe('MOD-73: /delegation config shows what the mod runs with', () => {
 
 describe('MOD-73: the pure half', () => {
   test('values as a person reads them, and lines cut at 100 characters with …', () => {
-    expect(shownValue('autoEval', true)).toBe('on')
+    expect(shownValue('autoDebrief', true)).toBe('on')
     expect(shownValue('debriefIdleMinutes', 20)).toBe('20 min')
     expect(shownValue('debriefCooldownHours', 6)).toBe('6 h')
-    expect(shownValue('sessionUsdCap', 10)).toBe('$10')
-    expect(shownValue('sessionUsdCap', 0)).toBe('no cap')
     expect(shownValue('freshSessionTokens', 400000)).toBe('400K')
     expect(shownValue('tierMap', { economy: 'haiku', standard: 'sonnet' })).toBe('economy→haiku, standard→sonnet')
     expect(shownValue('gateMap', '{"validate":"v","node":"n"}')).toBe('validate, node')
@@ -503,8 +502,6 @@ describe('MOD-73: the pure half', () => {
     const v = (o: Record<string, unknown>) => ({ ...Object.fromEntries(Object.entries(CONFIG_TABLE).map(([f, e]) => [f, e.def])), ...o })
     expect(inEffect('maxWorkers', v({ maxWorkers: 0 }))).toBe('2')
     expect(inEffect('reviewTier', v({ review: 'on', reviewTier: '' }))).toBe('one tier below the worker')
-    expect(inEffect('autoEval', v({ autoEval: true, evalCommand: '' }))).toBe('off (no evalCommand)')
-    expect(inEffect('autoEval', v({ autoEval: true, evalCommand: 'x' }))).toBe(undefined)
     expect(inEffect('postFindings', v({}), { issueRepo: '' })).toBe('off (no issue repo)')
     expect(inEffect('ignore', v({ ignore: [] }), { cardDir: 'docs/cards' })).toBe('docs/cards/**')
   })

@@ -7,9 +7,8 @@
 // three layers; every other key is replaced whole by the higher layer.
 //
 // A settings field is "unset" when it holds its manifest default: an empty
-// string, 0 for maxWorkers, false for autoEval. So settings can turn autoEval
-// on for every repo, but only the repo file (or removing evalCommand) turns a
-// repo's autoEval off.
+// string, 0 for maxWorkers, false for a boolean. So settings can turn such a
+// boolean on for every repo, but only the repo file turns a repo's own value off.
 import { DEFAULT_SPEND_BY_TIER } from './cost'
 import { checkGateEntry, DEFAULT_DOMAINS } from './allow'
 import { EMPTY_GATE_KEY } from './gates'
@@ -97,8 +96,6 @@ export type RepoConfig = {
   statusMap?: Record<string, string>
   agentTypes?: Record<string, string>
   tierMap?: Partial<Record<Tier, Alias>>
-  evalCommand?: string
-  evalLiveCommand?: string
   briefTemplate?: string
   briefExtra?: string
   /** MOD-124 (#188): a gitignored rules file (repo-relative or absolute) copied into every brief under a section the debrief drops. */
@@ -114,7 +111,6 @@ export type RepoConfig = {
   worktreeRoot?: string
   /** GH-12: where the task cards live, relative to the root; default agents/tasks. */
   cardDir?: string
-  autoEval?: boolean
   /** GH-16: the delta's base when the brief names none; empty = origin/main → main → origin/master → master. */
   baseRef?: string
   /** GH-16: globs always subtracted from a repo=here delta. */
@@ -165,7 +161,13 @@ export type RepoConfig = {
 export const MERGE_STYLES = ['rebase', 'merge', 'squash'] as const
 export type MergeStyle = (typeof MERGE_STYLES)[number]
 
-export const REPO_KEYS = ['gateMap', 'mergeCheckMap', 'statusMap', 'agentTypes', 'tierMap', 'evalCommand', 'evalLiveCommand', 'briefTemplate', 'briefExtra', 'briefLocal', 'maxWorkers', 'gateTimeoutMinutes', 'maxConcurrentGates', 'maxWorkersByTier', 'domains', 'worktreeRoot', 'cardDir', 'autoEval', 'baseRef', 'ignore', 'spendByTier', 'effortByTier', 'effortNudge', 'delegateOnly', 'issueRepo', 'mergeStyle', 'pauseCap', 'finishSkip', 'review', 'reviewTier', 'reviewSpawn', 'workerSpawn', 'reviewEffort', 'explore', 'maxFrontierShare', 'adaptive', 'scopeAmends', 'project', 'issueMatch', 'issueLink'] as const
+export const REPO_KEYS = ['gateMap', 'mergeCheckMap', 'statusMap', 'agentTypes', 'tierMap', 'briefTemplate', 'briefExtra', 'briefLocal', 'maxWorkers', 'gateTimeoutMinutes', 'maxConcurrentGates', 'maxWorkersByTier', 'domains', 'worktreeRoot', 'cardDir', 'baseRef', 'ignore', 'spendByTier', 'effortByTier', 'effortNudge', 'delegateOnly', 'issueRepo', 'mergeStyle', 'pauseCap', 'finishSkip', 'review', 'reviewTier', 'reviewSpawn', 'workerSpawn', 'reviewEffort', 'explore', 'maxFrontierShare', 'adaptive', 'scopeAmends', 'project', 'issueMatch', 'issueLink'] as const
+/**
+ * MOD-519 (#743): repo-file keys the mod no longer reads. The scaffold wrote them into config files everywhere, so the
+ * strict parser skips them with no line (as it skips a `_` note key) instead of reporting "unknown key (ignored)".
+ */
+export const RETIRED_REPO_KEYS = ['evalCommand', 'autoEval', 'evalLiveCommand'] as const
+
 export type RepoKey = (typeof REPO_KEYS)[number]
 
 export type Effective = {
@@ -177,8 +179,6 @@ export type Effective = {
   statusMap: Record<string, string>
   agentTypes: Record<string, string>
   tierMap: Record<Tier, Alias>
-  evalCommand: string
-  evalLiveCommand: string
   briefTemplate: string
   briefExtra: string
   briefLocal: string
@@ -189,7 +189,6 @@ export type Effective = {
   domains: string[]
   worktreeRoot: string
   cardDir: string
-  autoEval: boolean
   baseRef: string
   ignore: string[]
   spendByTier: Record<SpendTier, number>
@@ -448,7 +447,7 @@ function layerOf(obj: Record<string, unknown>, where: string, strict: boolean): 
   const errors: string[] = []
   const config: RepoConfig = {}
   for (const [key, v] of Object.entries(obj)) {
-    if (key.startsWith('_')) continue
+    if (key.startsWith('_') || (RETIRED_REPO_KEYS as readonly string[]).includes(key)) continue
     switch (key) {
       case 'mergeCheckMap': {
         const m = stringMap(key, v, errors, where)
@@ -473,8 +472,6 @@ function layerOf(obj: Record<string, unknown>, where: string, strict: boolean): 
         if (m) config.tierMap = m
         break
       }
-      case 'evalCommand':
-      case 'evalLiveCommand':
       case 'briefTemplate':
       case 'briefExtra':
       case 'briefLocal':
@@ -621,10 +618,6 @@ function layerOf(obj: Record<string, unknown>, where: string, strict: boolean): 
         if (d) config.domains = d
         break
       }
-      case 'autoEval':
-        if (typeof v !== 'boolean') errors.push(`autoEval${where}: not true or false (ignored)`)
-        else if (v || strict) config.autoEval = v
-        break
       case 'baseRef':
         if (typeof v !== 'string') errors.push(`baseRef${where}: not a string (ignored)`)
         else if (v.trim() !== '') {
@@ -700,8 +693,6 @@ export function mergeConfig(repo: RepoConfig, settings: RepoConfig, user: RepoCo
     statusMap: { ...repo.statusMap, ...user.statusMap, ...settings.statusMap },
     agentTypes: { ...DEFAULT_AGENT_TYPES, ...repo.agentTypes, ...user.agentTypes, ...settings.agentTypes },
     tierMap: { ...DEFAULT_TIER_MAP, ...repo.tierMap, ...user.tierMap, ...settings.tierMap },
-    evalCommand: pick('evalCommand', ''),
-    evalLiveCommand: pick('evalLiveCommand', ''),
     briefTemplate: pick('briefTemplate', ''),
     briefExtra: pick('briefExtra', ''),
     briefLocal: pick('briefLocal', ''),
@@ -712,7 +703,6 @@ export function mergeConfig(repo: RepoConfig, settings: RepoConfig, user: RepoCo
     domains: [...pick('domains', [...DEFAULT_DOMAINS])],
     worktreeRoot: pick('worktreeRoot', ''),
     cardDir,
-    autoEval: settings.autoEval === true || (user.autoEval ?? repo.autoEval) === true,
     baseRef: pick('baseRef', ''),
     ignore: [...pick('ignore', [...DEFAULT_IGNORE])],
     spendByTier: { ...DEFAULT_SPEND_BY_TIER, ...repo.spendByTier, ...user.spendByTier, ...settings.spendByTier },

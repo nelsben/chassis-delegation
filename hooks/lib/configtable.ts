@@ -4,7 +4,7 @@
 // Two node tests hold it complete both ways against the manifest.
 
 /** The groups of `/delegation config`, in the order they print; fields the table lacks print last under {@link OTHER_GROUP}. */
-export const CONFIG_GROUPS = ['Workers and models', 'Checking the work', 'Where things go', 'Debriefs', 'Evals', 'Guards and nudges for the brain', 'Display'] as const
+export const CONFIG_GROUPS = ['Workers and models', 'Checking the work', 'Where things go', 'Debriefs', 'Guards and nudges for the brain', 'Display'] as const
 export type ConfigGroup = (typeof CONFIG_GROUPS)[number]
 export const OTHER_GROUP = 'Other'
 
@@ -68,14 +68,6 @@ const ROWS_: readonly (readonly [string, ConfigGroup, string, Render, 'repo' | '
   ['debriefAgent', 'Debriefs', 'The kind of helper agent that writes the write-up', 'agent', 'user', 'general-purpose'],
   ['redact', 'Debriefs', 'Words, such as company or product names, hidden in anything posted publicly', 'list', 'user', ''],
   ['postFindings', 'Debriefs', 'Post debrief findings to the issue tracker: ask first, auto, or off', 'choice', 'user', 'ask', ['ask', 'auto', 'off']],
-  ['autoEval', 'Evals', 'When new work lands on main and you are idle, run your test command once', 'bool', 'repo', false],
-  ['evalIdleMinutes', 'Evals', 'Minutes of quiet before the mod looks for new work on main', 'minutes', 'user', 10],
-  ['evalCommand', 'Evals', 'The command a helper agent runs to test new work on main', 'text', 'repo', ''],
-  ['evalLive', 'Evals', 'After a clean first check, also run the costlier real-world test once a session', 'bool', 'user', false],
-  ['evalLiveCommand', 'Evals', 'The command a helper agent runs for the real-world test', 'text', 'repo', ''],
-  ['evalLiveMaxUsd', 'Evals', 'The most dollars one real-world test run may spend', 'dollars', 'user', 1],
-  ['sessionUsdCap', 'Evals', 'No real-world test starts if it would push the session past this many dollars', 'dollars', 'user', 50],
-  ['evalAgent', 'Evals', 'The kind of helper agent that runs the tests', 'agent', 'user', 'general-purpose'],
   ['gitGuard', 'Guards and nudges for the brain', 'Block commits and pushes on protected branches, so you branch first', 'bool', 'user', true],
   ['guardBranches', 'Guards and nudges for the brain', 'The protected branches, separated by commas', 'list', 'user', 'main,master'],
   ['delegateOnly', 'Guards and nudges for the brain', 'Stop the main assistant doing a worker\'s job: off, warn, or deny', 'choice', 'repo', 'warn', ['off', 'warn', 'deny']],
