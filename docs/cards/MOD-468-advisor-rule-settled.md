@@ -103,6 +103,21 @@ The tests:
 - No existing test is deleted, weakened or inverted except the three this card names (two in `tests/node/advisor.node.mjs`, one in `tests/advisorrule.test.ts`). If another test fails because a frontier card it dispatches now gets `none`, stop and send an amend that names the test and its file.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/advisor.node.mjs: advisorRuleOf('frontier', undefined, id) gives { rule: 'none', source: 'tier' } for ten different ids
+- Red test: failed before the change (.delegation/MOD-468/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2676 pass, 0 fail, 1503 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2620 pass, 0 fail, Ran 2620 tests across 143 files. [103.35s] · 1.7 min · verify pass reused at merge
+- Test files changed: 2 (tests/advisorrule.test.ts, tests/node/advisor.node.mjs); tests added: 2
+- Worker ran:
+  - node suite run before and after the change -> red before (1 fail, the frontier case), 2676 pass 0 fail after.
+  - claude plugin validate -> passed.
+  - node bin/typecheck.mjs . -> exit 0.
+  - claude plugin test on the worktree -> 2620 pass, 0 fail.
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line at 0444842. advisorRuleOf now returns the card's own word when it is none or once and none with source tier otherwise, on every tier; the id draw and its import are gone; the record types that carry split stay for old rows and hooks/register.ts is untouched. The card tool's advisor description, the three guide.md places, the spend.md bullet and the changelog entry are word for word as the card gives them. The three named tests were replaced or removed and no other test changed. Rows chosen from the 7 December 2026 read: none 74 of 115 first attempts consistent at $10.23 a consistent card, once 70 of 115 at $13.16. One exploratory Haiku attempt; review 14 confirmed, none refuted. Gates: validate 0, node 2676, typecheck 0, engine 2620.
