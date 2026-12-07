@@ -7,7 +7,7 @@ Running without the engine, known issues, the store and ledger, and developing t
 | File or folder | What it does |
 | --- | --- |
 | `hooks/register.ts` | every `$` call, spelled `$.noun.method(...)` or passed on, never stored |
-| `hooks/lib/*.ts` | pure code, no `$` |
+| `hooks/lib/*.ts` | pure code, except that a few take the engine interface (`$`) as a parameter and pass it on (never stored, no module state): `hooks/lib/hosthelp.ts` is the first |
 | `hooks/lib/verify-native.ts` | the verifier: report and brief grammar, gate rules, `redClaim` |
 | `hooks/lib/gates.ts`, `hooks/lib/allow.ts` | the gate commands; the allowlist |
 | `hooks/lib/repoconfig.ts`, `hooks/lib/init.ts` | reads and scaffolds `.chassis-delegation.json` |
