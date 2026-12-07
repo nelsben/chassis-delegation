@@ -1,7 +1,7 @@
 // MOD-544: the repo file's `early` list: names of behaviours that are shipped but on in that repo only. Pure; imports nothing.
 
 /** The names the mod knows. A behaviour that starts in one repo first is named here. */
-export const EARLY_KNOWN: readonly string[] = ['reportAsk', 'gitVerify']
+export const EARLY_KNOWN: readonly string[] = ['reportAsk', 'gitVerify', 'modResume']
 
 /** The names the mod has retired (the behaviour is on everywhere): a repo file that still names one gets no error. */
 export const EARLY_RETIRED: readonly string[] = []

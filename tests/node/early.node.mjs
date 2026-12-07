@@ -24,6 +24,12 @@ describe('MOD-544: the early list', () => {
     expect(bad.errors).toEqual(['early: needs a list of names (ignored)'])
     expect(parseRepoConfig('{"early":[]}').config.early).toEqual([])
   })
+  test('modResume (MOD-549) is a known name: kept, with no error', async () => {
+    const { parseRepoConfig } = await import('../../hooks/lib/repoconfig.ts')
+    const { config, errors } = parseRepoConfig('{"early":["reportAsk","modResume"]}')
+    expect(config.early).toEqual(['reportAsk', 'modResume'])
+    expect(errors).toEqual([])
+  })
   test('a retired name gives no error and is not kept', async () => {
     const { parseEarly } = await import('../../hooks/lib/early.ts')
     const errors = []
