@@ -227,10 +227,10 @@ import { AUTO_NOTICE, LATCH_LINE, allRefused, blockedByEnvironment, blockedByHos
 import { INIT_FILES, PLUGIN_MANIFEST, PLUGIN_CARD_DIR, cardsLocalLine, initPlan, initText } from './lib/init'
 import { openSiblings, type SiblingCard } from './lib/scopetree'
 import { releasePlan, rewriteBlocked } from './lib/blocked'
-import { TREE_TOOL, isEpicView, treeOf, treeText, type TreeCard } from './lib/tree'
+import { TREE_TOOL, hasEpicLabel, isEpicView, treeOf, treeText, type TreeCard } from './lib/tree'
 import { actionLine, askedOn, findItem, parseWorkIssues, updatedText, workAction, workActivity, workBoard, workModel, workRows, workText, WORK_LIST_LIMIT, WORK_TTL_MS, type WorkAsked, type WorkCard, type BoardCol, type WorkIssue, type WorkModel, type WorkState } from './lib/work'
 import { workTree, type WorkHandlers, type WorkView } from './lib/workpane'
-import { cardsComment, childrenComment, doneComment, epicsOf, isReopened, landedFor, partialOf, mergedCards, parseReconcileArgs, reconcileAllText, reconcileOf, reconcileText, type ReconSub, type Reconciled } from './lib/reconcile'
+import { cardsComment, childrenComment, doneComment, epicLines, epicsOf, isReopened, landedFor, partialOf, mergedCards, parseReconcileArgs, reconcileAllText, reconcileOf, reconcileText, type ReconSub, type Reconciled } from './lib/reconcile'
 import { TREE_IMPORT_TOOL, countsLine, parseTreeImportArgs, parseTreeImportTool, parseTreePlan, planFileOf, rateLimited, setIssueAt, treeBatch, treeCounts, treeLines, type TreeNode } from './lib/landtree'
 import { doneBeforeFiling, withClosedLine, doneTasks, freeName, issueLineOf, issueUrlOf, planKey, planLineOf, subIssuesOf, withoutIssueLine, LAND_PLAN_TOOL, LAND_TOOL, parsePlan, type PlanItem, landedBody, openCards, parentHint, parseLandArgs, parseLandTool, parseProject, type LandArgs, type LandCard } from './lib/land'
 import { suggest as suggestPair, suggestionLine, wouldApplyOf } from './lib/adaptive'
@@ -5571,7 +5571,21 @@ async function reconcileWith($: Host, a: ReturnType<typeof parseReconcileArgs>):
     }
     const rootTitle = typeof parent.json.title === 'string' ? parent.json.title : epic.title
     const rootState = typeof parent.json.state === 'string' ? parent.json.state : ''
-    parts.push({ number: epic.number, title: epic.title, result: reconcileOf({ subs, inFlight, merged, openParents, root: { number: epic.number, title: rootTitle, state: rootState, partial: cutShort(parent.json.subIssues), reopened: isReopened(parent.json.stateReason) } }) })
+    const labelled = hasEpicLabel(parent.json)
+    const result = reconcileOf({ subs, inFlight, merged, openParents, root: { number: epic.number, title: rootTitle, state: rootState, partial: cutShort(parent.json.subIssues), reopened: isReopened(parent.json.stateReason), epic: labelled } })
+    if (result.root && !labelled && 'issue' in a) {
+      // MOD-541: that view has no `parent`: read once more; a failed read counts as an epic
+      const again = await run($, ['gh', 'issue', 'view', String(epic.number), '--repo', ownerRepo, '--json', 'number,title,state,labels,body,subIssues,parent'], { cwd: root, timeoutMs: 60000 })
+      let isEpic = true
+      try {
+        const j: unknown = again.ok && again.exitCode === 0 ? JSON.parse(again.stdout) : null
+        if (j && typeof j === 'object') isEpic = isEpicView(j)
+      } catch {
+        // not JSON
+      }
+      if (isEpic) result.root.epic = true
+    }
+    parts.push({ number: epic.number, title: epic.title, result })
   }
   const head = 'all' in a ? `reconcile all (${ownerRepo})` : `reconcile #${epics[0]!.number} (${ownerRepo})`
   if (!a.confirm) return 'all' in a ? [head, reconcileAllText(parts, ownerRepo, cfg.treeImportBatch)].join('\n') : [head, reconcileText(parts[0]!.result, ownerRepo, cfg.treeImportBatch)].join('\n')
@@ -5635,6 +5649,7 @@ async function reconcileWith($: Host, a: ReturnType<typeof parseReconcileArgs>):
     const rt = part.result.root
     if (rt && wanted(rt.number)) {
       if (!rt.after.every(n => closedHere.has(n))) lines.push(`#${rt.number} left open: run again once its sub-issues are closed`)
+      else if (rt.epic === true) lines.push(...epicLines(rt, ownerRepo)) // MOD-541: an epic is closed by its owner
       else await closeOne({ number: rt.number, comment: childrenComment(rt.total) })
     }
     // MOD-364: a bare confirm names the cardsDone entries it leaves for the person, with the --only line that closes them

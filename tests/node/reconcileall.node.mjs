@@ -69,6 +69,31 @@ describe('MOD-362: reconcileAllText with open parents', () => {
   })
 })
 
+describe('MOD-541: reconcileAllText with an epic root', () => {
+  test('the two epic lines stay together and in order, after the live lines and with the other comment lines', async () => {
+    const { reconcileAllText } = await lib()
+    const epicPart = { number: 5, title: 'E', result: { ...empty, childrenDone: [{ number: 7, title: 'S', total: 2 }], cardsDone: [], root: { number: 5, title: 'E', total: 3, after: [7], epic: true } } }
+    const cardsPart = { number: 9, title: 'F', result: { ...empty, cardsDone: [{ number: 11, title: 'C', cards: [{ id: 'MOD-1' }] }] } }
+    const livePart = { number: 12, title: 'G', result: { ...empty, done: [{ number: 13, title: 'D', card: 'MOD-3' }] } }
+    const lines = reconcileAllText([epicPart, cardsPart, livePart], 'o/r', 50).split('\n')
+    const iEpic = lines.indexOf("# epic #5: all 3 children closed; it closes on the owner's yes")
+    const iClose = lines.indexOf("# gh issue close 5 --repo o/r --comment 'all 3 sub-issues done'")
+    const iLive7 = lines.indexOf("gh issue close 7 --repo o/r --comment 'all 2 sub-issues done'")
+    const iLive13 = lines.indexOf("gh issue close 13 --repo o/r --comment 'done in MOD-3'")
+    expect(iEpic).toBeGreaterThan(-1)
+    expect(iClose).toBe(iEpic + 1)
+    expect(Math.max(iLive7, iLive13)).toBeLessThan(iEpic)
+    expect(lines.some(l => l.startsWith('gh issue close 5 '))).toBe(false)
+    expect(lines.at(-1)).toBe('--confirm runs these 2 closes in one call')
+  })
+  test('a report whose only proposal is an epic root has no --confirm line', async () => {
+    const { reconcileAllText } = await lib()
+    const t = reconcileAllText([{ number: 5, title: 'E', result: { ...empty, root: { number: 5, title: 'E', total: 1, after: [], epic: true } } }], 'o/r', 50)
+    expect(t).toContain("# epic #5: all 1 children closed; it closes on the owner's yes")
+    expect(t).not.toContain('--confirm')
+  })
+})
+
 describe('parseReconcileArgs all', () => {
   test('the word all in place of the number', async () => {
     const { parseReconcileArgs, RECONCILE_USAGE } = await lib()
