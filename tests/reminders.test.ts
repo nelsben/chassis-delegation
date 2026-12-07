@@ -309,7 +309,7 @@ describe('MOD-528: landNudge', () => {
     }
   }
 
-  test('the lead line set at the end of a turn whose prompt described work writes one raised row, however often the band redraws', { options: { landAuto: true } }, async ($, on) => {
+  test('the lead line set at the end of a turn whose prompt described work writes one raised row, however often the band redraws', async ($, on) => {
     const w = world(on)
     await $.session.start(sessionStart)
     await $.prompt.submit({ text: PROMPT } as never)
@@ -317,11 +317,11 @@ describe('MOD-528: landNudge', () => {
     await $.turn.complete({ turnId: 't1', answer: 'ok' } as never)
     expect(raised(w, 'landNudge')).toHaveLength(1)
     expect(raised(w, 'landNudge')[0]).toMatchObject({ kind: 'reminder', event: 'raised', name: 'landNudge', audience: 'brain' })
-    for (let i = 0; i < 3; i++) expect(await (await mount($))?.find({ type: 'Text', text: /lead: land this/ })).toBeDefined()
+    for (let i = 0; i < 3; i++) expect(await (await mount($))?.find({ type: 'Text', text: /lead: propose landing this/ })).toBeDefined()
     expect(raised(w, 'landNudge')).toHaveLength(1)
   })
 
-  test('a prompt that did not describe work, or one followed by a land call, writes none', { options: { landAuto: true } }, async ($, on) => {
+  test('a prompt that did not describe work, or one followed by a land call, writes none', async ($, on) => {
     const w = world(on)
     await $.session.start(sessionStart)
     await $.prompt.submit({ text: 'thanks' } as never)
@@ -330,7 +330,6 @@ describe('MOD-528: landNudge', () => {
   })
 
   // ---- MOD-529: the outcome of the lead line ----
-  const LEAD = { options: { landAuto: true } }
   const TOOL = (n: string) => `mcp__chassis-delegation__${n}`
   const lead = async ($: any, on: Parameters<typeof world>[0]) => {
     const w = world(on)
@@ -341,7 +340,7 @@ describe('MOD-528: landNudge', () => {
     return w
   }
 
-  test('a land nudge cleared by a card call writes an outcome row with followed true and the raise\'s rid', LEAD, async ($, on) => {
+  test('a land nudge cleared by a card call writes an outcome row with followed true and the raise\'s rid', async ($, on) => {
     const w = await lead($, on)
     expect(outcomes(w)).toHaveLength(0)
     await $.tool.call({ tool: TOOL('card'), title: 'The thing works', why: 'Because.', doneWhen: ['it works'], scope: ['a/**'], redTest: 'x' } as never)
@@ -352,14 +351,14 @@ describe('MOD-528: landNudge', () => {
   })
 
   for (const tool of ['land', 'land_plan']) {
-    test(`a land nudge cleared by a ${tool} call is followed too`, LEAD, async ($, on) => {
+    test(`a land nudge cleared by a ${tool} call is followed too`, async ($, on) => {
       const w = await lead($, on)
       await $.tool.call({ tool: TOOL(tool) } as never)
       expect(outcomes(w, 'landNudge')).toMatchObject([{ followed: true, rid: raised(w, 'landNudge')[0]?.rid }])
     })
   }
 
-  test('a land nudge the next prompt finds still set writes an outcome row with followed false and the raise\'s rid', LEAD, async ($, on) => {
+  test('a land nudge the next prompt finds still set writes an outcome row with followed false and the raise\'s rid', async ($, on) => {
     const w = await lead($, on)
     await $.prompt.submit({ text: 'thanks' } as never)
     expect(outcomes(w)).toMatchObject([{ kind: 'reminder', event: 'outcome', name: 'landNudge', followed: false, rid: raised(w, 'landNudge')[0]?.rid, sessionId: 'sess-1' }])
@@ -369,7 +368,7 @@ describe('MOD-528: landNudge', () => {
   })
 
   for (const tool of ['dispatch', 'verdict', 'merge']) {
-    test(`a land nudge cleared by a ${tool} call writes no outcome row`, LEAD, async ($, on) => {
+    test(`a land nudge cleared by a ${tool} call writes no outcome row`, async ($, on) => {
       const w = await lead($, on)
       await $.tool.call({ tool: TOOL(tool) } as never)
       expect(outcomes(w)).toHaveLength(0)
@@ -379,7 +378,7 @@ describe('MOD-528: landNudge', () => {
     })
   }
 
-  test('a prompt the mod sends itself settles nothing', LEAD, async ($, on) => {
+  test('a prompt the mod sends itself settles nothing', async ($, on) => {
     const w = await lead($, on)
     await $.prompt.submit({ text: 'wake', origin: { kind: 'plugin', name: 'chassis-delegation' } } as never)
     expect(outcomes(w)).toHaveLength(0)
@@ -387,7 +386,7 @@ describe('MOD-528: landNudge', () => {
     expect(outcomes(w)).toHaveLength(1)
   })
 
-  test('the raises waiting for an outcome are in memory only: no store key is added', LEAD, async ($, on) => {
+  test('the raises waiting for an outcome are in memory only: no store key is added', async ($, on) => {
     const w = await lead($, on)
     const before = [...w.store.keys()].sort()
     // a raise whose outcome was not seen (a turn passes, the session just goes on): no row, no error
@@ -398,7 +397,7 @@ describe('MOD-528: landNudge', () => {
     expect([...w.store.keys()].sort()).toEqual(before)
   })
 
-  test('ledgerFile off: no outcome row is written', { options: { landAuto: true, ledgerFile: false } }, async ($, on) => {
+  test('ledgerFile off: no outcome row is written', { options: { ledgerFile: false } }, async ($, on) => {
     const w = world(on)
     await $.session.start(sessionStart)
     await $.prompt.submit({ text: PROMPT } as never)
@@ -407,12 +406,12 @@ describe('MOD-528: landNudge', () => {
     expect(w.files.has(LEDGER)).toBe(false)
   })
 
-  test('ledgerFile off: the line is still set and no row is written', { options: { landAuto: true, ledgerFile: false } }, async ($, on) => {
+  test('ledgerFile off: the line is still set and no row is written', { options: { ledgerFile: false } }, async ($, on) => {
     const w = world(on)
     await $.session.start(sessionStart)
     await $.prompt.submit({ text: PROMPT } as never)
     await $.turn.complete({ turnId: 't1', answer: 'ok' } as never)
-    expect(await (await mount($))?.find({ type: 'Text', text: /lead: land this/ })).toBeDefined()
+    expect(await (await mount($))?.find({ type: 'Text', text: /lead: propose landing this/ })).toBeDefined()
     expect(w.files.has(LEDGER)).toBe(false)
   })
 })

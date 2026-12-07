@@ -10,6 +10,10 @@
 
 - **A card with no issue is refused in a strict repo, and the `issueLink` and `issueMatch` options are removed.** A strict repo (`"rules": "strict"` in the repo file) refuses a card that names no issue at the card tool and at dispatch, with the exemptions `issueLink: require` had, and lists the overlapping planned tasks under the refusal. A loose repo adds one note and goes on. Planned-task suggestions are printed in both. `issueLink: off` and `issueMatch: require` have no replacement. A repo file that still says `"issueLink": "require"` is not read as strict; the mod says so in one line. This repo is now strict. (MOD-587, #887)
 
+### Removed
+
+- **The `landAuto` and `landNudge` options are removed.** The land tool and `/delegation land` always show the issue first and file it on `confirm: true` (`--confirm`), which is what `landAuto` off did; the closing line now reads `nothing filed: call land again with confirm: true once the person says yes`. The two land reminders always run, which is what `landNudge` on did. An options file that still sets either gets `<name>: no such option (ignored)`. (MOD-588, #889)
+
 ## 0.9.83 — 2026-12-07
 
 ### Fixed

@@ -163,6 +163,11 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     expect(parseUserOptions('{"issueMatch":"require"}')).toEqual({ options: {}, errors: ['issueMatch: no such option (ignored)'] })
   })
 
+  test('MOD-588: landAuto and landNudge have left: an options file that sets one is told so', () => {
+    expect(parseUserOptions('{"landAuto":true}')).toEqual({ options: {}, errors: ['landAuto: no such option (ignored)'] })
+    expect(parseUserOptions('{"landNudge":false}')).toEqual({ options: {}, errors: ['landNudge: no such option (ignored)'] })
+  })
+
   test('maxWorkers: 3 lets a third briefed worker start at once (the built-in 2 queues it)', async ($, on) => {
     const w = world(on, { listAgents: true })
     await $.session.start(sessionStart)
@@ -288,7 +293,7 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     expect(delivered(w)).toContain('(scopeAmends within-parent)')
   })
 
-  test('project: set to owner/number, land adds the new issue to it; anything else is unset', { options: { landAuto: true } }, async ($, on) => {
+  test('project: set to owner/number, land adds the new issue to it; anything else is unset', async ($, on) => {
     const card = ['---', 'id: MOD-1', 'title: Card MOD-1', 'domain: mod', 'tier: standard', 'status: queued', 'scope: [a/**]', 'gate: node', '---', 'body', ''].join('\n')
     const w = world(on, {
       files: { [REPO_FILE]: JSON.stringify({ domains: ['mod'], cardDir: 'docs/cards', project: 'not a project' }), [`${ROOT}/docs/cards/MOD-1-a.md`]: card, [`${ROOT}/.git/config`]: '[remote "origin"]\n\turl = https://github.com/o/r.git\n' },
@@ -296,7 +301,7 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
       run: async argv => (argv[0] === 'gh' && argv[2] === 'create' ? { exitCode: 0, stdout: 'https://github.com/o/r/issues/42\n' } : undefined),
     })
     await $.session.start(sessionStart)
-    const land = (t: string) => $.command.run({ command: 'delegation', args: `land task ${t}`, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as never)
+    const land = (t: string) => $.command.run({ command: 'delegation', args: `land task ${t} --confirm`, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as never)
     await land('One')
     expect(argvs(w).some(a => a[1] === 'project')).toBe(false) // the repo file's value is not owner/number: unset
     await set($, 'project', 'o/1')
@@ -694,57 +699,6 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     await handBack($)
     expect(w.submitted).toHaveLength(1)
     expect(w.submitted[0]?.text).toContain('chassis-delegation: T-4 attempt 1/3 consistent')
-  })
-
-  test('landNudge: a flagged prompt is cleared by a land call, shown at turn end when none came, and off draws and records nothing', { options: { landAuto: true } }, async ($, on) => {
-    const w = world(on, { skip: ['prompt.submit'] })
-    on('prompt.submit', (_$, e) => ({ text: e.text }) as never)
-    await $.session.start(sessionStart)
-    const LINE = 'lead: land this as an issue (land or land_plan) or say it is not work'
-    const drawn = async () => {
-      try {
-        const ui = await $.ui.mount({ plugin: 'chassis-delegation', surface: 'terminal', component: 'AbovePrompt', props: bandProps() } as never)
-        return (await ui.find({ type: 'Text', text: LINE })) !== undefined
-      } catch {
-        return false
-      }
-    }
-    const PROMPT = 'the merge button is broken on dark mode'
-    await $.prompt.submit({ text: PROMPT } as never)
-    await $.tool.call({ tool: 'mcp__chassis-delegation__land', type: 'bug', title: 'Merge button', dryRun: true } as never)
-    await $.turn.complete(mainTurn())
-    expect(await drawn()).toBe(false)
-    await $.prompt.submit({ text: PROMPT } as never)
-    await $.turn.complete(mainTurn())
-    expect(await drawn()).toBe(true)
-    await set($, 'landNudge', 'off')
-    expect(await drawn()).toBe(false)
-    await $.prompt.submit({ text: PROMPT } as never)
-    await $.turn.complete(mainTurn())
-    expect(await drawn()).toBe(false)
-    await set($, 'landNudge', 'on')
-    expect(await drawn()).toBe(false) // nothing was recorded while off
-    expect(w.invalidations).toBeGreaterThan(0)
-  })
-
-  test('landAuto: off makes land show the issue and file nothing without confirm: true', async ($, on) => {
-    const w = world(on, { skip: ['prompt.submit'], files: { [`${ROOT}/.git/config`]: '[remote "origin"]\n\turl = https://github.com/o/r.git\n' } })
-    await $.session.start(sessionStart)
-    await set($, 'landAuto', 'off')
-    const r = await $.tool.call({ tool: 'mcp__chassis-delegation__land', type: 'bug', title: 'Merge button' } as never)
-    const out = typeof (r as { result?: unknown }).result === 'string' ? ((r as { result?: string }).result as string) : String((r as { text?: string }).text ?? '')
-    expect(out).toContain('nothing filed: landAuto is off')
-    expect(w.runs.some(x => x.argv[0] === 'gh' && x.argv[2] === 'create')).toBe(false)
-  })
-
-  test('MOD-208: landAuto on restores filing at once', async ($, on) => {
-    const w = world(on, { skip: ['prompt.submit'], files: { [`${ROOT}/.git/config`]: '[remote "origin"]\n\turl = https://github.com/o/r.git\n' }, run: async (argv: string[]) => (argv[0] === 'gh' ? { exitCode: 0, stdout: 'https://github.com/o/r/issues/7\n' } : undefined) })
-    await $.session.start(sessionStart)
-    await set($, 'landAuto', 'on')
-    const r = await $.tool.call({ tool: 'mcp__chassis-delegation__land', type: 'bug', title: 'Merge button' } as never)
-    const out = typeof (r as { result?: unknown }).result === 'string' ? ((r as { result?: string }).result as string) : String((r as { text?: string }).text ?? '')
-    expect(out).toContain('filed #7')
-    expect(w.runs.some(x => x.argv[0] === 'gh' && x.argv[2] === 'create')).toBe(true)
   })
 
   test('readyFallbackMinutes: 1 starts a waiting task itself after a minute (the built-in 10), at 2.1.332 in a repo that says workerSpawn brain', async ($, on) => {

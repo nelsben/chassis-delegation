@@ -87,10 +87,10 @@ describe('MOD-192: land files the issue itself', () => {
   const ghRun = (create: { exitCode: number; stdout: string; stderr?: string }, add: { exitCode: number; stdout: string; stderr?: string } = { exitCode: 0, stdout: '' }) => async (argv: string[]) =>
     argv[0] === 'gh' ? (argv[2] === 'create' ? create : add) : undefined
 
-  test('files the issue, adds it to the project, writes the number back and names #42', { options: { landAuto: true } }, async ($, on) => {
+  test('files the issue, adds it to the project, writes the number back and names #42', async ($, on) => {
     const w = world(on, { files: { ...files(), ...repoFile('o/1'), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: ghRun({ exitCode: 0, stdout: `${URL42}\n` }) })
     await $.session.start(sessionStart)
-    const out = text(await tool($, { type: 'bug', title: 'Export drops a row', parent: 9, paths: ['src/export/a.ts'] }))
+    const out = text(await tool($, { type: 'bug', title: 'Export drops a row', parent: 9, paths: ['src/export/a.ts'], confirm: true }))
     const file = `${LANDED}/export-drops-a-row.md`
     const gh = w.runs.map(r => r.argv).filter(a => a[0] === 'gh')
     expect(gh).toEqual([
@@ -104,10 +104,10 @@ describe('MOD-192: land files the issue itself', () => {
     expect(out.includes('nothing was filed or dispatched')).toBe(false)
   })
 
-  test('without a project only gh issue create runs, argv exactly as the brief says', { options: { landAuto: true } }, async ($, on) => {
+  test('without a project only gh issue create runs, argv exactly as the brief says', async ($, on) => {
     const w = world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: ghRun({ exitCode: 0, stdout: `${URL42}\n` }) })
     await $.session.start(sessionStart)
-    await tool($, { type: 'bug', title: 'T' })
+    await tool($, { type: 'bug', title: 'T', confirm: true })
     expect(w.runs.map(r => r.argv).filter(a => a[0] === 'gh')).toEqual([['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'T', '--label', 'type:bug', '--body-file', `${LANDED}/t.md`]])
   })
 
@@ -119,20 +119,20 @@ describe('MOD-192: land files the issue itself', () => {
     expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
   })
 
-  test('a failed create reports the gh line and stderr, and writes nothing back', { options: { landAuto: true } }, async ($, on) => {
+  test('a failed create reports the gh line and stderr, and writes nothing back', async ($, on) => {
     const w = world(on, { files: { ...files(), ...repoFile('o/1'), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: ghRun({ exitCode: 1, stdout: '', stderr: 'label type:bug not found' }) })
     await $.session.start(sessionStart)
-    const out = text(await tool($, { type: 'bug', title: 'T' }))
+    const out = text(await tool($, { type: 'bug', title: 'T', confirm: true }))
     expect(out).toContain('gh issue create --repo o/r')
     expect(out).toContain('label type:bug not found')
     expect((w.files.get(`${LANDED}/t.md`) ?? '').includes('issue: #')).toBe(false)
     expect(w.runs.some(r => r.argv[1] === 'project')).toBe(false)
   })
 
-  test('a failed item-add still reports filed and says why it was not added', { options: { landAuto: true } }, async ($, on) => {
+  test('a failed item-add still reports filed and says why it was not added', async ($, on) => {
     const w = world(on, { files: { ...files(), ...repoFile('o/1'), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: ghRun({ exitCode: 0, stdout: URL42 }, { exitCode: 1, stdout: '', stderr: 'no such project' }) })
     await $.session.start(sessionStart)
-    const out = text(await tool($, { type: 'bug', title: 'T' }))
+    const out = text(await tool($, { type: 'bug', title: 'T', confirm: true }))
     expect(out).toContain(`filed #42 ${URL42}`)
     expect(out).toContain('not added to project o/1: no such project')
     expect(w.files.get(`${LANDED}/t.md`) ?? '').toContain(`issue: #42 ${URL42}`)
@@ -165,20 +165,20 @@ describe('MOD-200: land --supersedes', () => {
     expect(LAND_USAGE).toContain('--supersedes')
   })
 
-  test('after a successful file the old issue is closed and the line is reported', { options: { landAuto: true } }, async ($, on) => {
+  test('after a successful file the old issue is closed and the line is reported', async ($, on) => {
     const w = world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: run() })
     await $.session.start(sessionStart)
-    const out = text(await tool($, { type: 'bug', title: 'T', note: 'wider scope', supersedes: 7 }))
+    const out = text(await tool($, { type: 'bug', title: 'T', note: 'wider scope', supersedes: 7, confirm: true }))
     expect(out).toContain(`filed #42 ${URL42}`)
     expect(out).toContain('closed #7 as superseded by #42')
     expect(w.runs.map(r => r.argv)).toContainEqual(CLOSE)
     expect(w.files.get(`${LANDED}/t.md`) ?? '').toContain('supersedes: #7')
   })
 
-  test('a failed close names the line and gh error; the new issue is still filed', { options: { landAuto: true } }, async ($, on) => {
+  test('a failed close names the line and gh error; the new issue is still filed', async ($, on) => {
     world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: run({ exitCode: 1, stdout: '', stderr: 'no permission' }) })
     await $.session.start(sessionStart)
-    const out = text(await tool($, { type: 'bug', title: 'T', note: 'wider scope', supersedes: 7 }))
+    const out = text(await tool($, { type: 'bug', title: 'T', note: 'wider scope', supersedes: 7, confirm: true }))
     expect(out).toContain(`filed #42 ${URL42}`)
     expect(out).toContain(CLOSE.join(' ').replace('superseded by #42: wider scope', "'superseded by #42: wider scope'"))
     expect(out).toContain('no permission')
@@ -336,12 +336,12 @@ describe('MOD-204: land hardening', () => {
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
   const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh')
 
-  test('a title holding a redact-list word reaches gh and the dry-run line redacted', { options: { redact: 'globex', landAuto: true } }, async ($, on) => {
+  test('a title holding a redact-list word reaches gh and the dry-run line redacted', { options: { redact: 'globex' } }, async ($, on) => {
     const w = world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: async argv => (argv[0] === 'gh' ? { exitCode: 0, stdout: 'https://github.com/o/r/issues/42\n' } : undefined) })
     await $.session.start(sessionStart)
     const dry = text(await tool($, { type: 'bug', title: 'Globex export drops a row', dryRun: true }))
     expect(dry.includes('Globex')).toBe(false)
-    await tool($, { type: 'bug', title: 'Globex export drops a row' })
+    await tool($, { type: 'bug', title: 'Globex export drops a row', confirm: true })
     const create = gh(w).find((a: string[]) => a[2] === 'create')
     expect(create[create.indexOf('--title') + 1].includes('Globex')).toBe(false)
     expect(create[create.indexOf('--title') + 1]).toContain('export drops a row')
@@ -444,12 +444,12 @@ describe('MOD-204: land hardening', () => {
   })
 })
 
-describe('MOD-205: landAuto', () => {
+describe('MOD-588: land shows first', () => {
   const URL42 = 'https://github.com/o/r/issues/42'
   const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
   const ghRun = async (argv: string[]) => (argv[0] === 'gh' ? { exitCode: 0, stdout: `${URL42}\n` } : undefined)
-  const CLOSING = 'nothing filed: landAuto is off; call land again with confirm: true once the person says yes'
+  const CLOSING = 'nothing filed: call land again with confirm: true once the person says yes'
   const setup = (on: any) => world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: ghRun })
 
   test('the tool schema and parser carry confirm; the usage names --confirm', () => {
@@ -460,7 +460,19 @@ describe('MOD-205: landAuto', () => {
     expect(LAND_USAGE).toContain('--confirm')
   })
 
-  test('off without confirm: body written, issue shown, no gh issue create, closing line', { options: { landAuto: false } }, async ($, on) => {
+  test('with nothing set: land without confirm shows the issue and files nothing; with confirm: true it files', async ($, on) => {
+    const w = setup(on)
+    await $.session.start(sessionStart)
+    const out = text(await tool($, { type: 'bug', title: 'T' }))
+    expect(out).toContain('title: ')
+    expect(out.split('\n').pop()).toBe(CLOSING)
+    expect(w.runs.filter(r => r.argv[1] === 'issue' && r.argv[2] === 'create')).toHaveLength(0)
+    const out2 = text(await tool($, { type: 'bug', title: 'T', confirm: true }))
+    expect(out2).toContain('filed #')
+    expect(w.runs.filter(r => r.argv[1] === 'issue' && r.argv[2] === 'create')).toHaveLength(1)
+  })
+
+  test('off without confirm: body written, issue shown, no gh issue create, closing line', async ($, on) => {
     const w = setup(on)
     await $.session.start(sessionStart)
     const out = text(await tool($, { type: 'bug', title: 'Export drops a row', parent: 9, paths: ['src/export/a.ts'] }))
@@ -471,7 +483,7 @@ describe('MOD-205: landAuto', () => {
     expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
   })
 
-  test('off with confirm: true files as today', { options: { landAuto: false } }, async ($, on) => {
+  test('off with confirm: true files as today', async ($, on) => {
     const w = setup(on)
     await $.session.start(sessionStart)
     const out = text(await tool($, { type: 'bug', title: 'T', confirm: true }))
@@ -479,7 +491,7 @@ describe('MOD-205: landAuto', () => {
     expect(w.runs.filter(r => r.argv[1] === 'issue' && r.argv[2] === 'create')).toHaveLength(1)
   })
 
-  test('MOD-208: unset landAuto means off: land files nothing, closing line shown', async ($, on) => {
+  test('MOD-208: land files nothing without confirm, closing line shown', async ($, on) => {
     const w = setup(on)
     await $.session.start(sessionStart)
     const out = text(await tool($, { type: 'bug', title: 'T' }))
@@ -487,16 +499,7 @@ describe('MOD-205: landAuto', () => {
     expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
   })
 
-  test('on ignores confirm and files', { options: { landAuto: true } }, async ($, on) => {
-    const w = setup(on)
-    await $.session.start(sessionStart)
-    const out = text(await tool($, { type: 'bug', title: 'T', confirm: false }))
-    expect(out).toContain(`filed #42 ${URL42}`)
-    expect(out.includes(CLOSING)).toBe(false)
-    expect(w.runs.filter(r => r.argv[2] === 'create')).toHaveLength(1)
-  })
-
-  test('off: /delegation land files nothing without --confirm, and files with it', { options: { landAuto: false } }, async ($, on) => {
+  test('off: /delegation land files nothing without --confirm, and files with it', async ($, on) => {
     const w = setup(on)
     await $.session.start(sessionStart)
     const out = String((await $.command.run(land('bug T'))).text)
@@ -605,7 +608,7 @@ describe('MOD-207: land resume keyed to the plan', () => {
     expect(lines.slice(at + 1, -1).every(l => /^(title|type|parent): /.test(l))).toBe(true)
   })
 
-  test('land preview then confirm leaves exactly one landed file and files from it', { options: { landAuto: false } }, async ($, on) => {
+  test('land preview then confirm leaves exactly one landed file and files from it', async ($, on) => {
     const g = sim()
     const w = setup(on, g.run)
     await $.session.start(sessionStart)
@@ -617,7 +620,7 @@ describe('MOD-207: land resume keyed to the plan', () => {
     expect(out).toContain('filed #50')
   })
 
-  test('land confirm after a timed-out create with an OPEN issue on the file reports already filed and creates nothing', { options: { landAuto: false } }, async ($, on) => {
+  test('land confirm after a timed-out create with an OPEN issue on the file reports already filed and creates nothing', async ($, on) => {
     const g = sim()
     g.issues.set(42, { title: 'Export drops a row', state: 'OPEN' })
     const w = setup(on, g.run)
@@ -643,10 +646,10 @@ describe('MOD-218: same-repo land, dotfolders, project precedence', () => {
   const adds = (w: any) => gh(w).filter((a: string[]) => a[1] === 'project')
   const origin = gitCfg('https://github.com/o/acme-app.git')
 
-  test('same-repo land keeps the repo name in the title and body; a listed word and a dotfolder are handled', { options: { landAuto: true, redact: 'globex' } }, async ($, on) => {
+  test('same-repo land keeps the repo name in the title and body; a listed word and a dotfolder are handled', { options: { redact: 'globex' } }, async ($, on) => {
     const w = world(on, { files: { ...files(), ...origin }, dirs: dirs(), run })
     await $.session.start(sessionStart)
-    await tool($, { type: 'bug', title: 'acme-app drops a row', note: 'config in ~/.globex/x and acme-app, Globex' })
+    await tool($, { type: 'bug', title: 'acme-app drops a row', note: 'config in ~/.globex/x and acme-app, Globex', confirm: true })
     const create = gh(w).find((a: string[]) => a[2] === 'create')
     expect(create[create.indexOf('--title') + 1]).toBe('acme-app drops a row')
     const body = w.files.get(`${LANDED}/acme-app-drops-a-row.md`) ?? ''
@@ -661,44 +664,44 @@ describe('MOD-218: same-repo land, dotfolders, project precedence', () => {
     expect(titles).toEqual(['acme-app rework', 'Fix acme-app header'])
   })
 
-  test('a repo-level project beats a user-level one', { options: { landAuto: true, project: 'u/9' } }, async ($, on) => {
+  test('a repo-level project beats a user-level one', { options: { project: 'u/9' } }, async ($, on) => {
     const w = world(on, { files: { ...files(), ...repoFile('o/1'), ...origin }, dirs: dirs(), run })
     await $.session.start(sessionStart)
-    await tool($, { type: 'bug', title: 'T' })
+    await tool($, { type: 'bug', title: 'T', confirm: true })
     expect(adds(w)).toEqual([['gh', 'project', 'item-add', '1', '--owner', 'o', '--url', 'https://github.com/o/acme-app/issues/42']])
   })
 
-  test('a repo-level project none beats a user-level one: no item-add and no line', { options: { landAuto: true, project: 'u/9' } }, async ($, on) => {
+  test('a repo-level project none beats a user-level one: no item-add and no line', { options: { project: 'u/9' } }, async ($, on) => {
     const w = world(on, { files: { ...files(), ...repoFile('none'), ...origin }, dirs: dirs(), run })
     await $.session.start(sessionStart)
-    const out = text(await tool($, { type: 'bug', title: 'T' }))
+    const out = text(await tool($, { type: 'bug', title: 'T', confirm: true }))
     expect(adds(w)).toEqual([])
     expect(out).toContain('filed #42')
     expect(out.includes('project')).toBe(false)
   })
 
-  test('the user-level project still applies when the repo sets none', { options: { landAuto: true, project: 'u/9' } }, async ($, on) => {
+  test('the user-level project still applies when the repo sets none', { options: { project: 'u/9' } }, async ($, on) => {
     const w = world(on, { files: { ...files(), ...origin }, dirs: dirs(), run })
     await $.session.start(sessionStart)
-    await tool($, { type: 'bug', title: 'T' })
+    await tool($, { type: 'bug', title: 'T', confirm: true })
     expect(adds(w).length).toBe(1)
     expect(adds(w)[0].slice(0, 6)).toEqual(['gh', 'project', 'item-add', '9', '--owner', 'u'])
   })
 
-  test('project: false runs no item-add for that call only', { options: { landAuto: true } }, async ($, on) => {
+  test('project: false runs no item-add for that call only', async ($, on) => {
     const w = world(on, { files: { ...files(), ...repoFile('o/1'), ...origin }, dirs: dirs(), run })
     await $.session.start(sessionStart)
-    const out = text(await tool($, { type: 'bug', title: 'First', project: false }))
+    const out = text(await tool($, { type: 'bug', title: 'First', project: false, confirm: true }))
     expect(adds(w)).toEqual([])
     expect(out.includes('project')).toBe(false)
-    await tool($, { type: 'bug', title: 'Second' })
+    await tool($, { type: 'bug', title: 'Second', confirm: true })
     expect(adds(w).length).toBe(1)
   })
 
-  test('/delegation land --no-project skips the add', { options: { landAuto: true } }, async ($, on) => {
+  test('/delegation land --no-project skips the add', async ($, on) => {
     const w = world(on, { files: { ...files(), ...repoFile('o/1'), ...origin }, dirs: dirs(), run })
     await $.session.start(sessionStart)
-    await $.command.run(land('bug Third --no-project'))
+    await $.command.run(land('bug Third --no-project --confirm'))
     expect(gh(w).some((a: string[]) => a[2] === 'create')).toBe(true)
     expect(adds(w)).toEqual([])
   })
@@ -826,10 +829,10 @@ describe('MOD-214: an item filed already done is closed at once with its evidenc
     ...over,
   })
 
-  test('land --closed files, then closes with the redacted comment and writes a closed: line', { options: { landAuto: true, redact: 'globex' } }, async ($, on) => {
+  test('land --closed files, then closes with the redacted comment and writes a closed: line', { options: { redact: 'globex' } }, async ($, on) => {
     const w = setup(on)
     await $.session.start(sessionStart)
-    const out = text(await tool($, { type: 'story', title: 'Old export', closed: 'shipped by globex in v1' }))
+    const out = text(await tool($, { type: 'story', title: 'Old export', closed: 'shipped by globex in v1', confirm: true }))
     expect(out).toContain('filed #50')
     expect(closes(w)).toEqual([['gh', 'issue', 'close', '50', '--repo', 'o/r', '--comment', expect.stringMatching(/^done before filing: shipped by .* in v1$/)]])
     expect(closes(w)[0][7]).not.toContain('globex')
@@ -840,10 +843,10 @@ describe('MOD-214: an item filed already done is closed at once with its evidenc
     expect(LAND_USAGE).toContain('--closed')
   })
 
-  test('land without closed runs no close', { options: { landAuto: true } }, async ($, on) => {
+  test('land without closed runs no close', async ($, on) => {
     const w = setup(on)
     await $.session.start(sessionStart)
-    await tool($, { type: 'story', title: 'Plain' })
+    await tool($, { type: 'story', title: 'Plain', confirm: true })
     expect(closes(w)).toEqual([])
   })
 
