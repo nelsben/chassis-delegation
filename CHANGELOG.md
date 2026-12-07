@@ -10,6 +10,7 @@
 
 ### Fixed
 
+- **A merge run by a helper agent is recorded.** The closing record was written only when the brain ran the merge command itself. A helper agent's `gh pr merge <branch>` or `git merge agent/<domain>/<id>` now writes it too, marked `by: agent`. A worker's or reviewer's merge command is still not recorded. Nothing needs changing. (MOD-537, #769)
 - **A reviewer's Bash write outside the temporary folder is refused.** A reviewer's command that sent output to an absolute path outside its worktree and the session's repo used to run. It is now refused with a line that names the temporary folder (`$TMPDIR` or `/tmp`), where a scratch file still passes. Nothing needs changing. (MOD-539, #772)
 - **A review of a card dispatched into another repo marks its attempt record reviewed.** The reviewer's record carries the card's repo, so the judged review no longer leaves its attempt record `pending`, which held the task open for 24 hours, nor an empty task list under the session's own repo. (MOD-517, #739)
 - **A resume is no longer sent back for reusing its red file.** The brief told a worker to write a new numbered red file at every resume, while the verifier holds an earlier attempt's file again; the reviewer followed the brief and refuted the hand-back. The brief now says what the verifier does, and the reviewer is told a reused red file is not a fault. Nothing needs changing. (MOD-538, #771)
