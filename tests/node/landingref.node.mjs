@@ -26,8 +26,8 @@ describe('MOD-533: landingRef', () => {
     expect(landingRef('v1.2', false)).toBe('origin/main')
     expect(landingRef('nope', false, false)).toBe('origin/main')
   })
-  test('mergeTarget is unchanged: it still refuses a local-only branch', async () => {
-    const { mergeTarget, localBaseLine } = await lib()
-    expect(mergeTarget('work', false, true).refuse).toBe(localBaseLine('work'))
+  test('MOD-546: mergeTarget takes a local-only branch as the target, marked local', async () => {
+    const { mergeTarget } = await lib()
+    expect(mergeTarget('work', false, true)).toEqual({ baseRef: 'work', def: 'work', local: true })
   })
 })

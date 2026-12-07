@@ -371,6 +371,10 @@ import {
   mainBranchLine,
   mergeTarget,
   landingRef,
+  landedRef,
+  localLead,
+  localLines,
+  publishLine,
   mainDirtyLine,
   markMerged,
   MERGE_TOOL,
@@ -3816,8 +3820,7 @@ async function mergeCommand($: Host, parsed: MergeArgs): Promise<string> {
   // MOD-118 (#186): a baseRef naming an origin branch is the target; a sha, a tag or nothing keeps the default branch
   const want = (t ? t.baseRef : cfg.baseRef ?? '').trim()
   const { isBranch: onOrigin, isLocalOnly } = await branchProbes($, repo, want)
-  const { baseRef, def, note: targetNote, refuse: localRefusal } = mergeTarget(want, onOrigin, isLocalOnly)
-  if (localRefusal) return `${id}: ${localRefusal}`
+  const { baseRef, def, note: targetNote, local } = mergeTarget(want, onOrigin, isLocalOnly)
   const cardDir = ((t ? t.cardDir : cfg.cardDir) || DEFAULT_CARD_DIR).replace(/^\/+|\/+$/g, '')
   if (!parsed.finish) {
     // PREPARE 1: the latest verdict must be consistent with next=accept (the ledger; the task record when the ledger has no row)
@@ -3829,13 +3832,13 @@ async function mergeCommand($: Host, parsed: MergeArgs): Promise<string> {
     }
     const refused = verdictRefusal(id, row)
     if (refused) return refused
-    const prepared = await mergePrepare($, parsed, { root, repo, keptDir, conf, id, baseRef, def, cardDir, row: row as VerdictRow })
+    const prepared = await mergePrepare($, parsed, { root, repo, keptDir, conf, id, baseRef, def, cardDir, row: row as VerdictRow, local })
     const answer = targetNote ? `${id}: ${targetNote}\n${prepared}` : prepared
     // MOD-444 (#640): a merge prepare is a brain act in this repo; the line goes before the answer's last line
     const seat = await seatLine($, `merge ${id}`)
     return seat === undefined ? answer : beforeLastLine(answer, seat)
   }
-  return mergeFinish($, { root, repo, keptDir, conf, id, def, cardDir, discard: parsed.discard === true })
+  return mergeFinish($, { root, repo, keptDir, conf, id, def, cardDir, discard: parsed.discard === true, local })
 }
 
 /** The task's worktree on its branch, from `git worktree list` in the session root. */
@@ -3929,8 +3932,8 @@ async function mergeTesting($: Host, o: { id: string; wt: string; baseRef: strin
   return lines
 }
 
-async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; repo: string; keptDir?: string; conf: MergeConf; id: string; baseRef: string; def: string; cardDir: string; row: VerdictRow }): Promise<string> {
-  const { root, repo, keptDir, conf, id, baseRef, def, cardDir, row } = o
+async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; repo: string; keptDir?: string; conf: MergeConf; id: string; baseRef: string; def: string; cardDir: string; row: VerdictRow; /** MOD-546 */ local?: boolean }): Promise<string> {
+  const { root, repo, keptDir, conf, id, baseRef, def, cardDir, row, local } = o
   // PREPARE 2: the worktree exists on its branch, with a clean tree
   const wt = await mergeWorktree($, repo, id)
   if (!wt) return noWorktreeLine(id)
@@ -3956,7 +3959,7 @@ async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; repo:
   const ignored = cardRel !== undefined ? await isIgnored($, repo, cardRel) : false
   const origin = okOut(await run($, ['git', '-C', repo, 'remote', 'get-url', 'origin'], { cwd: repo, timeoutMs: 15000 }))
   const ownerRepo = ownerRepoOf(origin ?? '')
-  if (!ownerRepo) return `${id}: origin is not a GitHub remote (${(origin ?? '').trim() || 'no url'}); the PR block needs owner/repo`
+  if (!ownerRepo && !local) return `${id}: origin is not a GitHub remote (${(origin ?? '').trim() || 'no url'}); the PR block needs owner/repo`
   const rootCard = cardRel !== undefined ? await readText($, `${repo}/${cardRel}`) : undefined
   const wtCardPath = `${wt.path}/${cardRel ?? ''}`
   const wtCard = cardRel !== undefined ? await readText($, wtCardPath) : undefined
@@ -4001,8 +4004,9 @@ async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; repo:
     if (/^[0-9a-f]{40}$/.test(full)) judged = { sha: full, ...(last.patchId ? { patch: last.patchId } : {}) }
   }
   // the rebase onto the base, in the worktree, by argv
-  const fetched = await run($, ['git', '-C', wt.path, 'fetch', 'origin'], { cwd: wt.path, timeoutMs: 120000 })
-  if (!fetched.ok || fetched.exitCode !== 0) return `${id}: git fetch origin failed in the worktree: ${whyOf(fetched)}`
+  // MOD-546: a target with no copy on the remote is rebased onto as it stands: no fetch
+  const fetched = local ? undefined : await run($, ['git', '-C', wt.path, 'fetch', 'origin'], { cwd: wt.path, timeoutMs: 120000 })
+  if (fetched && (!fetched.ok || fetched.exitCode !== 0)) return `${id}: git fetch origin failed in the worktree: ${whyOf(fetched)}`
   // MOD-312: diff3 style so a conflict block carries its base section; GIT_EDITOR=true so a continue never opens an editor (env, never a -c argument: the allowlist refuses global git options)
   const rebaseEnv = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'merge.conflictStyle', GIT_CONFIG_VALUE_0: 'diff3', GIT_EDITOR: 'true' }
   let rebased = await run($, ['git', '-C', wt.path, 'rebase', baseRef], { cwd: wt.path, env: rebaseEnv, timeoutMs: 120000 })
@@ -4211,25 +4215,26 @@ async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; repo:
   const verdictLine = `${id} attempt ${row.attempt ?? '?'}: consistent${row.sha ? ` at ${row.sha}` : ''} · next=accept`
   await $.fs.write(prFile, prBody({ body: card.body, verdictLine, gates: results, folders: [wt.path, repo, root, $.plugin.root, home], amends: amends.map(amendSummary), ...(testing && testing.length > 0 ? { testing } : {}), ...(rebaseLine ? { rebase: rebaseLine } : {}), ...(issueRef(card.fields.issue, prRepo) !== undefined ? { issue: issueRef(card.fields.issue, prRepo) as number } : {}) }))
   const title = card.title || `${id} merged`
-  const lines = pushLines({ worktree: wt.path, branch: wt.branch, ownerRepo, defaultBranch: def, title, prFile, id, mergeStyle: conf.mergeStyle })
+  const lines = local ? localLines({ repo, branch: wt.branch, id }) : pushLines({ worktree: wt.path, branch: wt.branch, ownerRepo: ownerRepo as string, defaultBranch: def, title, prFile, id, mergeStyle: conf.mergeStyle })
   return [
     ...amends.map(amendMergeLine),
     ...(rebaseLine ? [rebaseLine] : []),
     `${id}: rebased onto ${baseRef}; ${keptPath !== undefined ? cardKeptSessionClause(keptPath) : ignored ? cardKeptLocalClause(`${repo}/${cardRel}`) : committed ? `card committed as merged (${cardRel})` : 'the worktree already carries the merged card; nothing committed again'}; gates green at ${short}${results.length > 0 ? ` (${results.map(r => r.id).join(', ')})` : ' (the card names no gate)'}${passed.map(c => `; merge check passed (${c})`).join('')}`,
     ...reusedLines,
     `pr body: ${prFile} · gate output: ${outDir}/merge-gates.txt${version ? ` · releases v${version}` : ''}`,
-    remoteBlock('remote: run these lines verbatim, in order (the mod never pushes nor calls gh):', lines),
+    remoteBlock(local ? localLead(def, id) : 'remote: run these lines verbatim, in order (the mod never pushes nor calls gh):', lines),
   ].join('\n')
 }
 
-async function mergeFinish($: Host, o: { root: string; repo: string; keptDir?: string; conf: MergeConf; id: string; def: string; cardDir: string; discard: boolean }): Promise<string> {
-  const { root, repo, keptDir, conf, id, def, cardDir, discard } = o
+async function mergeFinish($: Host, o: { root: string; repo: string; keptDir?: string; conf: MergeConf; id: string; def: string; cardDir: string; discard: boolean; /** MOD-546: the target has no copy on the remote */ local?: boolean }): Promise<string> {
+  const { root, repo, keptDir, conf, id, def, cardDir, discard, local } = o
+  const ref = landedRef(def, local)
   const wt = await mergeWorktree($, repo, id)
-  if (!wt) return mergeFinishGone($, { root, repo, keptDir, conf, id, def, cardDir })
+  if (!wt) return mergeFinishGone($, { root, repo, keptDir, conf, id, def, cardDir, local })
   const name = keptDir !== undefined ? await cardNameIn($, keptDir, id) : await cardNameIn($, `${repo}/${cardDir}`, id)
   const keptPath = keptDir !== undefined && name ? `${keptDir}/${name}` : undefined
   const cardRel = keptDir === undefined && name ? `${cardDir}/${name}` : undefined
-  mergeCtx = { root: repo, worktree: wt.path, branch: wt.branch, baseRef: `origin/${def}`, id, ...(cardRel ? { cardRel } : {}) }
+  mergeCtx = { root: repo, worktree: wt.path, branch: wt.branch, baseRef: ref, id, ...(cardRel ? { cardRel } : {}) }
   const ignored = cardRel !== undefined && (await isIgnored($, repo, cardRel))
   // MOD-189: the card's issue and parent, read before the root card goes
   const finishCardText = keptPath !== undefined ? await readText($, keptPath) : cardRel ? ((await readText($, `${repo}/${cardRel}`)) ?? (await readText($, `${wt.path}/${cardRel}`))) : undefined
@@ -4238,8 +4243,8 @@ async function mergeFinish($: Host, o: { root: string; repo: string; keptDir?: s
   const cardIssue = finishCard && !('error' in finishCard) ? issueRef(finishCard.fields.issue, originRepo) : undefined
   const cardParent = finishCard && !('error' in finishCard) ? issueRef(finishCard.fields.parent, originRepo) : undefined
   const cardPartial = finishCard && !('error' in finishCard) ? partialOf(finishCard.fields.partial) : false
-  const fetched = await run($, ['git', '-C', repo, 'fetch', 'origin'], { cwd: repo, timeoutMs: 120000 })
-  if (!fetched.ok || fetched.exitCode !== 0) return `${id}: git fetch origin failed in the main checkout: ${whyOf(fetched)}`
+  const fetched = local ? undefined : await run($, ['git', '-C', repo, 'fetch', 'origin'], { cwd: repo, timeoutMs: 120000 })
+  if (fetched && (!fetched.ok || fetched.exitCode !== 0)) return `${id}: git fetch origin failed in the main checkout: ${whyOf(fetched)}`
   const head = (okOut(await run($, ['git', '-C', wt.path, 'rev-parse', 'HEAD'], { cwd: wt.path, timeoutMs: 15000 })) ?? '').trim()
   if (!isSha(head)) return `${id}: could not read the worktree's head in ${wt.path}`
   // the head itself on origin/<default>, or its rebased twin (same tree, same subject)
@@ -4248,21 +4253,21 @@ async function mergeFinish($: Host, o: { root: string; repo: string; keptDir?: s
   // MOD-316: a head equal to the dispatch base is an unbuilt worktree, not a landing (unless a merge-prepare saw this very head)
   const finishBase = attemptsFor(await loadAttempts($, { task: id }), 'main').findLast(r => r.baseSha !== undefined)?.baseSha
   const preparedHead = (await storeGet<MergePrep>($, K.mergePrep(id, await cardRepo($))))?.head === head
-  const anc = await run($, ['git', '-C', repo, 'merge-base', '--is-ancestor', head, `origin/${def}`], { cwd: repo, timeoutMs: 15000 })
+  const anc = await run($, ['git', '-C', repo, 'merge-base', '--is-ancestor', head, ref], { cwd: repo, timeoutMs: 15000 })
   if (anc.ok && anc.exitCode === 0 && (preparedHead || landedSha(head, finishBase))) sha = head
   else {
     const mine = (okOut(await run($, ['git', '-C', wt.path, 'log', '-1', '--format=%T%x09%s', 'HEAD'], { cwd: wt.path, timeoutMs: 15000 })) ?? '').trim()
     const [tree = '', ...subject] = mine.split('\t')
-    const theirs = okOut(await run($, ['git', '-C', repo, 'log', '--format=%H%x09%T%x09%s', '-n', '200', `origin/${def}`], { cwd: repo, timeoutMs: 15000 })) ?? ''
+    const theirs = okOut(await run($, ['git', '-C', repo, 'log', '--format=%H%x09%T%x09%s', '-n', '200', ref], { cwd: repo, timeoutMs: 15000 })) ?? ''
     const others = theirs.split('\n').filter(l => l.split('\t')[0] !== head).join('\n')
     if (tree !== '') sha = twinIn(others, tree, subject.join('\t'))
     // MOD-319: with mergeStyle squash, a commit with the head's tree and another sha is the landing
-    if (!sha && conf.mergeStyle === 'squash') {
+    if (!sha && !local && conf.mergeStyle === 'squash') {
       sha = squashIn(others, head, tree)
       if (sha) squashed = true
     }
   }
-  if (!sha) return ignored ? notLandedIgnoredLine(id, wt.branch, head, def) : `${id}: ${wt.branch} is not in origin/${def} yet`
+  if (!sha) return ignored ? notLandedIgnoredLine(id, wt.branch, head, def, local) : `${id}: ${wt.branch} is not in ${ref} yet`
   const short = sha.slice(0, 10)
   // MOD-142 (#231): untracked and git-ignored files in the worktree are not on origin; list them before anything is cleaned up
   const notes: string[] = []
@@ -4274,10 +4279,10 @@ async function mergeFinish($: Host, o: { root: string; repo: string; keptDir?: s
   // the root card goes only when the merged card on origin says the same (status aside; a Review section may be extra); a git-ignored card is the only copy and stays (MOD-86)
   if (cardRel && !ignored) {
     const merged = okOut(await run($, ['git', '-C', repo, 'show', `${sha}:${cardRel}`], { cwd: repo, timeoutMs: 15000 }))
-    if (merged === undefined) return `${id}: ${cardRel} is not in origin/${def} at ${short}; the root card is left and nothing else was done`
+    if (merged === undefined) return `${id}: ${cardRel} is not in ${ref} at ${short}; the root card is left and nothing else was done`
     const rootCard = (await readText($, `${repo}/${cardRel}`)) ?? ''
     const diff = cardDiff(merged, rootCard)
-    if (diff.length > 0) return [`${id}: the merged card on origin/${def} differs from ${cardRel} (status aside); the root card is left and nothing else was done:`, ...diff.slice(0, 20), ...(diff.length > 20 ? [`… ${diff.length - 20} more`] : [])].join('\n')
+    if (diff.length > 0) return [`${id}: the merged card on ${ref} differs from ${cardRel} (status aside); the root card is left and nothing else was done:`, ...diff.slice(0, 20), ...(diff.length > 20 ? [`… ${diff.length - 20} more`] : [])].join('\n')
     const cleaned = await run($, ['git', '-C', repo, 'clean', '-q', '-f', '--', cardRel], { cwd: repo, timeoutMs: 15000 })
     if (!cleaned.ok || cleaned.exitCode !== 0) return `${id}: the root card ${cardRel} was not removed: ${whyOf(cleaned)}`
   }
@@ -4285,11 +4290,11 @@ async function mergeFinish($: Host, o: { root: string; repo: string; keptDir?: s
   const prep = await storeGet<MergePrep>($, K.mergePrep(id, await cardRepo($)))
   let version = prep && prep.head === head ? prep.version : undefined
   if (!prep || prep.head !== head) {
-    const names = okOut(await run($, ['git', '-C', wt.path, 'diff', '--name-only', `origin/${def}...HEAD`], { cwd: wt.path, timeoutMs: 15000 })) ?? ''
+    const names = okOut(await run($, ['git', '-C', wt.path, 'diff', '--name-only', `${ref}...HEAD`], { cwd: wt.path, timeoutMs: 15000 })) ?? ''
     version = touchesVersion(names) ? versionOf(await readText($, `${wt.path}/${VERSION_FILE}`)) : undefined
   }
-  const pulled = await run($, ['git', '-C', repo, 'pull', '--ff-only'], { cwd: repo, timeoutMs: 120000 })
-  if (!pulled.ok || pulled.exitCode !== 0) return `${id}: git pull --ff-only failed in the main checkout: ${whyOf(pulled)}; the worktree and branch are left`
+  const pulled = local ? undefined : await run($, ['git', '-C', repo, 'pull', '--ff-only'], { cwd: repo, timeoutMs: 120000 })
+  if (pulled && (!pulled.ok || pulled.exitCode !== 0)) return `${id}: git pull --ff-only failed in the main checkout: ${whyOf(pulled)}; the worktree and branch are left`
   // MOD-152: a lock a crashed or killed verify left must not stop the finish; its failure (not locked) is ignored
   await unlockWorktree($, repo, wt.path)
   const removed = await run($, ['git', '-C', repo, 'worktree', 'remove', wt.path], { cwd: repo, timeoutMs: 60000 })
@@ -4304,8 +4309,8 @@ async function mergeFinish($: Host, o: { root: string; repo: string; keptDir?: s
   if (!dropped.ok || dropped.exitCode !== 0) notes.push(`note: the branch ${wt.branch} was not deleted: ${whyOf(dropped)}`)
   return finishRecord($, {
     cards: keptDir ?? cardDirPath(repo, cardDir),
-    root: repo, session: root, id, def, sha, branch: wt.branch, version, notes, cardIssue, cardParent, partial: cardPartial,
-    header: `${id}: on origin/${def} at ${short}${sha === head ? '' : squashed ? ' (squash of the worktree head)' : ' (the rebased twin of the worktree head)'}; ${ignored ? 'root card kept (git-ignored), ' : cardRel ? 'root card removed, ' : ''}main pulled, worktree and branch removed`,
+    root: repo, session: root, id, def, sha, branch: wt.branch, version, notes, cardIssue, cardParent, partial: cardPartial, local,
+    header: `${id}: on ${ref} at ${short}${sha === head ? '' : squashed ? ' (squash of the worktree head)' : ' (the rebased twin of the worktree head)'}; ${ignored ? 'root card kept (git-ignored), ' : cardRel ? 'root card removed, ' : ''}${local ? '' : 'main pulled, '}worktree and branch removed`,
   })
 }
 
@@ -4314,8 +4319,9 @@ async function mergeFinish($: Host, o: { root: string; repo: string; keptDir?: s
  * else the last main attempt's sha, else the newest consistent verdict row's sha; it must be in origin/<default> (itself or a rebased
  * twin). The recording steps are the worktree path's, minus the worktree steps.
  */
-async function mergeFinishGone($: Host, o: { root: string; repo: string; keptDir?: string; conf: MergeConf; id: string; def: string; cardDir: string }): Promise<string> {
-  const { root, repo, keptDir, conf, id, def, cardDir } = o
+async function mergeFinishGone($: Host, o: { root: string; repo: string; keptDir?: string; conf: MergeConf; id: string; def: string; cardDir: string; local?: boolean }): Promise<string> {
+  const { root, repo, keptDir, conf, id, def, cardDir, local } = o
+  const ref = landedRef(def, local)
   const keyRepo = await cardRepo($)
   const prep = await storeGet<MergePrep>($, K.mergePrep(id, keyRepo))
   const attempts = attemptsFor(await loadAttempts($, { task: id }), 'main')
@@ -4332,25 +4338,25 @@ async function mergeFinishGone($: Host, o: { root: string; repo: string; keptDir
   if (!/^[A-Za-z0-9_-]+$/.test(domain)) return noWorktreeLine(id)
   const branch = `agent/${domain}/${id}`
   // the worktree is the root (no other exists); spelled `<root>/.` because allow.ts treats a root equal to the worktree as the worktree and would refuse the root's pull, clean and branch -D
-  mergeCtx = { root: repo, worktree: `${repo}/.`, branch, baseRef: `origin/${def}`, id, ...(cardRel ? { cardRel } : {}) }
+  mergeCtx = { root: repo, worktree: `${repo}/.`, branch, baseRef: ref, id, ...(cardRel ? { cardRel } : {}) }
   const originRepo = await originOwnerAt($, repo)
   const cardIssue = card && !('error' in card) ? issueRef(card.fields.issue, originRepo) : undefined
   const cardParent = card && !('error' in card) ? issueRef(card.fields.parent, originRepo) : undefined
   const cardPartial = card && !('error' in card) ? partialOf(card.fields.partial) : false
   const ignored = cardRel !== undefined && (await isIgnored($, repo, cardRel))
-  const fetched = await run($, ['git', '-C', repo, 'fetch', 'origin'], { cwd: repo, timeoutMs: 120000 })
-  if (!fetched.ok || fetched.exitCode !== 0) return `${id}: git fetch origin failed in the main checkout: ${whyOf(fetched)}`
-  const notYet = `${id}: no worktree on ${branch} and ${cand} is not in origin/${def} yet; nothing to merge`
+  const fetched = local ? undefined : await run($, ['git', '-C', repo, 'fetch', 'origin'], { cwd: repo, timeoutMs: 120000 })
+  if (fetched && (!fetched.ok || fetched.exitCode !== 0)) return `${id}: git fetch origin failed in the main checkout: ${whyOf(fetched)}`
+  const notYet = `${id}: no worktree on ${branch} and ${cand} is not in ${ref} yet; nothing to merge`
   const mine = (okOut(await run($, ['git', '-C', repo, 'log', '-1', '--format=%T%x09%s', cand], { cwd: repo, timeoutMs: 15000 })) ?? '').trim()
   if (mine === '') return notYet
   // MOD-316: a candidate equal to the dispatch base is an unbuilt attempt, not a landing (unless a merge-prepare saw this very head)
   const base = attempts.findLast(r => r.baseSha !== undefined)?.baseSha
   let sha: string | undefined
-  const anc = await run($, ['git', '-C', repo, 'merge-base', '--is-ancestor', cand, `origin/${def}`], { cwd: repo, timeoutMs: 15000 })
+  const anc = await run($, ['git', '-C', repo, 'merge-base', '--is-ancestor', cand, ref], { cwd: repo, timeoutMs: 15000 })
   if (anc.ok && anc.exitCode === 0 && (prep?.head === cand || landedSha(cand, base))) sha = cand
   else {
     const [tree = '', ...subject] = mine.split('\t')
-    const theirs = okOut(await run($, ['git', '-C', repo, 'log', '--format=%H%x09%T%x09%s', '-n', '200', `origin/${def}`], { cwd: repo, timeoutMs: 15000 })) ?? ''
+    const theirs = okOut(await run($, ['git', '-C', repo, 'log', '--format=%H%x09%T%x09%s', '-n', '200', ref], { cwd: repo, timeoutMs: 15000 })) ?? ''
     if (tree !== '') sha = twinIn(theirs.split('\n').filter(l => l.split('\t')[0] !== cand).join('\n'), tree, subject.join('\t'))
   }
   if (!sha) return notYet
@@ -4358,29 +4364,29 @@ async function mergeFinishGone($: Host, o: { root: string; repo: string; keptDir
   const notes: string[] = []
   if (cardRel && !ignored) {
     const merged = okOut(await run($, ['git', '-C', repo, 'show', `${sha}:${cardRel}`], { cwd: repo, timeoutMs: 15000 }))
-    if (merged === undefined) return `${id}: ${cardRel} is not in origin/${def} at ${short}; the root card is left and nothing else was done`
+    if (merged === undefined) return `${id}: ${cardRel} is not in ${ref} at ${short}; the root card is left and nothing else was done`
     const diff = cardDiff(merged, (await readText($, `${repo}/${cardRel}`)) ?? '')
-    if (diff.length > 0) return [`${id}: the merged card on origin/${def} differs from ${cardRel} (status aside); the root card is left and nothing else was done:`, ...diff.slice(0, 20), ...(diff.length > 20 ? [`… ${diff.length - 20} more`] : [])].join('\n')
+    if (diff.length > 0) return [`${id}: the merged card on ${ref} differs from ${cardRel} (status aside); the root card is left and nothing else was done:`, ...diff.slice(0, 20), ...(diff.length > 20 ? [`… ${diff.length - 20} more`] : [])].join('\n')
     const cleaned = await run($, ['git', '-C', repo, 'clean', '-q', '-f', '--', cardRel], { cwd: repo, timeoutMs: 15000 })
     if (!cleaned.ok || cleaned.exitCode !== 0) return `${id}: the root card ${cardRel} was not removed: ${whyOf(cleaned)}`
   }
-  const pulled = await run($, ['git', '-C', repo, 'pull', '--ff-only'], { cwd: repo, timeoutMs: 120000 })
-  if (!pulled.ok || pulled.exitCode !== 0) return `${id}: git pull --ff-only failed in the main checkout: ${whyOf(pulled)}; the branch is left`
-  const local = await run($, ['git', '-C', repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], { cwd: repo, timeoutMs: 15000 })
-  if (local.ok && local.exitCode === 0) {
+  const pulled = local ? undefined : await run($, ['git', '-C', repo, 'pull', '--ff-only'], { cwd: repo, timeoutMs: 120000 })
+  if (pulled && (!pulled.ok || pulled.exitCode !== 0)) return `${id}: git pull --ff-only failed in the main checkout: ${whyOf(pulled)}; the branch is left`
+  const here = await run($, ['git', '-C', repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], { cwd: repo, timeoutMs: 15000 })
+  if (here.ok && here.exitCode === 0) {
     const dropped = await run($, ['git', '-C', repo, 'branch', '-D', branch], { cwd: repo, timeoutMs: 15000 })
     if (!dropped.ok || dropped.exitCode !== 0) notes.push(`note: the branch ${branch} was not deleted: ${whyOf(dropped)}`)
   }
   return finishRecord($, {
     cards: keptDir ?? cardDirPath(repo, cardDir),
-    root: repo, session: root, id, def, sha, branch, version: prep && prep.head === cand ? prep.version : undefined, notes, cardIssue, cardParent, partial: cardPartial,
-    header: `${id}: on origin/${def} at ${short} (worktree already gone); card recorded`,
+    root: repo, session: root, id, def, sha, branch, version: prep && prep.head === cand ? prep.version : undefined, notes, cardIssue, cardParent, partial: cardPartial, local,
+    header: `${id}: on ${ref} at ${short} (worktree already gone); card recorded`,
   })
 }
 
 /** MOD-309: the recording half of a finish, shared by the worktree path and the worktree-gone path: the attempt record, the merged row, the owed row, the merged list, the issue closes and the printed block. */
-async function finishRecord($: Host, o: { root: string; session: string; cards: string; id: string; def: string; sha: string; branch: string; version: string | undefined; notes: string[]; cardIssue: number | undefined; cardParent: number | undefined; /** MOD-460 (#696) */ partial: boolean; header: string }): Promise<string> {
-  const { root, session, cards, id, def, sha, branch, version, notes, cardIssue, cardParent, partial, header } = o
+async function finishRecord($: Host, o: { root: string; session: string; cards: string; id: string; def: string; sha: string; branch: string; version: string | undefined; notes: string[]; cardIssue: number | undefined; cardParent: number | undefined; /** MOD-460 (#696) */ partial: boolean; /** MOD-546 */ local?: boolean; header: string }): Promise<string> {
+  const { root, session, cards, id, def, sha, branch, version, notes, cardIssue, cardParent, partial, local, header } = o
   // the record, the ledger row, this session's merged list
   const t = await now($)
   const sid = await sessionIdOf($)
@@ -4396,7 +4402,7 @@ async function finishRecord($: Host, o: { root: string; session: string; cards: 
     debug($, `${id}: merge not recorded on the task: ${String(err)}`)
   }
   const stamp = await brainStampNow($)
-  await appendLedger($, { kind: 'merged', task: id, sha, ...(pr ? { pr: Number(pr) } : {}), at: t, ...(sid ? { sessionId: sid } : {}), ...(stamp ? { brain: stamp } : {}), route: 'tool', root })
+  await appendLedger($, { kind: 'merged', task: id, sha, ...(pr ? { pr: Number(pr) } : {}), at: t, ...(sid ? { sessionId: sid } : {}), ...(stamp ? { brain: stamp } : {}), route: 'tool', root, ...(local ? { local: true } : {}) })
   await clearOwed($, id)
   try {
     await dropPathLogs($, await loadAttemptsRaw($, { task: id }))
@@ -4480,20 +4486,24 @@ async function finishRecord($: Host, o: { root: string; session: string; cards: 
     }
   }
   const releaseLines = await releaseBlocked($, cards, session, id)
+  const lines = finishLines({
+    branch,
+    partial,
+    ...(local ? { local } : {}),
+    ...(version ? { version } : {}),
+    ...(loadedClone ? { loadedClone } : {}),
+    ...(cardIssue !== undefined && closeRepo ? { issue: cardIssue, ownerRepo: closeRepo, sha, ...(cardParent !== undefined ? { parent: cardParent } : {}), ...(siblings ? { siblings } : {}), ...(chain.length > 0 ? { chain } : {}), ...(readFailed ? { readFailed } : {}), ...(pr ? { pr: Number(pr) } : {}), closed } : {}),
+  })
   return [
     header,
     ...notes,
     ...closedLines,
     ...releaseLines,
-    remoteBlock('remote: run these lines verbatim (the mod never pushes):', finishLines({
-      branch,
-      partial,
-      ...(version ? { version } : {}),
-      ...(loadedClone ? { loadedClone } : {}),
-      ...(cardIssue !== undefined && closeRepo ? { issue: cardIssue, ownerRepo: closeRepo, sha, ...(cardParent !== undefined ? { parent: cardParent } : {}), ...(siblings ? { siblings } : {}), ...(chain.length > 0 ? { chain } : {}), ...(readFailed ? { readFailed } : {}), ...(pr ? { pr: Number(pr) } : {}), closed } : {}),
-    })),
+    // MOD-546: a target with no copy on the remote has nothing to delete there; an empty block is left out
+    ...(lines.length > 0 ? [remoteBlock('remote: run these lines verbatim (the mod never pushes):', lines)] : []),
     `${id} merged at ${sha}`,
     ...(version ? [`release v${version}: run the block above, then reload the window`] : []),
+    ...(local ? [publishLine(def)] : []),
   ].join('\n')
 }
 

@@ -350,31 +350,35 @@ export const defaultBranchOf = (baseRef: string): string => {
   return b.startsWith('origin/') ? b.slice('origin/'.length) : b
 }
 
-/** MOD-382 (#515): the refusal for a baseRef that is a local branch origin does not have. */
-export const localBaseLine = (name: string): string => `baseRef ${name} is a local branch with no copy on origin; merge lands through a PR on origin, so push it first (git push -u origin ${name}), then merge again`
-
 /**
  * MOD-118 (#186): the branch merge targets. `baseRef` is the repo config's value ('' = unset), `isBranch` says
  * whether origin has a branch of that name. A baseRef that names a branch (with or without `origin/`) is the
  * target; unset, a sha, or a tag keeps the default branch, and `note` says so for the set-but-not-a-branch cases.
+ * MOD-546: a branch with no copy on origin (`isLocalOnly`) is the target as the local branch: its name is the ref and the name, `local` set.
  */
-export function mergeTarget(baseRef: string, isBranch: boolean, isLocalOnly = false): { baseRef: string; def: string; note?: string; refuse?: string } {
+export function mergeTarget(baseRef: string, isBranch: boolean, isLocalOnly = false): { baseRef: string; def: string; note?: string; local?: true } {
   const raw = baseRef.trim()
   if (!raw) return { baseRef: 'origin/main', def: 'main' }
   const name = defaultBranchOf(raw)
   if (isBranch) return { baseRef: `origin/${name}`, def: name }
-  if (isLocalOnly) return { baseRef: 'origin/main', def: 'main', refuse: localBaseLine(name) }
+  if (isLocalOnly) return { baseRef: name, def: name, local: true }
   return { baseRef: 'origin/main', def: 'main', note: `baseRef ${raw} is not a branch; merging onto main` }
 }
 
-/**
- * MOD-533: the ref the landing check reads: mergeTarget's own, except that a branch with no copy on the remote (where mergeTarget
- * refuses) is read as the local branch. Unset, a sha, a tag or an unknown name: origin/main.
- */
-export function landingRef(baseRef: string, isBranch: boolean, isLocalOnly = false): string {
-  const t = mergeTarget(baseRef, isBranch, isLocalOnly)
-  return t.refuse !== undefined ? defaultBranchOf(baseRef) : t.baseRef
-}
+/** MOD-533: the ref the landing check reads: mergeTarget's own (a branch with no copy on the remote is read as the local branch). Unset, a sha, a tag or an unknown name: origin/main. */
+export const landingRef = (baseRef: string, isBranch: boolean, isLocalOnly = false): string => mergeTarget(baseRef, isBranch, isLocalOnly).baseRef
+
+/** MOD-546: the ref a finish reads the landing on: the local branch for a target with no copy on the remote, else origin/<def>. */
+export const landedRef = (def: string, local?: boolean): string => (local ? def : `origin/${def}`)
+
+/** MOD-546: the lead of the local block. */
+export const localLead = (def: string, id: string): string => `local: the target ${def} has no copy on the remote; nothing is pushed and nothing is forced; run these lines verbatim, in order (if the merge line refuses, ${def} has moved: run /delegation merge ${id} again):`
+
+/** MOD-546: the lines of the local block: the fast-forward in the repo the merge runs in, then the finish line. */
+export const localLines = (o: { repo: string; branch: string; id: string }): string[] => [`git -C ${o.repo} merge --ff-only ${o.branch}`, `/delegation merge ${o.id} --finish`]
+
+/** MOD-546: the last line of a finish onto a target with no copy on the remote. */
+export const publishLine = (def: string): string => `publish: git push -u origin ${def}`
 
 /** `owner/repo` from origin's url (GitHub ssh or https); undefined for anything else. */
 export function ownerRepoOf(url: string): string | undefined {
@@ -497,7 +501,7 @@ export const cardCase = (o: { other: boolean; hasConfig: boolean }): 'session' |
 export const issueStepsRun = (sameClone: boolean, sessionRepo: string | undefined, taskRepo: string | undefined): boolean => sameClone || (sessionRepo !== undefined && sessionRepo !== '' && sessionRepo === taskRepo)
 
 /** MOD-86: --finish for an ignored card cannot find the head on origin: the line names the head. */
-export const notLandedIgnoredLine = (id: string, branch: string, head: string, def: string): string => `${id}: ${branch} (head ${head.slice(0, 10)}) is not in origin/${def} yet; nothing was removed`
+export const notLandedIgnoredLine = (id: string, branch: string, head: string, def: string, local?: boolean): string => `${id}: ${branch} (head ${head.slice(0, 10)}) is not in ${landedRef(def, local)} yet; nothing was removed`
 
 // ---- the version a merge releases --------------------------------------------------------
 
@@ -712,7 +716,7 @@ export function closesOf(o: { issue?: number; parent?: number; ownerRepo?: strin
 }
 
 /** The lines of the remote block after a merge finish. MOD-200: a close in `closed` that succeeded is left out; one that failed keeps its line with `(close failed: <why>)`. */
-export function finishLines(o: { branch: string; version?: string; loadedClone?: string; /** MOD-460 (#696): the card says partial: true, so the issue is left open and no parent is named */ partial?: boolean; issue?: number; parent?: number; ownerRepo?: string; pr?: number; sha?: string; /** MOD-195: the parent's sub-issues as read; absent = the hand-check comment. */ siblings?: readonly { number: number; state: string }[]; /** MOD-286: the ancestors as read, direct parent first. */ chain?: readonly Ancestor[]; /** MOD-286: an ancestor above the direct parent whose read failed. */ readFailed?: { number: number; why: string }; /** MOD-200: the closes the mod ran itself (MOD-286: `ancestors` in order, direct parent first). */ closed?: { task?: CloseResult; parent?: CloseResult; ancestors?: readonly (CloseResult | undefined)[] } }): string[] {
+export function finishLines(o: { branch: string; /** MOD-546: the target has no copy on the remote: no line deletes a remote branch */ local?: boolean; version?: string; loadedClone?: string; /** MOD-460 (#696): the card says partial: true, so the issue is left open and no parent is named */ partial?: boolean; issue?: number; parent?: number; ownerRepo?: string; pr?: number; sha?: string; /** MOD-195: the parent's sub-issues as read; absent = the hand-check comment. */ siblings?: readonly { number: number; state: string }[]; /** MOD-286: the ancestors as read, direct parent first. */ chain?: readonly Ancestor[]; /** MOD-286: an ancestor above the direct parent whose read failed. */ readFailed?: { number: number; why: string }; /** MOD-200: the closes the mod ran itself (MOD-286: `ancestors` in order, direct parent first). */ closed?: { task?: CloseResult; parent?: CloseResult; ancestors?: readonly (CloseResult | undefined)[] } }): string[] {
   const shown = (r: CloseResult | undefined, line: string): string[] => (r?.ok === true ? [] : [r ? `${line} (close failed: ${r.why})` : line])
   const left = o.partial === true && o.issue !== undefined ? [`# issue #${o.issue} left open: the card says partial: true`] : []
   const plan = closesOf(o)
@@ -735,7 +739,7 @@ export function finishLines(o: { branch: string; version?: string; loadedClone?:
     ...left,
     ...close,
     ...ancestorCloses,
-    `git push origin --delete ${o.branch}`,
+    ...(o.local ? [] : [`git push origin --delete ${o.branch}`]),
     ...(o.version ? [`git tag -a v${o.version} -m v${o.version}`, `git push origin v${o.version}`, ...(o.loadedClone ? [`git -C ${o.loadedClone} pull --ff-only`] : [])] : []),
     ...parent,
   ]

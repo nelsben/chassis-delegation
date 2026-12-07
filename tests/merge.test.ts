@@ -845,19 +845,186 @@ describe('MOD-118 (#186): merge targets the configured base', () => {
     expect(out).toContain('is not a branch; merging onto main')
   })
 
-  test('MOD-382 (#515): a baseRef that is a local branch with no origin copy is refused with the push line, prepare and finish, and nothing is moved', async ($, on) => {
-    const local = (argv: string[]) => {
-      if (argv.includes('--verify') && argv[argv.length - 1] === 'refs/heads/work') return { exitCode: 0, stdout: 'abc\n' }
+  // ---- MOD-546: a target branch with no copy on the remote is merged locally -------------------
+  describe('MOD-546: a baseRef that is a local branch with no origin copy', () => {
+    const LOCAL_HEAD = 'abc\n'
+    const TWIN = '9999999999999999999999999999999999999999'
+    const TREE = 'aaaa111122223333444455556666777788889999'
+    const REL = `docs/cards/${CARD_NAME}`
+    const merged = markMerged(CARD)
+    /** `work` is a branch the checkout has and origin lacks; the checkout is on it. `landed`: `ff` = the worktree head is in it, `twin` = only a rebased twin of it is, `no` = neither. */
+    const localWork = (landed: 'ff' | 'twin' | 'no', over: Answers = () => undefined): Answers => argv => {
+      const o = over(argv)
+      if (o) return o
+      if (argv.includes('--verify') && argv[argv.length - 1] === 'refs/heads/work') return { exitCode: 0, stdout: LOCAL_HEAD }
+      if (is(argv, 'git', '-C', WT, 'log', '-1', '--format=%T%x09%s', 'HEAD')) return { exitCode: 0, stdout: `${TREE}\tcards: ${ID} merged\n` }
+      if (is(argv, 'git', '-C', ROOT, 'merge-base', '--is-ancestor', HEAD, 'work')) return { exitCode: landed === 'ff' ? 0 : 1, stdout: '' }
+      if (is(argv, 'git', '-C', ROOT, 'log', '--format=%H%x09%T%x09%s', '-n', '200', 'work')) return { exitCode: 0, stdout: landed === 'twin' ? `${TWIN}\t${TREE}\tcards: ${ID} merged\n1234567123456712345671234567123456712345\tbbbb\tolder\n` : '1234567123456712345671234567123456712345\tbbbb\tolder\n' }
+      if (is(argv, 'git', '-C', ROOT, 'show', `${TWIN}:${REL}`) || is(argv, 'git', '-C', ROOT, 'show', `${HEAD}:${REL}`)) return { exitCode: 0, stdout: merged }
       return onBranch('work', ['main'])(argv)
     }
-    const w = world(on, { files: repoWith('work'), dirs, store, run: happy(local) })
-    await $.session.start(sessionStart)
-    const line = `${ID}: baseRef work is a local branch with no copy on origin; merge lands through a PR on origin, so push it first (git push -u origin work), then merge again`
-    expect(String((await $.command.run(mergeCmd(ID))).text)).toBe(line)
-    expect(String((await $.command.run(mergeCmd(`${ID} --finish`))).text)).toBe(line)
-    const ran = w.runs.map(r => r.argv.join(' '))
-    expect(ran.some(r => / (fetch|rebase|push|checkout|merge|worktree remove) /.test(r))).toBe(false)
-    expect(ran.some(r => r.includes('status --porcelain'))).toBe(false)
+    const ranOf = (w: { runs: { argv: string[] }[] }, from = 0) => w.runs.slice(from).map(r => r.argv.join(' '))
+    const rowsOf = (w: { files: Map<string, string> }) => (w.files.get(LEDGER) ?? '').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>)
+
+    test('red: a merge onto a target branch with no copy on the remote prints a local block with a fast-forward line and no push line', async ($, on) => {
+      const w = world(on, { files: repoWith('work'), dirs, store, run: happy(localWork('no')) })
+      await $.session.start(sessionStart)
+      const out = String((await $.command.run(mergeCmd(ID))).text)
+      expect(blockOf(out)).toEqual([`git -C ${ROOT} merge --ff-only ${BRANCH}`, `/delegation merge ${ID} --finish`])
+      expect(blockOf(out).some(l => /push|gh pr/.test(l))).toBe(false)
+      expect(out).not.toContain('push it first')
+      expect(out).not.toMatch(/gh pr (create|merge)/)
+      expect(out).toContain('the target work has no copy on the remote')
+      expect(out).toContain(`${ID}: rebased onto work;`)
+      expect(w.files.has(`${ROOT}/.delegation/${ID}/pr.md`)).toBe(true)
+    })
+
+    test('prepare: no fetch, the worktree is rebased onto the local branch, the card is committed and the gates run; the commands that ran are exactly these', async ($, on) => {
+      const w = world(on, { files: repoWith('work'), dirs, store, run: happy(localWork('no')) })
+      await $.session.start(sessionStart)
+      const from = w.runs.length
+      await $.command.run(mergeCmd(ID))
+      expect(w.runs.slice(from).map(r => r.argv)).toEqual([
+        ['git', '-C', ROOT, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/work'],
+        ['git', '-C', ROOT, 'rev-parse', '--verify', '--quiet', 'refs/heads/work'],
+        ['git', '-C', ROOT, 'worktree', 'list', '--porcelain'],
+        ['git', '-C', WT, 'status', '--porcelain'],
+        ['git', '-C', ROOT, 'rev-parse', '--abbrev-ref', 'HEAD'],
+        ['git', '-C', ROOT, 'status', '--porcelain'],
+        ['git', '-C', ROOT, 'check-ignore', '-q', '--', REL],
+        ['git', '-C', ROOT, 'remote', 'get-url', 'origin'],
+        ['git', '-C', WT, 'rev-parse', '--verify', '--quiet', 'abc1234^{commit}'],
+        ['git', '-C', WT, 'rebase', 'work'],
+        ['git', '-C', WT, 'add', '--', REL],
+        ['git', '-C', WT, 'commit', '-q', '-m', `cards: ${ID} merged`, '-m', 'Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>'],
+        ['git', '-C', WT, 'rev-parse', 'HEAD'],
+        ['git', '-C', WT, 'diff', '--name-only', 'work...HEAD'],
+        ['claude', 'plugin', 'validate', WT],
+        ['node', '--no-warnings', '--import', './tests/node/register.mjs', 'tests/node/run.mjs'],
+        ['claude', 'plugin', 'test', WT],
+        ['git', '-C', WT, 'add', '--', REL],
+        ['git', '-C', WT, 'commit', '-q', '-m', `cards: ${ID} merged`, '-m', 'Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>'],
+        ['git', '-C', WT, 'rev-parse', 'HEAD'],
+      ])
+    })
+
+    test('prepare: a failed read of origin\'s address and a mergeStyle do not change the local block', async ($, on) => {
+      const files2 = { ...repoWith('work'), [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ gateMap: GATES, domains: ['mod'], cardDir: 'docs/cards', baseRef: 'work', mergeStyle: 'squash' }) }
+      world(on, { files: files2, dirs, store, run: happy(localWork('no', argv => (is(argv, 'git', '-C', ROOT, 'remote', 'get-url', 'origin') ? { exitCode: 2, stdout: '' } : undefined))) })
+      await $.session.start(sessionStart)
+      const out = String((await $.command.run(mergeCmd(ID))).text)
+      expect(blockOf(out)).toEqual([`git -C ${ROOT} merge --ff-only ${BRANCH}`, `/delegation merge ${ID} --finish`])
+    })
+
+    test('prepare: the checkout must be on the target and clean, as for any target', async ($, on) => {
+      const w = world(on, { files: repoWith('work'), dirs, store, run: happy(localWork('no', argv => (is(argv, 'git', '-C', ROOT, 'rev-parse', '--abbrev-ref', 'HEAD') ? { exitCode: 0, stdout: 'main\n' } : undefined))) })
+      await $.session.start(sessionStart)
+      const out = String((await $.command.run(mergeCmd(ID))).text)
+      expect(out).toBe(`${ID}: the main checkout ${ROOT} is on main, not work; switch it to work first`)
+      expect(w.runs.some(r => r.argv.includes('rebase'))).toBe(false)
+    })
+
+    test('finish after the fast-forward: no fetch, no pull; the landing is read on the local branch; the worktree and branch go; the row says local; the answer ends with the publish line', async ($, on) => {
+      const w = world(on, { files: repoWith('work'), dirs, store, run: happy(localWork('ff')) })
+      await $.session.start(sessionStart)
+      await $.command.run(mergeCmd(ID))
+      const from = w.runs.length
+      const out = String((await $.command.run(mergeCmd(`${ID} --finish`))).text)
+      const ran = ranOf(w, from)
+      expect(ran.some(a => / (fetch|pull) /.test(` ${a} `))).toBe(false)
+      expect(ran).toContain(`git -C ${ROOT} merge-base --is-ancestor ${HEAD} work`)
+      expect(ran).toContain(`git -C ${ROOT} worktree remove ${WT}`)
+      expect(ran).toContain(`git -C ${ROOT} branch -D ${BRANCH}`)
+      expect(ran.some(a => a.includes('origin/work') && !a.includes('refs/remotes'))).toBe(false)
+      expect(rowsOf(w).at(-1)).toMatchObject({ kind: 'merged', task: ID, sha: HEAD, local: true })
+      expect(out.split('\n').at(-1)).toBe('publish: git push -u origin work')
+      expect(out).toContain(`${ID} merged at ${HEAD}`)
+      expect(out.split('\n')[0]).toContain(`${ID}: on work at ${HEAD.slice(0, 10)};`)
+      expect(out).not.toContain('--delete')
+      expect(out).not.toContain('origin/work')
+    })
+
+    test('finish when only a rebased twin of the head is on the local branch: the twin is searched in the local branch\'s log', async ($, on) => {
+      const w = world(on, { files: repoWith('work'), dirs, store, run: happy(localWork('twin')) })
+      await $.session.start(sessionStart)
+      await $.command.run(mergeCmd(ID))
+      const from = w.runs.length
+      const out = String((await $.command.run(mergeCmd(`${ID} --finish`))).text)
+      expect(ranOf(w, from)).toContain(`git -C ${ROOT} log --format=%H%x09%T%x09%s -n 200 work`)
+      expect(rowsOf(w).at(-1)).toMatchObject({ kind: 'merged', task: ID, sha: TWIN, local: true })
+      expect(out.split('\n').at(-1)).toBe('publish: git push -u origin work')
+    })
+
+    test('finish before the fast-forward: today\'s not-landed line with the local branch where origin/<name> stood; nothing is removed', async ($, on) => {
+      const w = world(on, { files: repoWith('work'), dirs, store, run: happy(localWork('no')) })
+      await $.session.start(sessionStart)
+      const from = w.runs.length
+      const out = String((await $.command.run(mergeCmd(`${ID} --finish`))).text)
+      expect(out).toBe(`${ID}: ${BRANCH} is not in work yet`)
+      const ran = ranOf(w, from)
+      expect(ran.some(a => / (fetch|pull|clean|worktree remove|branch -D) /.test(` ${a} `))).toBe(false)
+      expect(w.files.get(LEDGER)).not.toContain('"kind":"merged"')
+    })
+
+    test('finish with the worktree already gone follows the same substitutions', async ($, on) => {
+      const GONE = 'c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff'
+      const run = happy(localWork('twin', argv => {
+        if (is(argv, 'git', '-C', ROOT, 'worktree', 'list', '--porcelain')) return { exitCode: 0, stdout: `worktree ${ROOT}\nHEAD 1111111111111111111111111111111111111111\nbranch refs/heads/work\n` }
+        if (is(argv, 'git', '-C', ROOT, 'log', '-1', '--format=%T%x09%s', GONE)) return { exitCode: 0, stdout: `${TREE}\tcards: ${ID} merged\n` }
+        if (is(argv, 'git', '-C', ROOT, 'merge-base', '--is-ancestor', GONE, 'work')) return { exitCode: 1, stdout: '' }
+        if (is(argv, 'git', '-C', ROOT, 'rev-parse', '--verify', '--quiet', `refs/heads/${BRANCH}`)) return { exitCode: 1, stdout: '' }
+        return undefined
+      }))
+      const w = world(on, { files: repoWith('work'), dirs, store: { [`delegation.tasks.${ID}`]: [{ ...RECORD, sha: GONE }] }, run })
+      await $.session.start(sessionStart)
+      const from = w.runs.length
+      const out = String((await $.command.run(mergeCmd(`${ID} --finish`))).text)
+      expect(out.split('\n')[0]).toBe(`${ID}: on work at ${TWIN.slice(0, 10)} (worktree already gone); card recorded`)
+      expect(out.split('\n').at(-1)).toBe('publish: git push -u origin work')
+      expect(ranOf(w, from).some(a => / (fetch|pull) /.test(` ${a} `) || (a.includes('origin/work') && !a.includes('refs/remotes')))).toBe(false)
+      expect(rowsOf(w).at(-1)).toMatchObject({ kind: 'merged', task: ID, sha: TWIN, local: true })
+    })
+
+    test('finish gone, the sha not on the local branch yet: the not-yet line names the local branch', async ($, on) => {
+      const GONE = 'c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff'
+      const run = happy(localWork('no', argv => {
+        if (is(argv, 'git', '-C', ROOT, 'worktree', 'list', '--porcelain')) return { exitCode: 0, stdout: `worktree ${ROOT}\nHEAD 1111111111111111111111111111111111111111\nbranch refs/heads/work\n` }
+        if (is(argv, 'git', '-C', ROOT, 'log', '-1', '--format=%T%x09%s', GONE)) return { exitCode: 0, stdout: `${TREE}\tcards: ${ID} merged\n` }
+        if (is(argv, 'git', '-C', ROOT, 'merge-base', '--is-ancestor', GONE, 'work')) return { exitCode: 1, stdout: '' }
+        return undefined
+      }))
+      world(on, { files: repoWith('work'), dirs, store: { [`delegation.tasks.${ID}`]: [{ ...RECORD, sha: GONE }] }, run })
+      await $.session.start(sessionStart)
+      expect(String((await $.command.run(mergeCmd(`${ID} --finish`))).text)).toBe(`${ID}: no worktree on ${BRANCH} and ${GONE} is not in work yet; nothing to merge`)
+    })
+
+    test('a merge onto a target that is on the remote writes the merged row with no local, and no publish line', async ($, on) => {
+      const run = happy(argv => {
+        if (is(argv, 'git', '-C', WT, 'log', '-1', '--format=%T%x09%s', 'HEAD')) return { exitCode: 0, stdout: `${TREE}\tcards: ${ID} merged\n` }
+        if (is(argv, 'git', '-C', ROOT, 'merge-base', '--is-ancestor', HEAD, 'origin/work')) return { exitCode: 1, stdout: '' }
+        if (is(argv, 'git', '-C', ROOT, 'log', '--format=%H%x09%T%x09%s', '-n', '200', 'origin/work')) return { exitCode: 0, stdout: `${TWIN}\t${TREE}\tcards: ${ID} merged\n` }
+        if (is(argv, 'git', '-C', ROOT, 'show', `${TWIN}:${REL}`)) return { exitCode: 0, stdout: merged }
+        return onBranch('work', ['main', 'work'])(argv)
+      })
+      const w = world(on, { files: repoWith('work'), dirs, store, run })
+      await $.session.start(sessionStart)
+      await $.command.run(mergeCmd(ID))
+      const out = String((await $.command.run(mergeCmd(`${ID} --finish`))).text)
+      const row = rowsOf(w).at(-1) as Record<string, unknown>
+      expect(row).toMatchObject({ kind: 'merged', task: ID, sha: TWIN })
+      expect('local' in row).toBe(false)
+      expect(out).not.toContain('publish:')
+      expect(blockOf(out)).toEqual([`git push origin --delete ${BRANCH}`])
+    })
+
+    test('the main assistant\'s own guards let the printed fast-forward line run, and the hook that records a hand-run merge writes its accept row', async ($, on) => {
+      const w = world(on, { files: files(), store, dirs, run: onBranch('work', ['main']) })
+      on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: 'ran', stderr: '', interrupted: false } }) as never)
+      await $.session.start(sessionStart)
+      const r = await $.tool.call({ tool: 'Bash', command: `git -C ${ROOT} merge --ff-only ${BRANCH}` } as never)
+      expect(r.deny).toBeUndefined()
+      expect(rowsOf(w).filter(x => x.kind === 'accept' && x.task === ID)).toHaveLength(1)
+    })
   })
 
   test('unset baseRef: unchanged, no branch probe, no note', async ($, on) => {
