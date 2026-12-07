@@ -166,6 +166,53 @@ describe("MOD-569: a worker's call ends its wait", () => {
   })
 })
 
+describe('MOD-570: a turn end after a background start is a wait', () => {
+  const setup = async ($: never, on: never) => {
+    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: repo, agentId: 'agent-4' })
+    ;(on as unknown as (n: string, h: unknown) => void)('tool.call', async () => ({ result: 'ok' }))
+    await ($ as { agent: { spawn: (x: never) => Promise<unknown> } }).agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
+    return w
+  }
+  const texts = (w: { submitted: { text: string }[] }) => w.submitted.map(s => s.text)
+  const BG = { tool: 'Bash', command: 'npm test', run_in_background: true, agentId: 'agent-4' }
+  const MON = { tool: 'Monitor', command: 'tail -f out.log', agentId: 'agent-4' }
+
+  for (const [name, start] of [['a background Bash command', BG], ['a monitor', MON]] as const) {
+    test(`${name}, then plain words: a wait, no verdict; the next turn's report is attempt 1`, { options: { ...OPTS } }, async ($, on) => {
+      const w = await setup($ as never, on as never)
+      await $.tool.call(start as never)
+      await $.turn.complete(turnInput('agent-4', 'Gate started.', undefined, 'turn-b0'))
+      expect(texts(w)).toHaveLength(1)
+      expect(texts(w)[0]).toContain('T-4 waiting on its own background job')
+      expect(texts(w).some(t => t.includes('no-report'))).toBe(false)
+      await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT, undefined, 'turn-b1'))
+      expect(texts(w).some(t => t.includes('T-4 attempt 1'))).toBe(true)
+    })
+  }
+
+  test('a Bash call with no run_in_background, then plain words: no-report', { options: { ...OPTS } }, async ($, on) => {
+    const w = await setup($ as never, on as never)
+    await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'agent-4' } as never)
+    await $.turn.complete(turnInput('agent-4', 'Gate started.', undefined, 'turn-b0'))
+    expect(texts(w).some(t => t.includes('no-report'))).toBe(true)
+  })
+
+  test('a background start and a hand-back call in the turn: judged as today', { options: { ...OPTS } }, async ($, on) => {
+    const w = await setup($ as never, on as never)
+    await $.tool.call(BG as never)
+    await $.tool.call({ tool: 'SubagentHandback', message: 'Gate started.', agentId: 'agent-4' } as never)
+    await $.turn.complete(turnInput('agent-4', 'Gate started.', undefined, 'turn-b0'))
+    expect(texts(w).some(t => t.includes('no-report'))).toBe(true)
+  })
+
+  test('a background start and a usage-limit text: judged as rate limited', { options: { ...OPTS } }, async ($, on) => {
+    const w = await setup($ as never, on as never)
+    await $.tool.call(BG as never)
+    await $.turn.complete(turnInput('agent-4', "You've hit your usage limit. Please wait for the background job; resets at 5pm.", undefined, 'turn-b0'))
+    expect(texts(w).some(t => t.includes('no-report (rate limited'))).toBe(true)
+  })
+})
+
 // MOD-226 (#270): a worker that stops while its own background job runs prints a pause line; that is a pause, not a charged attempt.
 const PAUSE = '[[pause v=1 task=T-4 reason=bench running in the background, back when it ends]]'
 
