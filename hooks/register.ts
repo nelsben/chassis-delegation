@@ -7704,7 +7704,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   let pauseCharge: string | undefined
   if (pause) {
     const n = (spawn.pauses ?? 0) + 1
-    const cap = pauseCapFor(pause.reason, cfg.pauseCap)
+    const cap = pauseCapFor(pause.reason, cfg.pauseCap, steps.get(spawn.agentId ?? '')?.background ?? 0) // MOD-573
     if (n < cap) return pausedHandback($, spawn, pause, n, text, cap)
     pauseCharge = pauseCapLine(n, spawn.attempt, cap)
   }
