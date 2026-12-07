@@ -7,6 +7,7 @@
 import { REPO_CONFIG_FILE } from './repoconfig'
 import { PLUGIN_CARD_DIR } from './init'
 import { DEFAULT_SPEND_BY_TIER } from './cost'
+import { isSha } from './allow'
 
 /** The tool names register.ts looks for on PATH. */
 export const PATH_TOOLS = ['git', 'node', 'npm', 'pnpm', 'yarn', 'python3', 'pytest', 'cargo', 'go', 'gh'] as const
@@ -25,6 +26,8 @@ export type SetupProbe = {
   hasOriginMain: boolean
   /** MOD-547: the baseRef branch the remote has no copy of (the session's own repo, an origin remote); unset when there is no such fault. */
   targetNoCopy?: string
+  /** MOD-582: the target branch and the remote's default branch (absent when the read failed); set only for the session's own repo, a branch target and a GitHub origin with gh on PATH. */
+  targetView?: { target: string; remoteDefault?: string }
   dirty: boolean
   /** ROOT_MARKERS that exist. */
   markers: readonly string[]
@@ -105,6 +108,15 @@ export const isHereMode = (p: SetupProbe): boolean => !p.hasOriginMain
 /** The base ref setup writes in repo=here mode. */
 export const hereBaseRef = (p: SetupProbe): string => (p.branch && p.branch !== 'HEAD' ? p.branch : 'main')
 
+/** MOD-582: the target line: the target branch against the remote's default branch (undefined when the read failed); undefined when nothing needs saying. */
+export function targetLine(target: string, remoteDefault: string | undefined): string | undefined {
+  if (target === 'HEAD' || isSha(target)) return undefined
+  if (remoteDefault === undefined) return "target: the remote's default branch could not be read"
+  if (remoteDefault.startsWith('agent/') || remoteDefault.startsWith('worktree-')) return `target: the remote's default branch is ${remoteDefault}, which looks like a worker's branch; set it back in the repo's settings on GitHub`
+  if (target !== remoteDefault) return `target: ${target} is not the remote's default branch (${remoteDefault}); fine if this repo lands on a long-lived branch on purpose`
+  return undefined
+}
+
 /** The ordered checks: required first (1 to 6), then the advice (7 to 13). */
 export function setupChecks(p: SetupProbe): SetupLine[] {
   const out: SetupLine[] = []
@@ -148,6 +160,8 @@ export function setupChecks(p: SetupProbe): SetupLine[] {
     )
 
   if (p.targetNoCopy) adv(`target: ${p.targetNoCopy} has no copy on the remote; merges finish locally until it is published (git push -u origin ${p.targetNoCopy})`)
+  const tl = p.targetView ? targetLine(p.targetView.target, p.targetView.remoteDefault) : undefined
+  if (tl) adv(tl)
 
   const lock = (['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'requirements.txt'] as const).find(l => has(p, l))
   adv(lock ? `a lockfile for the brief's install step: ${lock}` : "no lockfile (package-lock.json, pnpm-lock.yaml, yarn.lock, requirements.txt): the worker will have no install step")
@@ -221,7 +235,10 @@ export function treeLines(t: TreeProbe): SetupLine[] {
   if (missing.length === 0) adv('tree: the six type labels exist on origin')
   else adv(`tree: ${missing.length} of the six type labels missing on origin: ${missing.join(', ')}`, missing.map(l => `gh label create ${l} --repo ${repo}`).join('\n    '))
   if (t.projectSet) adv('tree: the project option is set (or the repo file says none)')
-  else adv('tree: the project option is not set; new issues join no project', '/delegation config project <owner>/<number>')
+  else {
+    const [owner = '', name = ''] = repo.split('/')
+    adv('tree: no GitHub Project is set; one Project per repo is the usual shape', [`gh project create --owner ${owner} --title "${name}"`, '/delegation config repo project <owner>/<number>   (the number is the last part of the URL gh prints)', 'or, to say none on purpose, put "project": "none" in .chassis-delegation.json'].join('\n    '))
+  }
   if (t.hasParentCards && t.scopeAmends !== 'within-parent') adv(`tree: cards have a parent: and scopeAmends is ${t.scopeAmends ?? 'apply'}, not within-parent`, '/delegation config scopeAmends within-parent')
   else adv('tree: scopeAmends fits the cards (no parent: cards, or within-parent)')
   const u = t.untyped ?? []

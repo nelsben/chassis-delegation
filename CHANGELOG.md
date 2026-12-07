@@ -5,6 +5,7 @@
 ### Changed
 
 - **`init` has folded into `setup`.** The `init` tool is removed; `/delegation setup --scaffold` (the setup tool with `scaffold: true`) prints the checks and writes the same files, the sample card among them, even where a required check fails. `/delegation init` now answers one line that points there. The scaffold report's heading reads `chassis-delegation scaffold in <root>:`. (MOD-580, #873)
+- **Setup offers one Project per repo and says what it finds about the target branch.** Where no GitHub Project is set, setup prints the command that makes one, the command that records it, and how to say none on purpose; the mod runs none of them. It also says when the branch cards land on is not the remote's default, when the remote's default looks like a worker's branch, or when the default could not be read. These are advice lines; none stops setup. (MOD-582, #877)
 
 ## 0.9.82 — 2026-12-07
 

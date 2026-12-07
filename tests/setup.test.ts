@@ -257,3 +257,57 @@ describe('MOD-315: phase 2 with a gateMap and no package.json', () => {
     expect(w.files.get(`${ROOT}/.chassis-delegation.json`)).toBe(GATE_MAP)
   })
 })
+
+describe('MOD-582: setup says what it finds about the target branch and the Project', () => {
+  const delegation = (args: string) => ({ command: 'delegation', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } }) as never
+  const GIT = (slug: string) => `[remote "origin"]\n\turl = https://github.com/${slug}.git\n`
+  // each test has its own repo name: the mod keeps a repo's answer for ten minutes
+  const setupWorld = (on: Parameters<typeof world>[0], slug: string, view: RunAnswer | undefined, repoFile = '{}') => {
+    const answer = (argv: string[]): RunAnswer | undefined => {
+      if (argv[0] === 'gh' && argv[1] === 'repo') return view
+      if (argv[0] === 'gh') return { exitCode: 0, stdout: '[]' }
+      const rest = argv.slice(3).join(' ')
+      if (rest === 'rev-parse --is-inside-work-tree') return { exitCode: 0, stdout: 'true\n' }
+      if (rest === 'rev-parse --show-toplevel') return { exitCode: 0, stdout: `${ROOT}\n` }
+      if (rest === 'rev-parse --abbrev-ref HEAD') return { exitCode: 0, stdout: 'main\n' }
+      if (rest === 'rev-parse --verify --quiet HEAD') return { exitCode: 0, stdout: 'abc1234\n' }
+      if (rest === 'rev-parse --verify --quiet origin/main') return { exitCode: 0, stdout: 'abc1234\n' }
+      return undefined
+    }
+    return world(on, {
+      run: answer,
+      files: { [`${ROOT}/package.json`]: '{"scripts":{"test":"node --test"}}', [`${ROOT}/.chassis-delegation.json`]: repoFile, [`${ROOT}/.git/config`]: GIT(slug), '/usr/bin/git': '', '/usr/bin/node': '', '/usr/bin/npm': '', '/usr/bin/gh': '' },
+      dirs: { [ROOT]: ['package.json', '.chassis-delegation.json'] },
+    })
+  }
+  const viewOf = (def: string): RunAnswer => ({ exitCode: 0, stdout: JSON.stringify({ visibility: 'PRIVATE', defaultBranchRef: { name: def } }) })
+  const targetLines = (out: string): string[] => out.split('\n').filter(l => l.startsWith('· target: '))
+
+  test('a default of develop with the target at main: the differs line; the required checks hold as they do without it', async ($, on) => {
+    setupWorld(on, 'acme/tgt-develop', viewOf('develop'))
+    await $.session.start(sessionStart)
+    const out = String((await $.command.run(delegation('setup'))).text)
+    expect(targetLines(out)).toEqual(["· target: main is not the remote's default branch (develop); fine if this repo lands on a long-lived branch on purpose"])
+    expect(out).toContain('6 of 6 required checks hold')
+  })
+  test('a default of main: no target line', async ($, on) => {
+    setupWorld(on, 'acme/tgt-main', viewOf('main'))
+    await $.session.start(sessionStart)
+    expect(targetLines(String((await $.command.run(delegation('setup'))).text))).toEqual([])
+  })
+  test('the view answering exit 1: the could-not-be-read line', async ($, on) => {
+    setupWorld(on, 'acme/tgt-fails', { exitCode: 1, stdout: '' })
+    await $.session.start(sessionStart)
+    expect(targetLines(String((await $.command.run(delegation('setup'))).text))).toEqual(["· target: the remote's default branch could not be read"])
+  })
+  test('no project set: the Project line and its three fix lines, and no gh project run', async ($, on) => {
+    const w = setupWorld(on, 'acme/tgt-project', viewOf('main'))
+    await $.session.start(sessionStart)
+    const out = String((await $.command.run(delegation('setup'))).text)
+    expect(out).toContain('· tree: no GitHub Project is set; one Project per repo is the usual shape')
+    expect(out).toContain('    gh project create --owner acme --title "tgt-project"')
+    expect(out).toContain('    /delegation config repo project <owner>/<number>   (the number is the last part of the URL gh prints)')
+    expect(out).toContain('    or, to say none on purpose, put "project": "none" in .chassis-delegation.json')
+    expect(w.runs.some(r => r.argv[0] === 'gh' && r.argv[1] === 'project')).toBe(false)
+  })
+})

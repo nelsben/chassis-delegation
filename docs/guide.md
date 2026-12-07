@@ -377,7 +377,7 @@ Two one-line leads sit in the band above the prompt, for the brain and not for y
 
 The steps, in order, for a repo that has its work in a backlog or in people's heads. Each step names the command and what it prints. The levels are in [Planning on GitHub](#planning-on-github).
 
-1. **Run setup and act on its Tree lines.** `/delegation setup` runs read-only `gh label list` and `gh issue list` reads and prints a Tree group. Act on each line it gives: a missing `type:` label (`gh label create type:<x> --repo <owner/repo>`), the `project` option when it is unset (`/delegation config project <owner>/<number>`), `scopeAmends` (`/delegation config scopeAmends within-parent`) once a card has a `parent:`, and the count of open issues with no `type:` label (`gh issue edit <n> --repo <owner/repo> --add-label type:task` for the first ten). If it prints `tree checks skipped: <reason>`, fix the reason (gh not on PATH, no GitHub origin) and run setup again.
+1. **Run setup and act on its Tree lines.** `/delegation setup` runs read-only `gh label list` and `gh issue list` reads and prints a Tree group. Act on each line it gives: a missing `type:` label (`gh label create type:<x> --repo <owner/repo>`), the GitHub Project when none is set (one per repo is the usual shape: `gh project create --owner <owner> --title "<repo>"`, then `/delegation config repo project <owner>/<number>`, or `"project": "none"` in the repo file to say none on purpose), `scopeAmends` (`/delegation config scopeAmends within-parent`) once a card has a `parent:`, and the count of open issues with no `type:` label (`gh issue edit <n> --repo <owner/repo> --add-label type:task` for the first ten). If it prints `tree checks skipped: <reason>`, fix the reason (gh not on PATH, no GitHub origin) and run setup again.
 
 2. **Write the backlog as a plan file.** Write `.delegation/plans/<name>.json`; any other folder is refused. The items go in this order: an `epic`, then an optional `feature`, an optional `story`, then `task`, `bug` or `spike`. A child ranks below its parent, and a feature under a story is refused with the item named (`items[1].children[0]`). A task needs `paths`, and a child's paths sit inside its parent's when the parent has paths. The file has the shape in [Tree import](#tree-import).
 
@@ -432,7 +432,7 @@ The record outlives the worktree: the merge writes the section to `.delegation/<
 | Name | Who calls it | What it does |
 | --- | --- | --- |
 | `/delegation` | you | shows the delegation state and where the config came from |
-| `/delegation setup [path]` | you | checks, scaffolds, asks for your first task (see [Setup](install.md#setup)) |
+| `/delegation setup [path]` | you | checks, scaffolds, asks for your first task; offers one GitHub Project per repo and says when the target branch is not the remote's default, or the remote's default looks like a worker's branch (advice lines) (see [Setup](install.md#setup)) |
 | `/delegation setup --scaffold [path]` | you | the scaffold, the sample card among it, even where a required check fails; `/delegation init` now only points here |
 | `/delegation update` | you | fast-forwards the mod to origin/main and migrates config (see [Upgrading](upgrading.md#upgrading)) |
 | `/delegation debrief` | you | runs the debrief on demand (see [The debrief now](configuration.md#the-debrief-now)) |
