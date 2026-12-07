@@ -50,7 +50,7 @@ describe('MOD-48: the record and its lines', () => {
 
 describe('MOD-48: the warn row', () => {
   const OPUS = 'claude-opus-5-5'
-  const run = (cmd: string, ctx: number, state = emptyWatch()) => driveStep(state, { command: cmd, context: ctx, threshold: DRIVE_THRESHOLD_TOKENS, model: OPUS, enabled: true })
+  const run = (cmd: string, ctx: number, state = emptyWatch()) => driveStep(state, { command: cmd, context: ctx, threshold: DRIVE_THRESHOLD_TOKENS, model: OPUS })
   const CMD = './bench.sh --scene 3 --frames 600 --out /tmp/bench-one-of-many.csv'
 
   test('commandKey squeezes whitespace and keys on the whole command, not its first 60 characters', () => {
@@ -128,16 +128,15 @@ describe('MOD-48: the warn row', () => {
     }
     expect(rows).toBe(1)
   })
-  test('a poll at or above the threshold fires on its own; off, it never does', () => {
+  test('a poll at or above the threshold fires on its own', () => {
     expect(run('until grep -q done /tmp/log; do sleep 5; done', 250_000).row).toContain('poll')
-    expect(driveStep(emptyWatch(), { command: 'until x; do sleep 1; done', context: 250_000, threshold: 200_000, model: OPUS, enabled: false }).row).toBeUndefined()
   })
 })
 
 describe('MOD-99: the polling nudge names the move', () => {
   const OPUS = 'claude-opus-5-5'
   const POLL = 'until grep -q done /tmp/blender-live.log; do sleep 5; done'
-  const step = (command: string, extra: Record<string, unknown> = {}) => driveStep(emptyWatch(), { command, context: 250_000, threshold: 200_000, model: OPUS, enabled: true, ...extra } as never).row
+  const step = (command: string, extra: Record<string, unknown> = {}) => driveStep(emptyWatch(), { command, context: 250_000, threshold: 200_000, model: OPUS, ...extra } as never).row
 
   test('a command naming a declared resource says to card it with resources', () => {
     expect(step(POLL, { resources: ['blender-live'] })).toContain('card it with resources: [blender-live] so one worker drives it')
@@ -165,13 +164,10 @@ describe('MOD-53: the fresh-session row', () => {
     expect(freshSessionRow(399_999, 400_000)).toBeUndefined()
   })
   test('at the threshold, the row with both figures rounded to K', () => {
-    expect(freshSessionRow(400_000, 400_000)).toBe('chassis-delegation: brain context 400K (freshSessionTokens 400K): start a fresh session at the next phase boundary; cards, the ledger and lessons carry over')
+    expect(freshSessionRow(400_000, 400_000)).toBe('chassis-delegation: brain context 400K (threshold 400K): start a fresh session at the next phase boundary; cards, the ledger and lessons carry over')
   })
   test('above the threshold', () => {
-    expect(freshSessionRow(512_000, 400_000)).toBe('chassis-delegation: brain context 512K (freshSessionTokens 400K): start a fresh session at the next phase boundary; cards, the ledger and lessons carry over')
-  })
-  test('0 is off', () => {
-    expect(freshSessionRow(900_000, 0)).toBeUndefined()
+    expect(freshSessionRow(512_000, 400_000)).toBe('chassis-delegation: brain context 512K (threshold 400K): start a fresh session at the next phase boundary; cards, the ledger and lessons carry over')
   })
 })
 
@@ -210,14 +206,14 @@ describe('MOD-225 (#305): a poll is looked for outside heredoc bodies and quoted
     expect(commandKey('git commit -m "a"')).toBe(commandKey('git commit -m "b"'))
   })
   test('the row does not speak for a notes write at a large context', () => {
-    const r = driveStep(emptyWatch(), { command: NOTES, context: 300_000, threshold: DRIVE_THRESHOLD_TOKENS, model: 'claude-opus-5-5', enabled: true })
+    const r = driveStep(emptyWatch(), { command: NOTES, context: 300_000, threshold: DRIVE_THRESHOLD_TOKENS, model: 'claude-opus-5-5' })
     expect(r.row).toBeUndefined()
   })
 })
 
 describe('MOD-318: a bounded retry loop is not a poll row', () => {
   test('the bounded for retry loop around git push, at a large context, produces no polling row', () => {
-    const r = driveStep(emptyWatch(), { command: 'for i in 1 2 3; do git push && break; sleep 5; done', context: 300_000, threshold: DRIVE_THRESHOLD_TOKENS, model: 'claude-opus-5-5', enabled: true })
+    const r = driveStep(emptyWatch(), { command: 'for i in 1 2 3; do git push && break; sleep 5; done', context: 300_000, threshold: DRIVE_THRESHOLD_TOKENS, model: 'claude-opus-5-5' })
     expect(r.row).toBeUndefined()
   })
 })

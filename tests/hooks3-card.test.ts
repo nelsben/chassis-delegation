@@ -197,7 +197,7 @@ describe('GH-113: the brain spend and delegate-only', () => {
     expect(w.appended.filter(a => a.text.includes('bench.sh --scene 3'))).toHaveLength(1)
   })
 
-  test('MOD-53: two brain turns ending above freshSessionTokens append the fresh-session row once', async ($, on) => {
+  test('MOD-53: two brain turns ending above 400K append the fresh-session row once', async ($, on) => {
     const w = world(on, { model: FABLE })
     w.context = { window: 1_000_000, percent: 51 }
     await $.session.start(sessionStart)
@@ -205,14 +205,14 @@ describe('GH-113: the brain spend and delegate-only', () => {
     await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 520_000, 0)))
     const rows = w.appended.filter(a => a.text.includes('start a fresh session at the next phase boundary'))
     expect(rows).toHaveLength(1)
-    expect(rows[0]?.text).toContain('brain context 510K (freshSessionTokens 400K)')
+    expect(rows[0]?.text).toContain('brain context 510K (threshold 400K)')
   })
 
-  test('MOD-53: below the threshold, or with freshSessionTokens 0, no row', { options: { freshSessionTokens: 0 } }, async ($, on) => {
+  test('MOD-53: below the threshold, no row', async ($, on) => {
     const w = world(on, { model: FABLE })
-    w.context = { window: 1_000_000, percent: 90 }
+    w.context = { window: 1_000_000, percent: 39 }
     await $.session.start(sessionStart)
-    await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 900_000, 0)))
+    await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 390_000, 0)))
     expect(w.appended.filter(a => a.text.includes('fresh session'))).toHaveLength(0)
   })
 

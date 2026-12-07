@@ -212,12 +212,6 @@ export type Config = {
   readyFallbackMs: number
   /** MOD-99: minutes a waiting worker may wait before the mod says it is stalled; 0 = off. */
   waitStallMs: number
-  /** MOD-48: the warn row for a command the brain keeps re-running or polling at a large context. */
-  driveWarn: boolean
-  /** MOD-48: the context, in tokens, from which that row speaks. */
-  driveWarnTokens: number
-  /** MOD-53: the brain context, in tokens, from which it is told once to start a fresh session; 0 = off. */
-  freshSessionTokens: number
   /** MOD-21: a read-only reviewer after a consistent verdict: off, on, or on-frontier (frontier and premium cards only). */
   review: ReviewMode
   /** MOD-431: who starts the reviewer: the brain (default) or the mod (Claude Code 2.1.332 or later). */

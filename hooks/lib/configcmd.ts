@@ -102,7 +102,6 @@ export const LINE_MAX = 100
 export const cut = (s: string, max = LINE_MAX): string => (s.length <= max ? s : `${s.slice(0, max - 1)}…`)
 
 const num = (n: number): string => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100))
-const tokens = (n: number): string => (n >= 1_000_000 && n % 100_000 === 0 ? `${num(n / 1_000_000)}M` : n >= 1000 ? `${num(n / 1000)}K` : num(n))
 const dollars = (n: number): string => (n === 0 ? 'no cap' : `$${num(n)}`)
 const NONE = '(none)'
 
@@ -135,8 +134,6 @@ export function shownValue(field: string, v: unknown): string {
       return typeof v === 'number' ? `${num(v)} h` : String(v)
     case 'dollars':
       return typeof v === 'number' ? dollars(v) : String(v)
-    case 'tokens':
-      return typeof v === 'number' ? tokens(v) : String(v)
     case 'map': {
       const e = entries(v)
       return e.length === 0 ? NONE : e.map(([k, x]) => `${k}→${String(x)}`).join(', ')
@@ -184,8 +181,6 @@ export function inEffect(field: string, values: Readonly<Record<string, unknown>
       return v === 0 ? '2' : undefined
     case 'maxWorkersByTier':
       return entries(v).length === 0 ? 'none: maxWorkers alone' : undefined
-    case 'freshSessionTokens':
-      return v === 0 ? 'off' : undefined
     case 'waitStallMin':
       return v === 0 ? 'off' : undefined
     case 'readyFallbackMinutes':
@@ -200,8 +195,6 @@ export function inEffect(field: string, values: Readonly<Record<string, unknown>
       return unused('autoDebrief')
     case 'guardBranches':
       return gitOff(values) ?? (items(v).length === 0 ? 'main, master' : undefined)
-    case 'driveWarnTokens':
-      return unused('driveWarn')
     case 'postFindings':
       return v !== 'off' && derived.issueRepo === '' ? 'off (no issue repo)' : undefined
     case 'baseRef':
@@ -268,7 +261,7 @@ export const configGroup = (view: CfgView, g: string): string => [...block(view,
 const kindWord = (field: string, view: CfgView): string => {
   const r = CONFIG_TABLE[field]?.render
   if (!r) return view.rows[field]?.kind ?? view.specs?.[field]?.kind ?? 'text'
-  return r === 'bool' ? 'boolean' : r === 'choice' ? 'choice' : ['count', 'minutes', 'hours', 'dollars', 'tokens'].includes(r) ? 'number' : 'text'
+  return r === 'bool' ? 'boolean' : r === 'choice' ? 'choice' : ['count', 'minutes', 'hours', 'dollars'].includes(r) ? 'number' : 'text'
 }
 
 /** `/delegation config <field>`: the whole value and its source, the summary, the kind and choices, what is in effect, the scope, the description, how to set it. */
@@ -361,15 +354,7 @@ function numberOf(render: Render, typed: string): number {
   if (render === 'dollars') t = t.replace(/^\$/, '').replace(/\s*usd$/, '')
   if (render === 'minutes') t = t.replace(/\s*(min|mins|minutes|m)$/, '')
   if (render === 'hours') t = t.replace(/\s*(h|hr|hrs|hours)$/, '')
-  let scale = 1
-  if (render === 'tokens') {
-    const m = /^(.*?)\s*([km])$/.exec(t)
-    if (m) {
-      t = m[1] as string
-      scale = m[2] === 'k' ? 1000 : 1_000_000
-    }
-  }
-  return t === '' ? Number.NaN : Number(t) * scale
+  return t === '' ? Number.NaN : Number(t)
 }
 
 /** A map typed as JSON, or as `key=value, key→value` pairs (gate commands separated by `;`). */
@@ -421,9 +406,9 @@ export function valueFor(field: string, typed: string, forRepoFile = false): { v
     const p = parseTyped(field, 'choice', e.choices, typed)
     if ('error' in p) return p
     value = p.value
-  } else if (['count', 'minutes', 'hours', 'dollars', 'tokens'].includes(r)) {
+  } else if (['count', 'minutes', 'hours', 'dollars'].includes(r)) {
     const n = numberOf(r, typed)
-    if (!Number.isFinite(n)) return { error: `${field} takes a number${r === 'minutes' ? ' of minutes' : r === 'hours' ? ' of hours' : r === 'dollars' ? ' of dollars (0 = no cap)' : r === 'tokens' ? ' of tokens (200K, 1M)' : ''}, not ${JSON.stringify(typed.trim())}; ${POINT} ${field}` }
+    if (!Number.isFinite(n)) return { error: `${field} takes a number${r === 'minutes' ? ' of minutes' : r === 'hours' ? ' of hours' : r === 'dollars' ? ' of dollars (0 = no cap)' : ''}, not ${JSON.stringify(typed.trim())}; ${POINT} ${field}` }
     value = n
   } else if (r === 'map' || r === 'dollarMap' || r === 'countMap' || r === 'effortMap' || r === 'gates') {
     const m = mapOf(r, typed)

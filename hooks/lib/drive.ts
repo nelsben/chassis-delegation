@@ -310,14 +310,14 @@ export function nudgeMove(command: string, resources: readonly string[] = [], wa
  */
 export function driveStep(
   w: Watch,
-  i: { command: string; context: number; threshold: number; model?: string; enabled: boolean; resources?: readonly string[]; waitingOnWorker?: boolean },
+  i: { command: string; context: number; threshold: number; model?: string; resources?: readonly string[]; waitingOnWorker?: boolean },
 ): { state: Watch; row?: string } {
   const key = commandKey(i.command)
   const prev = w.runs?.[key]
   const count = (prev ? prev.count : w.commands.filter(c => c === key).length) + 1
   const state: Watch = { commands: [...w.commands, key], warned: w.warned, runs: { ...(w.runs ?? {}), [key]: { count, ...(prev?.out !== undefined ? { out: prev.out, len: prev.len } : {}) } } }
   const poll = isPoll(i.command)
-  if (!i.enabled || w.warned || i.context < i.threshold || !(count >= 3 || poll)) return { state }
+  if (w.warned || i.context < i.threshold || !(count >= 3 || poll)) return { state }
   const price = priceFor(i.model)
   const cost = price ? ` (about $${usdOf({ in: 0, out: 0, cacheRead: i.context, cacheWrite: 0 }, price).toFixed(2)} a call at that context on ${i.model})` : ''
   const what = poll && count < 3 ? `polled with "${key}"` : `ran "${key}" ${count} times this turn`
@@ -331,8 +331,8 @@ export const FRESH_SESSION_TOKENS = 400_000
 
 const kText = (n: number): string => `${Math.round(n / 1000)}K`
 
-/** At or above `threshold` the row that says a fresh session is cheaper; none below it, or when `threshold` is 0 (off). */
+/** At or above `threshold` the row that says a fresh session is cheaper; none below it. */
 export function freshSessionRow(context: number, threshold: number): string | undefined {
-  if (!(threshold > 0) || context < threshold) return undefined
-  return `chassis-delegation: brain context ${kText(context)} (freshSessionTokens ${kText(threshold)}): start a fresh session at the next phase boundary; cards, the ledger and lessons carry over`
+  if (context < threshold) return undefined
+  return `chassis-delegation: brain context ${kText(context)} (threshold ${kText(threshold)}): start a fresh session at the next phase boundary; cards, the ledger and lessons carry over`
 }

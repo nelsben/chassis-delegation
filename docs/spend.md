@@ -54,9 +54,8 @@ A worker takes the build, run and poll loop from a fresh, small context. `resour
 | A hand-back | n/a | n/a | A turn carrying the report line goes to the verifier, whatever it cost. | n/a |
 | `effortByTier` | A worker's effort | economy `low`, standard `medium`, frontier `high` | Each step is rewritten. A card's `effort:` (`low` to `max`) wins; `0` or empty keeps the engine's. Brain and ad hoc steps are untouched. The started row names it: `· effort high`. | itself, card `effort:` |
 | `delegateOnly` | The brain's source edits | `warn` | Warn or deny, above | itself |
-| `driveWarn` | Brain runs the same command a third time (leading `NAME=value` assignments and `cd <dir> &&` ignored; a repeat whose output changed does not count) or polls a job | `true` | One row a turn with the dollars per call, past `driveWarnTokens` | itself |
-| `driveWarnTokens` | Context at which `driveWarn` can fire | `200K` | n/a | itself |
-| `freshSessionTokens` | The brain's context | `400K`; `0` = off | One row, once a session: start a fresh session at the next phase boundary | `freshSessionTokens` |
+| Repeat-command row | Brain runs the same command a third time (leading `NAME=value` assignments and `cd <dir> &&` ignored; a repeat whose output changed does not count) or polls a job, at a brain context of 200K or more | always on | One row a turn with the dollars per call | n/a |
+| Fresh-session row | The brain's context | `400K` | One row, once a session: start a fresh session at the next phase boundary | n/a |
 
 The mod reads a worker's cost from its `turn.complete` events and acts on its next tool call (given the running turn's `agentId`, it also calls `$.turn.abort`).
 The band and `/delegation` show each live worker's cost so far: `(2 live: BE-310 $3.10, BE-314 $1.20)`. The host status line is retired.
