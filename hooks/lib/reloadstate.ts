@@ -1,11 +1,10 @@
 // MOD-454: the mod's held state across a plugin reload. A reload runs `register` and `session.start` again, so the module
 // variables start over; the snapshot keeps the ones a reload must not lose. Pure: no `$`, so register.ts does the store calls.
 
-import type { ReloadSnapshot as StoredSnapshot } from '../types'
+import type { ReloadSnapshot } from '../types'
 import type { WaitState } from './waitstate'
 
-// MOD-569: the snapshot with the said set (hooks/types is read-only to this card; the stored type is the base).
-export type ReloadSnapshot = StoredSnapshot & { waitSaid?: string[] }
+export type { ReloadSnapshot }
 
 type ReloadWake = ReloadSnapshot['wakes'][number]
 
