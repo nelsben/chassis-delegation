@@ -351,7 +351,7 @@ resets <time>]; dispatch it when the limit resets`.
 `next=resume agent=<id>` means SendMessage the worker the claim lines. A later failure advises a respawn, whose verdict
 carries the spawn block for the brain to make. A refute on `sha`, `gate` or `red`, or a confirmed `gate=fail`, goes one
 tier up; a first failed claim of `scope`, `files`, `branch` or `pr` holds the tier (`(held: a scope refute)`), and a
-no-report always stays. `autoEscalate` performs a resume, never a spawn.
+no-report always stays. Where the repo file's `early` names `modResume`, the mod sends the first resume itself for a refute on the gate, the red test or the sha and for a prove verdict; it never spawns.
 
 The brain may resume a consistent or unverified worker when the diff shows a problem: a hand-back at a new sha is the
 next attempt (kind `resume`), judged even past the budget; at the same sha nothing changes.

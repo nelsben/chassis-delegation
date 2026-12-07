@@ -8,12 +8,6 @@
   "repository": "https://github.com/nelsben/chassis-delegation",
   "types": "./hooks/types/index.d.ts",
   "userConfig": {
-    "autoEscalate": {
-      "type": "boolean",
-      "title": "Auto-escalate",
-      "description": "On a failing verdict, resume the worker (first failure) without asking; a second failure prints the next spawn block (one tier up) for the brain to make, as the mod no longer spawns workers itself",
-      "default": false
-    },
     "applyAmends": {
       "type": "boolean",
       "title": "Apply hand-back amends",

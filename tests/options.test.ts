@@ -251,14 +251,16 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     expect(w.files.has(DEFAULT_BRIEF)).toBe(true)
   })
 
-  test('autoEscalate: on sends a refuted worker straight back in', async ($, on) => {
+  // MOD-550: the option left the mod; a user options value that still sets it is ignored (no error, no warning, nothing sent)
+  test('a user options value autoEscalate set to true, with no early list, loads with no error and a verdict refuted on the gate sends the worker nothing', { options: { autoEscalate: true, verdictVerbosity: 'full' } }, async ($, on) => {
     const w = handBackWorld(on)
     await $.session.start(sessionStart)
-    await set($, 'autoEscalate', 'on')
     await handBack($)
-    expect(w.sent).toHaveLength(1)
-    expect(w.sent[0]?.to).toBe('agent-4')
-    expect(records(w, 'T-4').map(r => r.kind)).toEqual(['spawn', 'resume'])
+    expect(w.sent).toHaveLength(0)
+    expect(records(w, 'T-4').map(r => r.kind)).toEqual(['spawn'])
+    expect(rowsOf(w).join('\n')).toContain('verdict=refuted')
+    expect(delivered(w)).not.toContain('resumed')
+    expect(delivered(w)).not.toContain('autoEscalate')
   })
 
   // ---- Checking the work ----

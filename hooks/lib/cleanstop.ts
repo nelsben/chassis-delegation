@@ -93,7 +93,7 @@ export const MOD_FINDINGS_ASK =
 /** MOD-32: a refute later re-judged consistent at the same sha is the verifier's or the gate's fault, not a win. */
 export const FALSE_REFUTE_ASK = 'A verdict fact that says a refute was then re-judged consistent at the same sha is a false refute: file it as a went_wrong for the verifier or the gate, never a went_well.'
 
-/** MOD-32: said when a clean check lets the debrief agent mark its watermark; the mod sends it, the way autoEscalate resumes a worker. */
+/** MOD-32: said when a clean check lets the debrief agent mark its watermark; the mod sends it, the way the mod's own resume reaches a worker. */
 export const MARK_WATERMARK_MESSAGE = 'debrief check: clean. Mark your watermark now, as your instructions say, and stop.'
 
 export const FACTS_AT_ASK = 'A fact line that starts with a kind and an ISO time (`denial <ISO time>: …`) happened at that time: cite that time as `at` for the corrections, tool_denials or outcomes entry you take from it.'

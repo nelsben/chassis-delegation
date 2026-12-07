@@ -123,7 +123,6 @@ export type SpawnRecord = {
 }
 
 export type Config = {
-  autoEscalate: boolean
   /** MOD-287: off, suggest or require: how a card with no issue is matched against the planned tasks. */
   issueMatch: IssueMatchMode
   /** MOD-359: off, hint or require: what a card with no issue gets. */

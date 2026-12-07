@@ -1,7 +1,7 @@
 // MOD-415: a fourth reviewer label, misreported: the work is right, a statement about it is wrong. Pure.
 import { readFileSync } from 'node:fs'
 import { test, expect, describe } from './kit.mjs'
-import { parseReviewBlock, reviewRows, refutedRows, misreportedRows, reviewAdvice, reviewClause, reviewVerdictLine, reviewResumeText, reviewPlan } from '../../hooks/lib/review.ts'
+import { parseReviewBlock, reviewRows, refutedRows, misreportedRows, reviewAdvice, reviewClause, reviewVerdictLine, reviewPlan } from '../../hooks/lib/review.ts'
 
 const read = p => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
 const BASE = { task: 'T-4', confirmed: 3, refuted: 0, unverifiable: 1 }
@@ -59,24 +59,6 @@ describe('MOD-415: the clause and the verdict line', () => {
     expect(v(BASE)).toBe('chassis-delegation: review task=T-4 attempt=1/3 confirmed=3 refuted=0 unverifiable=1 next=accept')
     expect(v({ ...BASE, misreported: 0 })).toBe(v(BASE))
     expect(v({ ...BASE, misreported: 2 })).toBe('chassis-delegation: review task=T-4 attempt=1/3 confirmed=3 refuted=0 unverifiable=1 misreported=2 next=accept')
-  })
-})
-
-describe('MOD-415: the resume text', () => {
-  const rows = ['refuted: the gate passes — exit 1']
-  const mis = ['misreported: 4 files — it is 5']
-  const line = 'These statements in your hand-back were wrong though the work there is right; change nothing in the work for them and state them correctly in your next hand-back:'
-  test('with misreported rows: the line and the rows after the refuted rows, before the closing line', () => {
-    const t = reviewResumeText({ label: 'T-4', attempt: 1, budget: 3, refuted: rows, said: 's', misreported: mis })
-    const lines = t.split('\n')
-    expect(lines.indexOf(rows[0])).toBeLessThan(lines.indexOf(line))
-    expect(lines.indexOf(line) + 1).toBe(lines.indexOf(mis[0]))
-    expect(lines.indexOf(mis[0])).toBeLessThan(lines.findIndex(l => l.startsWith('Fix what is wrong')))
-  })
-  test('with none it equals today\'s text', () => {
-    const today = reviewResumeText({ label: 'T-4', attempt: 1, budget: 3, refuted: rows, said: 's' })
-    expect(reviewResumeText({ label: 'T-4', attempt: 1, budget: 3, refuted: rows, said: 's', misreported: [] })).toBe(today)
-    expect(today.includes('These statements')).toBe(false)
   })
 })
 

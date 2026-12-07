@@ -358,7 +358,7 @@ describe('MOD-21: an optional reviewer stage after a consistent verdict', () => 
       expect(row).not.toContain('a/x.ts gains the parser')
       expect(row).not.toContain('next=accept')
       expect(kinds(w, 'review')[0]).toMatchObject({ verdict: 'reviewed', review: { confirmed: 1, refuted: 1, unverifiable: 0 } })
-      expect(w.sent).toHaveLength(0) // advice only, as every resume is without autoEscalate
+      expect(w.sent).toHaveLength(0) // a review refute always goes to the main assistant: advice only
       expect(recentOf(w).at(-1)?.owed).toBe('T-4: resume agent=agent-4')
     })
 
@@ -376,19 +376,20 @@ describe('MOD-21: an optional reviewer stage after a consistent verdict', () => 
       expect([...kinds(w, 'spawn'), ...kinds(w, 'resume')].map(r => [r.attempt, r.kind, r.lineage])).toEqual([[1, 'spawn', 1], [2, 'resume', 1]])
     })
 
-    test('autoEscalate: the mod sends the worker the refuted rows itself', { options: { review: 'on', autoEscalate: true, ...FULL } }, async ($, on) => {
+    test('a review refute sends the worker nothing: the row carries the advice and the owed row, and no resume is recorded (MOD-550)', { options: { review: 'on', ...FULL } }, async ($, on) => {
       const { w, row } = await reviewed($, on, REVIEW_REFUTED)
-      expect(row).toContain('next=resumed agent=agent-4 (autoEscalate)')
-      expect(w.sent).toHaveLength(1)
-      expect(w.sent[0]?.to).toBe('agent-4')
-      expect(w.sent[0]?.text).toContain('refuted: the gate passes — ran npx prettier --check a/x.ts, exit 1')
-      expect(w.sent[0]?.text).not.toContain('a/x.ts gains the parser')
-      expect(w.sent[0]?.text).toContain('[[report v=1')
-      expect(kinds(w, 'resume')).toEqual([expect.objectContaining({ attempt: 2, kind: 'resume', lineage: 1, agentId: 'agent-4' })])
+      expect(row).toContain('next=resume agent=agent-4 — SendMessage it the refuted rows below')
+      expect(row).not.toContain('resumed')
+      expect(w.sent).toHaveLength(0)
+      expect(recentOf(w).at(-1)?.owed).toBe('T-4: resume agent=agent-4')
+      expect(kinds(w, 'resume')).toHaveLength(0)
     })
 
-    test('a worker that hands back again is reviewed again: the second consistent verdict prints a new block for the new sha', { options: { review: 'on', autoEscalate: true, ...FULL } }, async ($, on) => {
+    test('a worker that hands back again is reviewed again: the second consistent verdict prints a new block for the new sha', { options: { review: 'on', ...FULL } }, async ($, on) => {
       const { w } = await reviewed($, on, REVIEW_REFUTED)
+      // the main assistant sends the resume the row advises (the refuted rows)
+      const sent = (await $.session.send({ to: 'agent-4', text: 'refuted: the gate passes — ran npx prettier --check a/x.ts, exit 1', origin: { kind: 'model' } } as never)) as { isDelivered?: boolean }
+      expect(sent.isDelivered).toBe(true)
       await $.turn.complete(turnInput('agent-4', 'Fixed the gate. The prettier check on a/x.ts now passes.\n' + REPORT('5678abcd')))
       expect(delivered(w)).toContain('chassis-delegation: verdict=consistent task=T-4 attempt=2/2')
       expect(delivered(w)).toContain('[[review-of v=1 task=T-4 subtask=main attempt=2 worker=agent-4 sha=5678abcd]]')

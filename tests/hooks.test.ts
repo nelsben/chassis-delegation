@@ -9,6 +9,8 @@ import { MAP_CAPS, addBounded, setBounded } from '../hooks/lib/cut'
 // GH-106: /dispatch writes the tier's ceiling (frontier: $15) into the header
 const FIXTURE_HEADER = PLAIN_HEADER.replace(' budget=', ' spend=25 budget=')
 
+// MOD-550: the repo file that names modResume, the one switch of the mod's own resume
+const MOD_RESUME = { [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ early: ['modResume'] }) }
 // MOD-117: a local card's records sit under its repo's key
 const records = (w: { store: Map<string, unknown> }, task: string) => (w.store.get(`delegation.tasks.${task.includes('@') ? task : `${task}@${ROOT}`}`) ?? []) as Record<string, unknown>[]
 const argvs = (w: { runs: { argv: string[] }[] }) => w.runs.map(r => r.argv)
@@ -246,11 +248,11 @@ describe('tool.call on Agent: report capture and verify', () => {
     expect(delivered(w)).toContain('chassis-delegation: verdict=unverified task=T-4')
   })
 
-  test('background worker, autoEscalate: first failure resumes it, the second advises a respawn one tier up (MOD-12: the brain makes it)', { options: { verdictVerbosity: 'full', autoEscalate: true, ...GM } }, async ($, on) => {
-    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: nativeRun(), agentId: 'agent-4' })
+  test('background worker, modResume named: first failure resumes it, the second advises a respawn one tier up (MOD-12: the brain makes it)', { options: { verdictVerbosity: 'full', ...GM } }, async ($, on) => {
+    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody', ...MOD_RESUME }, run: nativeRun(), agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT('1234abcd')))
-    expect(delivered(w)).toContain('chassis-delegation: verdict=refuted task=T-4 attempt=1/3 usd=~0.00 model=claude-sonnet-5-5 next=resumed agent=agent-4 (autoEscalate)')
+    expect(delivered(w)).toContain('chassis-delegation: verdict=refuted task=T-4 attempt=1/3 usd=~0.00 model=claude-sonnet-5-5 next=resumed by the mod agent=agent-4')
     expect(w.sent).toHaveLength(1)
     expect(w.sent[0]?.to).toBe('agent-4') // the engine spells { agentId } as the id
     expect(w.sent[0]?.text).toContain(RED)
@@ -275,11 +277,11 @@ describe('tool.call on Agent: report capture and verify', () => {
   const rows = (w: { appended: { type: string; text: string }[]; logs: string[] }) =>
     [...w.appended.filter(a => a.type === 'user').map(a => ({ text: a.text })), ...w.logs.map(text => ({ text }))].filter(r => r.text.startsWith('chassis-delegation: verdict='))
 
-  test('a hand-back amend is appended to the brief before verify, once; the row says amended', { options: { verdictVerbosity: 'full', autoEscalate: true, ...GM } }, async ($, on) => {
+  test('a hand-back amend is appended to the brief before verify, once; the row says amended', { options: { verdictVerbosity: 'full', ...GM } }, async ($, on) => {
     const atVerify: (string | undefined)[] = []
     const run = nativeRun()
     const w = world(on, {
-      files: { [BRIEF]: HEADER + '\nbody' },
+      files: { [BRIEF]: HEADER + '\nbody', ...MOD_RESUME },
       agentId: 'agent-4',
       run: argv => {
         if (isVerifyStart(argv)) atVerify.push(w.files.get(BRIEF))
@@ -294,7 +296,7 @@ describe('tool.call on Agent: report capture and verify', () => {
     expect(rows(w)[0]?.text.split('\n')[1]).toBe(AMENDED)
     // the verifier discloses the amendment it applied
     expect(rows(w)[0]?.text).toContain('amendment: #1 scope+=scripts/ci/owned-paths-selftest.sh')
-    // autoEscalate resumed it; the same hand-back on attempt 2 leaves the brief as it was
+    // the mod resumed it (modResume); the same hand-back on attempt 2 leaves the brief as it was
     await $.turn.complete(turnInput('agent-4', handback))
     expect(w.files.get(BRIEF)).toBe(HEADER + '\nbody\n' + AMEND + '\n')
     expect(verifyStarts(w)).toHaveLength(2)
@@ -553,12 +555,12 @@ describe('tool.call on Agent: report capture and verify', () => {
     expect(records(w, 'T-4')[0]).toMatchObject({ verdict: 'consistent' })
   })
 
-  test('GH-2: a resumed run that hands back nothing is not judged on the run before it', { options: { verdictVerbosity: 'full', autoEscalate: true, ...GM } }, async ($, on) => {
+  test('GH-2: a resumed run that hands back nothing is not judged on the run before it', { options: { verdictVerbosity: 'full', ...GM } }, async ($, on) => {
     const first = handedBack('Done.\n' + REPORT('1234abcd'))
-    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: nativeRun(), agentId: 'agent-4', transcripts: { 'agent-4': first } })
+    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody', ...MOD_RESUME }, run: nativeRun(), agentId: 'agent-4', transcripts: { 'agent-4': first } })
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
     await $.turn.complete(turnInput('agent-4', 'Handed back.'))
-    expect(rows(w)[0]?.text).toContain('verdict=refuted task=T-4 attempt=1/3') // the gate is red; autoEscalate resumes it
+    expect(rows(w)[0]?.text).toContain('verdict=refuted task=T-4 attempt=1/3') // the gate is red; the mod resumes it (modResume)
     expect(w.sent).toHaveLength(1)
     // the resume is the next prompt of the same transcript; this run ends on text alone
     w.transcripts.set('agent-4', [...first, { role: 'user', text: String(w.sent[0]?.text), toolUses: [] }, { role: 'assistant', text: 'Still on it.', toolUses: [] }])
@@ -603,18 +605,18 @@ describe('GH-20: the report names its red evidence (red=) and the verifier reads
     expect(records(w, 'T-4')[0]?.redHash).toBeUndefined()
   })
 
-  test("a resume that re-uses attempt 1's held bytes is held on red (one proof per task, MOD-1)", { options: { verdictVerbosity: 'full', autoEscalate: true, ...GM } }, async ($, on) => {
+  test("a resume that re-uses attempt 1's held bytes is held on red (one proof per task, MOD-1)", { options: { verdictVerbosity: 'full', ...GM } }, async ($, on) => {
     let gate = 1
     const repo = nativeRun({ gate: 0 })
     const w = world(on, {
-      files: { [BRIEF]: HEADER + '\nbody', [`${WT}/${RED_1}`]: RED_TEXT },
+      files: { [BRIEF]: HEADER + '\nbody', [`${WT}/${RED_1}`]: RED_TEXT, ...MOD_RESUME },
       dirs: { [WT]: [] },
       run: argv => (argv[0] === 'npx' ? { exitCode: gate, stdout: gate ? 'a/x.ts: not formatted\n' : '' } : repo(argv)),
       agentId: 'agent-4',
     })
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.`, cwd: WT }))
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT('1234abcd', RED_1)))
-    expect(rows(w)[0]).toContain('verdict=refuted task=T-4 attempt=1/3') // the gate is red; autoEscalate resumes it
+    expect(rows(w)[0]).toContain('verdict=refuted task=T-4 attempt=1/3') // the gate is red; the mod resumes it (modResume)
     expect(rows(w)[0]).toContain('claim red: held — .delegation/T-4/red-1.txt')
     // attempt 2: the gate is green now, but its "new" red file is attempt 1's bytes again
     gate = 0
