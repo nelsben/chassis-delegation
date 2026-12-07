@@ -52,6 +52,17 @@ Run `claude plugin validate .`, the node suite and `node bin/typecheck.mjs .` in
 - Only hooks/types/index.d.ts and hooks/lib/reloadstate.ts change.
 - validate, the node suite and the typecheck are green.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 4 s · verify pass reused at merge
+- Gate node: pass · 2842 pass, 0 fail, 1560 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - none beyond the gate
+
 ## Review
 
 Brain review (Opus 5.5): hooks/types ReloadSnapshot gains waitSaid?: string[] as its last member with the MOD-569 comment; reloadstate.ts imports the type and re-exports it, the widening alias gone; register.ts unchanged. Two files, both in scope. One Haiku attempt; review 8 confirmed, 2 unverifiable (the worker's own run history), none refuted. Gates: validate 0, node 2842, typecheck 0.
