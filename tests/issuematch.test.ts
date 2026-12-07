@@ -1,4 +1,4 @@
-// MOD-287: the card tool names the planned task a card with no issue overlaps (suggest), and refuses it under issueMatch require.
+// MOD-287, MOD-587: the card tool names the planned task a card with no issue overlaps, and a strict repo refuses it.
 import { expect, describe } from 'claude-code/testing'
 import { test, world, sessionStart, ROOT, SCRATCH } from './harness'
 
@@ -7,6 +7,7 @@ const LANDED = `${ROOT}/.delegation/landed`
 const CARD_FOLDER = `${ROOT}/agents/tasks`
 const resultText = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
 const landed = ['Export drops a row.', '', '## Scope', '', '```scope', 'src/export/a.ts', '```', '', 'type: task', 'parent: #9', 'issue: #12 https://github.com/acme/widgets/issues/12', ''].join('\n')
+const REFUSAL = 'this card names no issue and this repo is strict; file one with the land tool and pass issue: <n>'
 const given = {
   title: 'Fix the export row drop',
   why: 'Rows go missing on export.',
@@ -29,15 +30,15 @@ describe('MOD-287: the card tool and a planned task', () => {
     expect(w.spawns).toHaveLength(0)
   })
 
-  test('under issueMatch require the card tool refuses a card with no issue and writes nothing', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
+  test('in a strict repo the card tool refuses a card with no issue, lists the planned task under the refusal and writes nothing', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = world(on, {
-      files: { [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ gateMap: { test: 'npm test' }, issueMatch: 'require' }), [`${LANDED}/export-drops-a-row.md`]: landed },
+      files: { [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ gateMap: { test: 'npm test' }, rules: 'strict' }), [`${LANDED}/export-drops-a-row.md`]: landed },
       dirs: { [CARD_FOLDER]: ['README.md'], [LANDED]: ['export-drops-a-row.md'] },
       store: { 'delegation.agentTypes': ['general-purpose'] },
     })
     await $.session.start(sessionStart)
     const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
-    expect(out).toBe('card refused: planned task #12 "export drops a row" (under #9) overlaps this scope; pass issue: 12 (or set issueMatch suggest)')
+    expect(out).toBe(`card refused: ${REFUSAL}\nplanned task #12 "export drops a row" (under #9) overlaps this scope; pass issue: 12, parent: 9`)
     expect(w.files.has(`${CARD_FOLDER}/OPS-1-fix-the-export-row-drop.md`)).toBe(false)
   })
 })
@@ -56,9 +57,9 @@ const stateOf = (states: Record<number, string>) => (argv: string[]) => {
   const n = Number(argv[3])
   return n in states ? { exitCode: 0, stdout: JSON.stringify({ number: n, title: `T${n}`, state: states[n] }) } : { exitCode: 1, stdout: '', stderr: 'no such issue' }
 }
-const cardRun = (on: never, files: Record<string, string>, run: (argv: string[]) => unknown, require = false) =>
+const cardRun = (on: never, files: Record<string, string>, run: (argv: string[]) => unknown, strict = false) =>
   world(on, {
-    files: { [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ gateMap: { test: 'npm test' }, ...(require ? { issueMatch: 'require' } : {}) }), ...GIT_CFG, ...files },
+    files: { [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ gateMap: { test: 'npm test' }, ...(strict ? { rules: 'strict' } : {}) }), ...GIT_CFG, ...files },
     dirs: { [CARD_FOLDER]: ['README.md'], [LANDED]: Object.keys(files).filter(f => f.startsWith(LANDED)).map(f => f.slice(LANDED.length + 1)) },
     store: { 'delegation.agentTypes': ['general-purpose'] },
     run: run as never,
@@ -89,12 +90,12 @@ describe('MOD-339: a closed planned task is never suggested', () => {
     expect(out).toContain('planned task #12 "export task" overlaps this scope; pass issue: 12')
   })
 
-  test('under issueMatch require a card whose only candidate is closed is written, not refused', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
+  test('in a strict repo a card whose only candidate is closed is refused with the refusal line alone', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = cardRun(on as never, planned([[75, ['src/export/a.ts']]]), stateOf({ 75: 'CLOSED' }), true)
     await $.session.start(sessionStart)
     const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
-    expect(out).not.toContain('card refused')
-    expect(w.files.has(`${CARD_FOLDER}/OPS-1-fix-the-export-row-drop.md`)).toBe(true)
+    expect(out).toBe(`card refused: ${REFUSAL}`)
+    expect(w.files.has(`${CARD_FOLDER}/OPS-1-fix-the-export-row-drop.md`)).toBe(false)
   })
 
   test('a card whose scope overlaps no planned task runs no gh issue view', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
@@ -129,15 +130,14 @@ describe('MOD-350: an issue state read for the match is remembered', () => {
   })
 })
 
-// MOD-359: issueLink: a card with no issue gets a note (hint, the default) or is refused (require); release cards are exempt.
-describe('MOD-359: issueLink in the card tool and dispatch', () => {
-  const HINT = 'note: this card names no issue; pass issue: <n> so the Work view lists it under its parent (file one with the land tool, or set issueLink off)'
-  const REFUSAL = 'this card names no issue (issueLink require); file one with the land tool and pass issue: <n>, or set issueLink hint'
+// MOD-359, MOD-587: a card with no issue gets a note (a loose repo) or is refused (a strict one); release cards are exempt.
+describe('MOD-359, MOD-587: a card with no issue in the card tool and dispatch', () => {
+  const HINT = 'note: this card names no issue; pass issue: <n> so the Work view lists it under its parent (file one with the land tool)'
   const DISPATCH = 'mcp__chassis-delegation__dispatch'
   const FILE = `${CARD_FOLDER}/OPS-1-fix-the-export-row-drop.md`
-  const linkWorld = (on: never, link: string | undefined, files: Record<string, string> = {}) =>
+  const linkWorld = (on: never, rules: 'strict' | undefined, files: Record<string, string> = {}) =>
     world(on, {
-      files: { [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ gateMap: { test: 'npm test' }, ...(link !== undefined ? { issueLink: link } : {}) }), ...files },
+      files: { [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ gateMap: { test: 'npm test' }, ...(rules !== undefined ? { rules } : {}) }), ...files },
       dirs: { [CARD_FOLDER]: ['README.md', ...Object.keys(files).map(f => f.slice(CARD_FOLDER.length + 1))] },
       store: { 'delegation.agentTypes': ['general-purpose'] },
     })
@@ -146,7 +146,7 @@ describe('MOD-359: issueLink in the card tool and dispatch', () => {
   const BOARD = `${CARD_FOLDER}/OPS-9-the-ninth.md`
   const O = { options: { briefDir: `${SCRATCH}/briefs` } }
 
-  test('under the default a card with no issue is written and the reply carries the note once', O, async ($, on) => {
+  test('in a loose repo a card with no issue is written and the reply carries the note once', O, async ($, on) => {
     const w = linkWorld(on as never, undefined)
     await $.session.start(sessionStart)
     const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
@@ -162,15 +162,15 @@ describe('MOD-359: issueLink in the card tool and dispatch', () => {
     expect(out).not.toContain('names no issue')
   })
 
-  test('under require the card tool refuses a card with no issue and writes nothing', O, async ($, on) => {
-    const w = linkWorld(on as never, 'require')
+  test('in a strict repo the card tool refuses a card with no issue and writes nothing', O, async ($, on) => {
+    const w = linkWorld(on as never, 'strict')
     await $.session.start(sessionStart)
     expect(resultText(await $.tool.call({ tool: TOOL, ...given } as never))).toBe(`card refused: ${REFUSAL}`)
     expect(w.files.has(FILE)).toBe(false)
   })
 
-  test('under require a release card is written', O, async ($, on) => {
-    const w = linkWorld(on as never, 'require')
+  test('in a strict repo a release card is written', O, async ($, on) => {
+    const w = linkWorld(on as never, 'strict')
     await $.session.start(sessionStart)
     const out = resultText(await $.tool.call({ tool: TOOL, ...given, title: 'Release 9.9.9: version bumped' } as never))
     expect(out).not.toContain('card refused')
@@ -178,17 +178,17 @@ describe('MOD-359: issueLink in the card tool and dispatch', () => {
     expect(w.files.has(`${CARD_FOLDER}/OPS-1-release-9-9-9-version-bumped.md`)).toBe(true)
   })
 
-  test('under require a lanes call with in-repo scopes is refused and writes no card', O, async ($, on) => {
-    const w = linkWorld(on as never, 'require')
+  test('in a strict repo a lanes call with in-repo scopes is refused and writes no card', O, async ($, on) => {
+    const w = linkWorld(on as never, 'strict')
     await $.session.start(sessionStart)
     const { scope: _s, ...shared } = given
     const out = resultText(await $.tool.call({ tool: TOOL, ...shared, lanes: [{ title: 'Lane one', scope: ['src/a/**'] }, { title: 'Lane two', scope: ['src/b/**'] }] } as never))
-    expect(out).toBe('card refused: lanes cannot name an issue (issueLink require); cut one card per issue with issue: <n>, or set issueLink hint')
+    expect(out).toBe('card refused: lanes cannot name an issue and this repo is strict; cut one card per issue with issue: <n>')
     expect([...w.files.keys()].filter(f => f.startsWith(CARD_FOLDER))).toEqual([])
   })
 
-  test('under require a lanes call with repo none is written', O, async ($, on) => {
-    const w = linkWorld(on as never, 'require')
+  test('in a strict repo a lanes call with repo none is written', O, async ($, on) => {
+    const w = linkWorld(on as never, 'strict')
     await $.session.start(sessionStart)
     const { scope: _s, ...shared } = given
     const out = resultText(await $.tool.call({ tool: TOOL, ...shared, repo: 'none', lanes: [{ title: 'Lane one', scope: ['/tmp/a/**'] }, { title: 'Lane two', scope: ['/tmp/b/**'] }] } as never))
@@ -196,22 +196,14 @@ describe('MOD-359: issueLink in the card tool and dispatch', () => {
     expect([...w.files.keys()].filter(f => f.startsWith(CARD_FOLDER)).length).toBe(2)
   })
 
-  test('under off nothing is said', O, async ($, on) => {
-    const w = linkWorld(on as never, 'off')
-    await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
-    expect(w.files.has(FILE)).toBe(true)
-    expect(out).not.toContain('names no issue')
-  })
-
-  test('under require /dispatch refuses a board card with no issue and not one with issue: 12', O, async ($, on) => {
-    linkWorld(on as never, 'require', { [BOARD]: boardCard(false) })
+  test('in a strict repo /dispatch refuses a board card with no issue and not one with issue: 12', O, async ($, on) => {
+    linkWorld(on as never, 'strict', { [BOARD]: boardCard(false) })
     await $.session.start(sessionStart)
     expect(resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))).toBe(`/dispatch OPS-9: refused — ${REFUSAL}`)
   })
 
-  test('under require /dispatch of a board card with issue: 12 is not refused and has no note', O, async ($, on) => {
-    linkWorld(on as never, 'require', { [BOARD]: boardCard(true) })
+  test('in a strict repo /dispatch of a board card with issue: 12 is not refused and has no note', O, async ($, on) => {
+    linkWorld(on as never, 'strict', { [BOARD]: boardCard(true) })
     await $.session.start(sessionStart)
     const out = resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))
     expect(out).not.toContain('refused')
@@ -229,9 +221,43 @@ describe('MOD-359: issueLink in the card tool and dispatch', () => {
     expect(out).toContain('planned task #12 "export drops a row" (under #9) overlaps this scope; pass issue: 12, parent: 9')
   })
 
-  test('under the default the dispatch dry run prints the note for a board card with no issue', O, async ($, on) => {
+  test('in a loose repo the dispatch dry run prints the note for a board card with no issue', O, async ($, on) => {
     linkWorld(on as never, undefined, { [BOARD]: boardCard(false) })
     await $.session.start(sessionStart)
     expect(resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))).toContain(HINT)
+  })
+})
+
+// MOD-587: the strict and loose cases at dispatch's dry run, and the loose note at both doors, with the repo file as it is read.
+describe('MOD-587: strict and loose, the planned-task lines and the note', () => {
+  const DISPATCH = 'mcp__chassis-delegation__dispatch'
+  const BOARD = `${CARD_FOLDER}/OPS-9-the-ninth.md`
+  const NOTE = 'note: this card names no issue; pass issue: <n> so the Work view lists it under its parent (file one with the land tool)'
+  const O = { options: { briefDir: `${SCRATCH}/briefs` } }
+  const boardCard = ['---', 'id: OPS-9', 'title: The ninth', 'domain: ops', 'tier: standard', 'status: queued', 'scope: [src/export/**]', 'forbid: []', 'red_test: none', 'gate: test', 'budget: 2-attempts', '---', '## Why', '', 'A card.', ''].join('\n')
+  const repoWorld = (on: never, repoFile: object, files: Record<string, string> = {}) =>
+    world(on, {
+      files: { [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ gateMap: { test: 'npm test' }, ...repoFile }), [BOARD]: boardCard, ...files },
+      dirs: { [CARD_FOLDER]: ['README.md', 'OPS-9-the-ninth.md'], [LANDED]: Object.keys(files).map(f => f.slice(LANDED.length + 1)) },
+      store: { 'delegation.agentTypes': ['general-purpose'] },
+    })
+
+  test('in a strict repo the dispatch dry run refuses a board card with no issue: the refusal line, then the planned task line', O, async ($, on) => {
+    repoWorld(on as never, { rules: 'strict' }, { [`${LANDED}/export-drops-a-row.md`]: landed })
+    await $.session.start(sessionStart)
+    expect(resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))).toBe(
+      `/dispatch OPS-9: refused — ${REFUSAL}\nplanned task #12 "export drops a row" (under #9) overlaps this scope; pass issue: 12, parent: 9`,
+    )
+  })
+
+  test('in a repo with no rules a card with no issue is written with the note, and the dispatch dry run carries it', O, async ($, on) => {
+    const w = repoWorld(on as never, {})
+    await $.session.start(sessionStart)
+    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    expect([...w.files.keys()].filter(f => f.startsWith(`${CARD_FOLDER}/OPS-`) && f !== BOARD && f.endsWith('-fix-the-export-row-drop.md'))).toHaveLength(1)
+    expect(out).toContain(NOTE)
+    const dry = resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))
+    expect(dry).not.toContain('refused')
+    expect(dry).toContain(NOTE)
   })
 })

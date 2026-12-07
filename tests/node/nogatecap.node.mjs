@@ -16,8 +16,9 @@ describe('MOD-571: no gate cap', () => {
     expect(TABLE_FIELDS.includes('maxConcurrentGates')).toBe(false)
     expect(CONFIG_TABLE.maxConcurrentGates).toBeUndefined()
   })
-  test('RETIRED_REPO_KEYS ends with maxConcurrentGates', () => {
-    expect(RETIRED_REPO_KEYS[RETIRED_REPO_KEYS.length - 1]).toBe('maxConcurrentGates')
+  test('RETIRED_REPO_KEYS ends with issueMatch, with maxConcurrentGates just before it', () => {
+    expect(RETIRED_REPO_KEYS[RETIRED_REPO_KEYS.length - 1]).toBe('issueMatch')
+    expect(RETIRED_REPO_KEYS[RETIRED_REPO_KEYS.length - 2]).toBe('maxConcurrentGates')
   })
   test('a repo file that still sets the key, with any value, gets no error and the value is ignored', () => {
     for (const v of [2, 17]) {

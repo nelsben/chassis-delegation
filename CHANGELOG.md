@@ -6,6 +6,10 @@
 
 - **A repo is strict or loose.** The repo file takes `"rules": "strict"` or `"rules": "loose"`; unset is loose. `/delegation setup --strict` writes it, and setup's report says which the repo is. Only the person makes a repo loose (`/delegation setup --loose`); the setup tool can make a repo strict only. No rule reads it yet; each rule that is tighter in a strict repo is named here when it arrives. (MOD-586, #885)
 
+### Changed
+
+- **A card with no issue is refused in a strict repo, and the `issueLink` and `issueMatch` options are removed.** A strict repo (`"rules": "strict"` in the repo file) refuses a card that names no issue at the card tool and at dispatch, with the exemptions `issueLink: require` had, and lists the overlapping planned tasks under the refusal. A loose repo adds one note and goes on. Planned-task suggestions are printed in both. `issueLink: off` and `issueMatch: require` have no replacement. A repo file that still says `"issueLink": "require"` is not read as strict; the mod says so in one line. This repo is now strict. (MOD-587, #887)
+
 ## 0.9.83 — 2026-12-07
 
 ### Fixed

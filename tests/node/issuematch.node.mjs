@@ -78,13 +78,6 @@ describe('MOD-287: the planned-task match', () => {
     expect(suggestionLine({ number: 12, title: 'Export drops a row', type: 'task', paths: [], parent: 9 })).toBe('planned task #12 "Export drops a row" (under #9) overlaps this scope; pass issue: 12, parent: 9')
     expect(suggestionLine({ number: 12, title: 'Export drops a row', type: 'task', paths: [] })).toBe('planned task #12 "Export drops a row" overlaps this scope; pass issue: 12')
   })
-  test('issueMatch reads off, suggest or require and nothing else', async () => {
-    const { issueMatchOf } = await lib()
-    expect(issueMatchOf('require')).toBe('require')
-    expect(issueMatchOf('off')).toBe('off')
-    expect(issueMatchOf('suggest')).toBe('suggest')
-    expect(issueMatchOf('yes')).toBeUndefined()
-  })
 })
 
 // MOD-339: a plan item filed closed is never a candidate; the candidates are checked for state before one is suggested.

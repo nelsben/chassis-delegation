@@ -11,7 +11,7 @@ import type { Effective, MergeStyle, ReviewMode, ReviewSpawnMode, WorkerSpawnMod
 import type { EngineInterface } from 'claude-code'
 import type { Fallback, LedgerRow } from './storeloss'
 import type { FrictionEvent, ProposalStatus, parseProposals } from './cleanstop'
-import type { IssueLinkMode, IssueMatchMode } from './issuematch'
+import type { Rules } from './rules'
 import type { PostMode } from './findings'
 import type { RecentVerdict } from './compaction'
 import type { Spend } from './cost'
@@ -123,10 +123,8 @@ export type SpawnRecord = {
 }
 
 export type Config = {
-  /** MOD-287: off, suggest or require: how a card with no issue is matched against the planned tasks. */
-  issueMatch: IssueMatchMode
-  /** MOD-359: off, hint or require: what a card with no issue gets. */
-  issueLink: IssueLinkMode
+  /** MOD-586, MOD-587: strict or loose; a strict repo refuses a card with no issue. */
+  rules: Rules
   applyAmends: boolean
   scopeAmends: ScopeAmends
   /** MOD-192: the GitHub Project land adds issues to, `<owner>/<number>` or ''. */

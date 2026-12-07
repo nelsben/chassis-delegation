@@ -1,18 +1,24 @@
-// MOD-359: issueLink, a card with no issue gets a note or is refused (pure: the option, the exemptions, the check).
+// MOD-359, MOD-587: a card with no issue gets a note (loose) or is refused (strict) (pure: the modes, the exemptions, the check).
 import { test, expect, describe } from './kit.mjs'
 
 const lib = () => import('../../hooks/lib/issuematch.ts')
 const card = (o = {}) => ({ title: 'Export drops a row', scope: ['src/export/**'], hasIssue: false, ...o })
 
 describe('MOD-359: issueLink', () => {
-  test('issueLinkOf reads the three values, trimmed and lower-cased, and nothing else', async () => {
-    const { issueLinkOf } = await lib()
-    expect(issueLinkOf('off')).toBe('off')
-    expect(issueLinkOf(' Hint ')).toBe('hint')
-    expect(issueLinkOf('REQUIRE')).toBe('require')
-    expect(issueLinkOf('suggest')).toBeUndefined()
-    expect(issueLinkOf(3)).toBeUndefined()
-    expect(issueLinkOf(undefined)).toBeUndefined()
+  test('MOD-587: the modes are hint and require; there is no off, and the two option readers are gone', async () => {
+    const m = await lib()
+    expect(m.ISSUE_LINK_MODES).toEqual(['hint', 'require'])
+    expect(m.issueLinkOf).toBeUndefined()
+    expect(m.issueMatchOf).toBeUndefined()
+    expect(m.refusalLine).toBeUndefined()
+    expect(m.ISSUE_MATCH_MODES).toBeUndefined()
+  })
+
+  test('MOD-587: the three texts do not name the option', async () => {
+    const { ISSUE_LINK_HINT, ISSUE_LINK_REFUSAL, ISSUE_LINK_LANES_REFUSAL } = await lib()
+    expect(ISSUE_LINK_HINT).toBe('note: this card names no issue; pass issue: <n> so the Work view lists it under its parent (file one with the land tool)')
+    expect(ISSUE_LINK_REFUSAL).toBe('this card names no issue and this repo is strict; file one with the land tool and pass issue: <n>')
+    expect(ISSUE_LINK_LANES_REFUSAL).toBe('lanes cannot name an issue and this repo is strict; cut one card per issue with issue: <n>')
   })
 
   test('issueLinkExempt: repo none, an all-outside scope and a release title are exempt', async () => {
@@ -34,9 +40,8 @@ describe('MOD-359: issueLink', () => {
     expect(issueLinkExempt({ title: 'Prerelease 1.0', scope: ['a'] })).toBe(false)
   })
 
-  test('issueLinkCheck: off, an issue and an exempt card say nothing', async () => {
+  test('issueLinkCheck: an issue and an exempt card say nothing', async () => {
     const { issueLinkCheck } = await lib()
-    expect(issueLinkCheck('off', card())).toEqual({})
     expect(issueLinkCheck('require', card({ hasIssue: true }))).toEqual({})
     expect(issueLinkCheck('hint', card({ hasIssue: true }))).toEqual({})
     expect(issueLinkCheck('require', card({ title: 'Release 1.2.3: bump' }))).toEqual({})
