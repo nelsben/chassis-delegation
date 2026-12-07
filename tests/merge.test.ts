@@ -96,6 +96,7 @@ describe('MOD-75: /delegation merge <id>', () => {
       ['git', '-C', ROOT, 'status', '--porcelain'],
       ['git', '-C', ROOT, 'check-ignore', '-q', '--', `docs/cards/${CARD_NAME}`],
       ['git', '-C', ROOT, 'remote', 'get-url', 'origin'],
+      ['git', '-C', WT, 'rev-parse', '--verify', '--quiet', 'abc1234^{commit}'],
       ['git', '-C', WT, 'fetch', 'origin'],
       ['git', '-C', WT, 'rebase', 'origin/main'],
       ['git', '-C', WT, 'add', '--', `docs/cards/${CARD_NAME}`],

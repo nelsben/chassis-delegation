@@ -385,15 +385,23 @@ export function ownerRepoOf(url: string): string | undefined {
 
 // ---- the merged card ---------------------------------------------------------------------
 
-/** The card with `status: merged` in its front matter, a `## Review` section appended when one is given, and (MOD-407) a `## Testing` section directly above `## Review` (at the end with no review) when `testing` lines are given; an old `## Testing` section is replaced. */
-export function markMerged(card: string, review?: string, testing?: readonly string[]): string {
-  const lines = card.split('\n')
+/** MOD-536: the commit the last consistent verdict judged (the full sha) and that attempt's patch id, when it recorded one. */
+export type JudgedCommit = { sha: string; patch?: string }
+
+/** The card with `status: merged` in its front matter, a `## Review` section appended when one is given, and (MOD-407) a `## Testing` section directly above `## Review` (at the end with no review) when `testing` lines are given; an old `## Testing` section is replaced. MOD-536: with `judged`, a `judged:` line and (when it has a patch id) a `patch:` line directly after `status:`; lines of those names already in the front matter are replaced. */
+export function markMerged(card: string, review?: string, testing?: readonly string[], judged?: JudgedCommit): string {
+  let lines = card.split('\n')
   if (lines[0]?.trim() === '---') {
-    const end = lines.findIndex((l, i) => i > 0 && l.trim() === '---')
+    let end = lines.findIndex((l, i) => i > 0 && l.trim() === '---')
     if (end > 0) {
+      if (judged !== undefined) {
+        lines = lines.filter((l, i) => !(i > 0 && i < end && /^(judged|patch)\s*:/.test(l)))
+        end = lines.findIndex((l, i) => i > 0 && l.trim() === '---')
+      }
       const at = lines.findIndex((l, i) => i > 0 && i < end && /^status\s*:/.test(l))
-      if (at > 0) lines[at] = 'status: merged'
-      else lines.splice(end, 0, 'status: merged')
+      const added = judged === undefined ? [] : [`judged: ${judged.sha}`, ...(judged.patch !== undefined ? [`patch: ${judged.patch}`] : [])]
+      if (at > 0) lines.splice(at, 1, 'status: merged', ...added)
+      else lines.splice(end, 0, 'status: merged', ...added)
     }
   }
   let out = lines.join('\n')
@@ -446,12 +454,15 @@ export function commitArgv(worktree: string, id: string, trailer: string | undef
 }
 
 /**
- * The root card and the merged card on origin, compared with the `status:` line aside and the merged
+ * The root card and the merged card on origin, compared with the `status:` line (and, in the front matter, the `judged:` and `patch:` lines) aside and the merged
  * card's `## Review` (trailing) and `## Testing` sections allowed as extra: empty when they match, else the lines that differ.
  */
 export function cardDiff(origin: string, root: string): string[] {
   const norm = (t: string, dropReview: boolean): string[] => {
-    let lines = t.replace(/\r\n/g, '\n').split('\n').filter(l => !/^status\s*:/.test(l))
+    // MOD-536: inside the front matter (the first two `---` lines) a `judged:` and a `patch:` line are aside too; in the body they count
+    const all = t.replace(/\r\n/g, '\n').split('\n')
+    const end = all[0]?.trim() === '---' ? all.findIndex((l, i) => i > 0 && l.trim() === '---') : -1
+    let lines = all.filter((l, i) => !/^status\s*:/.test(l) && !(end > 0 && i < end && /^(judged|patch)\s*:/.test(l)))
     if (dropReview) {
       const at = lines.findIndex(l => /^##\s+Review\s*$/.test(l.trim()))
       if (at >= 0) lines = lines.slice(0, at)

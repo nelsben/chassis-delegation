@@ -201,6 +201,8 @@ value has its quotes removed; a line that is not `key: value` is skipped.
 | `partial` | `partial: true` (the first word, any case; any other value, or no line, is false) | reconcile only (MOD-446): an open issue this merged card names in `issue:` is listed as partly done, and reconcile does not propose its close | the `card` tool has no input for it; the brain writes the line by hand |
 | `parentScope` | `parentScope: [hooks/**, docs/**]`, or a block list, or a scalar split on `,` and `;` | `/dispatch` copies it to the brief header as `parent_scope=` | same parse, and it is read even without `parent`. The tool refuses `parentScope` without `parent` and refuses a `scope` glob outside it; a hand-written card is not checked, so a `scope` outside `parentScope` dispatches |
 | `scope`, `forbid` | `scope: [a/**, b.md]` | the brief's `scope=`, `forbid=` | same |
+| `judged` | `judged: <40-character sha>`: the commit the last consistent verdict judged | nothing reads it when a brief is built | the merge tool writes it with `status: merged`, directly after the `status:` line; a person does not. A line already there is replaced |
+| `patch` | `patch: <40-character patch id>`: the patch id recorded for that judged commit | nothing reads it when a brief is built | the merge tool writes it with `status: merged`, after `judged:`, only when the attempt record holds one; a person does not |
 
 **Card status.** A card's `status:` is read by its first word, lower-cased (so `Merged (PR 27)` reads as `merged`), and through the repo's `statusMap` when that word is in it; a missing or other value is refused by dispatch as `<ID> is status <value>; /dispatch takes a queued or claimed card`.
 

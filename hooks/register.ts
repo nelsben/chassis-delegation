@@ -399,6 +399,7 @@ import {
   verdictRefusal,
   worktreeOf,
   type GateResult,
+  type JudgedCommit,
   type MergeArgs,
   type MergedEntry,
   type VerdictRow,
@@ -3969,6 +3970,13 @@ async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; id: s
       passed.push(cmd)
     }
   }
+  // MOD-536: the full sha the last consistent verdict judged, for the merged card; any other answer leaves the card as it was
+  const last = attemptsFor(await loadAttempts($, { task: id }), 'main').at(-1)
+  let judged: JudgedCommit | undefined
+  if (last?.verdict === 'consistent' && last.sha) {
+    const full = (okOut(await run($, ['git', '-C', wt.path, 'rev-parse', '--verify', '--quiet', `${last.sha}^{commit}`], { cwd: wt.path, timeoutMs: 15000 })) ?? '').trim()
+    if (/^[0-9a-f]{40}$/.test(full)) judged = { sha: full, ...(last.patchId ? { patch: last.patchId } : {}) }
+  }
   // the rebase onto the base, in the worktree, by argv
   const fetched = await run($, ['git', '-C', wt.path, 'fetch', 'origin'], { cwd: wt.path, timeoutMs: 120000 })
   if (!fetched.ok || fetched.exitCode !== 0) return `${id}: git fetch origin failed in the worktree: ${whyOf(fetched)}`
@@ -4029,9 +4037,9 @@ async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; id: s
   // the merged card, committed once; a git-ignored card is marked merged in the root checkout and committed nowhere (MOD-86)
   let committed = false
   if (ignored) {
-    if (!(rootCard !== undefined && readsMerged(rootCard))) await $.fs.write(`${root}/${cardRel}`, markMerged(rootCard ?? (wtCard as string), review))
+    if (!(rootCard !== undefined && readsMerged(rootCard))) await $.fs.write(`${root}/${cardRel}`, markMerged(rootCard ?? (wtCard as string), review, undefined, judged))
   } else if (!(wtCard !== undefined && readsMerged(wtCard))) {
-    await $.fs.write(wtCardPath, markMerged(rootCard ?? (wtCard as string), review))
+    await $.fs.write(wtCardPath, markMerged(rootCard ?? (wtCard as string), review, undefined, judged))
     const failed = await commitMergedCard($, wt.path, id, cardRel)
     if (failed) return failed
     committed = true
