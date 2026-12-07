@@ -94,6 +94,19 @@ The rule: a card that was set aside is not done. Its work is not on the default 
 - accept releases the blocked cards waiting on the id with the word accepted; setaside prints `still blocked by <id> (set aside): <ids>`; accept --owed and merge --finish answers unchanged
 - guide.md, contracts.md and CHANGELOG carry the card's words
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-575/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 15 s
+- Gate node: pass · 2824 pass, 0 fail, 1561 skipped (engine tests: claude plugin test runs them) · 31 s
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 11 s
+- Gate test: pass · 2677 pass, 0 fail, Ran 2677 tests across 150 files. [141.11s] · 3.4 min
+- Test files changed: 4 (tests/node/blocked.node.mjs, tests/node/land.node.mjs, tests/node/release.node.mjs, tests/setaside.test.ts); tests added: 9
+- Worker ran:
+  - node suite, typecheck and the whole engine suite (in the foreground) -> all green
+  - the `accept T-4 ok` answer in test (12) -> line 1 is the release line and line 2 is the commit line
+
 ## Review
 
 Brain review (Opus 5.5): the diff matches the card. doneTasks gains setAside (default true); releaseBlocked and the card tool's blockedBy set read the narrow set, openSiblings keeps the wide one from the same rows. resolveBlockedBy drops only merged or accepted blockers; releasePlan's mergedIds is merged or accepted and its sibling filter leaves closed-by-hand siblings out. accept releases with the word accepted; setaside names the still-blocked cards through the pure stillBlockedLine; an unreadable card folder adds no line. Merge-finish lines unchanged. register.ts 706,852 to 707,664. Review 19 confirmed, 4 unverifiable, 1 misreported (the hand-back counted the answer's lines from the release line, not the id line; the test itself asserts the right order). Hygiene scan clean.
