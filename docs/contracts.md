@@ -72,7 +72,7 @@ note: no brief file named in the prompt; the inline header lacks gate= (or repo=
 
 ### Spawn and the queue
 
-**Spawn.** `/dispatch` and the dispatch tool spawn nothing. Their result ends with the spawn block:
+**Spawn.** With `workerSpawn: mod` (the default) on Claude Code 2.1.332 or later, dispatch starts a worktree worker itself and answers with the agent id; see [Configuration](configuration.md). Otherwise (`workerSpawn: brain`, repo=here, repo=none, a queued card, an older engine or a refused start) `/dispatch` and the dispatch tool spawn nothing, and their result ends with the spawn block:
 
     spawn: Agent
     ```json
@@ -82,8 +82,8 @@ note: no brief file named in the prompt; the inline header lacks gate= (or repo=
 
 Pass that JSON to the Agent tool verbatim. The `agent.spawn` hook finds the brief, picks the model, runs the worker
 in the prepared folder (the worktree, or the root for repo=here), takes a slot and records the attempt
-(`source: brief`). Because the brain made the call, the mod's hooks see the worker; a subagent a plugin starts itself
-runs outside that plugin's hooks.
+(`source: brief`). The mod's hooks see the worker either way: when the brain makes the call, and when the mod starts
+the worker itself on Claude Code 2.1.332 or later.
 
 The hook refuses with the dispatch result's own line: a second spawn of a running attempt
 (`<ID> not spawned — already running as attempt 1 …`); a spawn past the budget or onto finished work

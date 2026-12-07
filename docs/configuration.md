@@ -90,7 +90,7 @@ Shows the options in force and where each value came from; works in VS Code.
 | `gitGuard` | user | `true` | the git guard on Bash. |
 | `guardBranches` | user | `main,master` | branches the guard holds. |
 | `classifierSecondOpinion` | user | `true` | the card dry run prints the classifier's tier. |
-| `dashboardBand` | user | `true` | the band above the prompt. See [Dashboard](guide.md#dashboard). |
+| `dashboardBand` | user | `false` | the band above the prompt. See [Dashboard](guide.md#dashboard). |
 | `autoDebrief` | user | `true` | debrief in the background at a clean stop. |
 | `debriefMode` | user | `notes` | `notes` or `transcript`: at a clean stop, ask for your review note, or run the background transcript debrief. See [The debrief from your review note](#the-debrief-from-your-review-note). |
 | `debriefIdleMinutes` | user | `20` | idle minutes before the clean-stop check. |
