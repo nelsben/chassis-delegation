@@ -568,9 +568,6 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       postFindings: parsePostMode(o.postFindings),
       readyFallbackMs: parseReadyFallbackMinutes(o.readyFallbackMinutes) * MIN_MS,
       waitStallMs: num('waitStallMin', WAIT_STALL_DEFAULT_MIN) * MIN_MS,
-      driveWarn: o.driveWarn !== false,
-      driveWarnTokens: num('driveWarnTokens', DRIVE_THRESHOLD_TOKENS),
-      freshSessionTokens: num('freshSessionTokens', FRESH_SESSION_TOKENS),
       review: eff.review,
       reviewSpawn: eff.reviewSpawn,
       workerSpawn: eff.workerSpawn,
@@ -1750,12 +1747,12 @@ async function driveGuard($: Host, e: { tool: unknown; agentId?: string }): Prom
     await countDrive($, kind)
     if (command === '') return
     // MOD-239: the live workers, the context and the model are read only when the step could speak
-    const speaks = cfg.driveWarn && driveSpeaks(driveWatch, command)
+    const speaks = driveSpeaks(driveWatch, command)
     const model = speaks ? (await $.session.model().catch(() => undefined)) || undefined : undefined
     // MOD-99 (#165): the resources a running card declares, and whether a worker is running for the brain to wait on
     const running = speaks ? (await liveState($)).workers : []
     const resources = [...new Set(running.flatMap(w => w.spawn.resources ?? []))]
-    const step = driveStep(driveWatch, { command, context: speaks ? await brainContextTokens($) : 0, threshold: cfg.driveWarnTokens, model, enabled: cfg.driveWarn, resources, waitingOnWorker: running.length > 0 })
+    const step = driveStep(driveWatch, { command, context: speaks ? await brainContextTokens($) : 0, threshold: DRIVE_THRESHOLD_TOKENS, model, resources, waitingOnWorker: running.length > 0 })
     driveWatch = step.state
     // MOD-527: held, the warn is due again at the next call: its once-mark stays unset
     if (step.row && !(await showReminder($, 'driveWarn', step.row, { key: commandKey(command) }))) driveWatch = { ...driveWatch, warned: false }
@@ -1764,12 +1761,11 @@ async function driveGuard($: Host, e: { tool: unknown; agentId?: string }): Prom
   }
 }
 
-/** MOD-53: when the brain's own turn ends at or above freshSessionTokens, one row a session says a fresh session is cheaper. */
+/** MOD-53: when the brain's own turn ends at or above 400K, one row a session says a fresh session is cheaper. */
 async function freshSessionGuard($: Host): Promise<void> {
   try {
     await loadRepoConfig($)
-    if (!(cfg.freshSessionTokens > 0)) return
-    const row = freshSessionRow(await brainContextTokens($), cfg.freshSessionTokens)
+    const row = freshSessionRow(await brainContextTokens($), FRESH_SESSION_TOKENS)
     if (!row) return
     const key = K.freshSession(await $.session.id())
     if (await storeGet<boolean>($, key)) return
@@ -11541,7 +11537,7 @@ export const register: Register = (on, opts) => {
     // MOD-119: a Bash call's output tells a command that repeats from one that makes progress
     if (!e.agentId && String(e.tool) === 'Bash' && out.deny === undefined && 'command' in e && typeof e.command === 'string') {
       const r = out.result as { stdout?: unknown; stderr?: unknown } | undefined
-      if (cfg.driveWarn && r && typeof r.stdout === 'string') driveWatch = driveOutput(driveWatch, e.command, `${r.stdout}\n${typeof r.stderr === 'string' ? r.stderr : ''}`)
+      if (r && typeof r.stdout === 'string') driveWatch = driveOutput(driveWatch, e.command, `${r.stdout}\n${typeof r.stderr === 'string' ? r.stderr : ''}`)
     }
     const why = out.deny ?? (out.isError === true && typeof out.text === 'string' && /\b(denied|permission)\b/i.test(out.text) ? out.text : undefined)
     if (why !== undefined) void noteFriction($, { kind: 'denial', detail: `${String(e.tool)}: ${why.slice(0, 160)}`, at: await now($) })

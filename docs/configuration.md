@@ -24,7 +24,7 @@ Shows the options in force and where each value came from; works in VS Code.
 
 | Command | What it does |
 | --- | --- |
-| `/delegation config` | Short view: `chassis-delegation: 56 options, <k> set (<a> repo, <b> yours, <c> host, <d> locked)`, then only non-default options by group. Nothing set: `all 56 at their defaults`. |
+| `/delegation config` | Short view: `chassis-delegation: 53 options, <k> set (<a> repo, <b> yours, <c> host, <d> locked)`, then only non-default options by group. Nothing set: `all 53 at their defaults`. |
 | `/delegation config all` | Every option, grouped: `<field> = <value> (<source>)`. |
 | `/delegation config <group>` | One group: `workers`, `checking`, `where`, `debriefs`, `guards`, `display`. |
 | `/delegation config <field>` | One option in full, with an `in effect:` line when the mod acts differently (`maxWorkers` 0: `in effect: 2`). |
@@ -92,9 +92,6 @@ Shows the options in force and where each value came from; works in VS Code.
 | `guardBranches` | user | `main,master` | branches the guard holds. |
 | `classifierSecondOpinion` | user | `true` | the card dry run prints the classifier's tier. |
 | `dashboardBand` | user | `true` | the band above the prompt. See [Dashboard](guide.md#dashboard). |
-| `driveWarn` | user | `true` | the brain's repeat-command row. See [Spend controls](spend.md#spend-controls). |
-| `driveWarnTokens` | user | `200K` | context past which that row can appear. |
-| `freshSessionTokens` | user | `400K` | context at which the brain is told to start a fresh session. `0` = off. |
 | `autoDebrief` | user | `true` | debrief in the background at a clean stop. |
 | `debriefMode` | user | `notes` | `notes` or `transcript`: at a clean stop, ask for your review note, or run the background transcript debrief. See [The debrief from your review note](#the-debrief-from-your-review-note). |
 | `debriefIdleMinutes` | user | `20` | idle minutes before the clean-stop check. |

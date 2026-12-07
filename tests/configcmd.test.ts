@@ -27,7 +27,7 @@ const MANIFEST = JSON.stringify({
     verdictVerbosity: { type: 'string', options: ['line', 'full', 'silent'], default: 'line' },
     briefDir: { type: 'string', default: '' },
     allowFable: { type: 'boolean', default: false },
-    driveWarn: { type: 'boolean', default: true },
+    gitGuard: { type: 'boolean', default: true },
   },
 })
 const USER_FILE = `${HOME}/.claude/chassis-delegation/options.json`
@@ -166,7 +166,7 @@ describe('MOD-68: /delegation config without host rows', () => {
     await $.session.start(sessionStart)
     const lines = String((await $.command.run(cmd('config all'))).text).split('\n')
     expect(lines).toContain('wakeOnVerdict = off (default)')
-    expect(lines).toContain('driveWarn = on (default)')
+    expect(lines).toContain('gitGuard = on (default)')
     expect(lines).toContain('redact = (none) (default)')
     expect(lines.join('\n')).not.toContain('theme')
     expect(lines[lines.length - 1]).toBe(HOW)
@@ -275,10 +275,10 @@ describe('MOD-73: /delegation config shows what the mod runs with', () => {
     expect(await say($, 'modelGlyphs')).toBe(unknownName('modelGlyphs', TABLE_FIELDS))
   })
 
-  test('nothing set: the count line, "all 56 at their defaults", the how-to line, nothing else', async ($, on) => {
+  test('nothing set: the count line, "all 53 at their defaults", the how-to line, nothing else', async ($, on) => {
     bare(on)
     await $.session.start(sessionStart)
-    expect((await say($, '')).split('\n')).toEqual(['chassis-delegation: 56 options, 0 set (0 repo, 0 yours, 0 host, 0 locked)', 'all 56 at their defaults', HOW])
+    expect((await say($, '')).split('\n')).toEqual(['chassis-delegation: 53 options, 0 set (0 repo, 0 yours, 0 host, 0 locked)', 'all 53 at their defaults', HOW])
   })
 
   test('MOD-223: a repo file project (none or owner/number) is the value in effect, source repo, over the user option', async ($, on) => {
@@ -335,7 +335,7 @@ describe('MOD-73: /delegation config shows what the mod runs with', () => {
     expect(await say($, 'maxworkers 4')).toBe('maxWorkers = 4 (yours)')
     expect(await say($, 'DEBRIEFIDLEMINUTES 45')).toBe('debriefIdleMinutes = 45 min (yours)')
     expect((await say($, '')).split('\n')).toEqual([
-      'chassis-delegation: 56 options, 3 set (1 repo, 2 yours, 0 host, 0 locked)',
+      'chassis-delegation: 53 options, 3 set (1 repo, 2 yours, 0 host, 0 locked)',
       'Workers and models',
       ' maxWorkers = 4 (yours)',
       'Checking the work',
@@ -354,7 +354,6 @@ describe('MOD-73: /delegation config shows what the mod runs with', () => {
     expect(all).toContain('tierMap = economy→haiku, standard→sonnet, frontier→opus, premium→opus (repo)')
     expect(all).toContain('debriefIdleMinutes = 20 min (default)')
     expect(all).toContain('debriefCooldownHours = 6 h (default)')
-    expect(all).toContain('driveWarnTokens = 200K (default)')
     expect(all).toContain('guardBranches = main, master (default)')
     expect(all).toContain('redact = (none) (default)')
     expect(all).toContain('debriefAgent = general-purpose (default)')
@@ -479,7 +478,6 @@ describe('MOD-73: the pure half', () => {
     expect(shownValue('autoDebrief', true)).toBe('on')
     expect(shownValue('debriefIdleMinutes', 20)).toBe('20 min')
     expect(shownValue('debriefCooldownHours', 6)).toBe('6 h')
-    expect(shownValue('freshSessionTokens', 400000)).toBe('400K')
     expect(shownValue('tierMap', { economy: 'haiku', standard: 'sonnet' })).toBe('economy→haiku, standard→sonnet')
     expect(shownValue('gateMap', '{"validate":"v","node":"n"}')).toBe('validate, node')
     expect(shownValue('domains', ['mod', 'docs'])).toBe('mod, docs')

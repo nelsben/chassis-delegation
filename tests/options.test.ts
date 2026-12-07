@@ -694,22 +694,6 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     expect(await bench($, w)).toHaveLength(1)
   })
 
-  test('driveWarn: off raises no warning on a third identical run in a big session', async ($, on) => {
-    const w = world(on, { model: FABLE })
-    on('tool.call', { tool: 'Bash' }, passed)
-    await $.session.start(sessionStart)
-    await set($, 'driveWarn', 'off')
-    expect(await bench($, w)).toHaveLength(0)
-  })
-
-  test('driveWarnTokens: 500K raises no warning at 300K (the built-in 200K does)', async ($, on) => {
-    const w = world(on, { model: FABLE })
-    on('tool.call', { tool: 'Bash' }, passed)
-    await $.session.start(sessionStart)
-    await set($, 'driveWarnTokens', '500K')
-    expect(await bench($, w)).toHaveLength(0)
-  })
-
   test('waitStallMin: 5 says a silent waiting worker stalled after five minutes (the built-in 20 does not)', async ($, on) => {
     const w = world(on, { files: { [`${SCRATCH}/briefs/T-4.brief.md`]: '[[brief v=1 task=T-4 subtask=main purpose=build tier=standard model=sonnet scope=a/** forbid=b/** gate=prettier budget=3-attempts report=chassis.report.v1]]\nbody' }, agentId: 'agent-4' })
     await $.session.start(sessionStart)
@@ -718,18 +702,6 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     await $.turn.complete(turnInput('agent-4', 'Waiting for the background job.'))
     await w.clock.advance(5 * MIN)
     expect(w.appended.filter(a => a.text.includes('T-4 stalled 5 min; resume or stop it'))).toHaveLength(1)
-  })
-
-  test('freshSessionTokens: 100K suggests a fresh session at 150K (the built-in 400K does not)', async ($, on) => {
-    const w = world(on, { model: FABLE })
-    w.context = { window: 1_000_000, percent: 15 }
-    await $.session.start(sessionStart)
-    await set($, 'freshSessionTokens', '100K')
-    await $.turn.complete(brainTurn(usage(FABLE, 0, 1_000, 150_000, 0)))
-    await $.turn.complete(brainTurn(usage(FABLE, 0, 1_000, 160_000, 0)))
-    const rows = w.appended.filter(a => a.text.includes('start a fresh session at the next phase boundary'))
-    expect(rows).toHaveLength(1)
-    expect(rows[0]?.text).toContain('(freshSessionTokens 100K)')
   })
 
   test('wakeOnVerdict: on starts a turn on its own when a result is judged', async ($, on) => {

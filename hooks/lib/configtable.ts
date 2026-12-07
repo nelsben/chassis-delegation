@@ -12,7 +12,7 @@ export const OTHER_GROUP = 'Other'
 export type Source = 'default' | 'repo' | 'yours' | 'host' | 'locked'
 
 /** How a value reads: on/off, a count, `20 min`, `6 h`, `$10`, `200K`, a map, the gate ids, a list, text, a choice, an agent type. */
-export type Render = 'bool' | 'count' | 'minutes' | 'hours' | 'dollars' | 'tokens' | 'map' | 'dollarMap' | 'effortMap' | 'countMap' | 'gates' | 'list' | 'text' | 'choice' | 'agent'
+export type Render = 'bool' | 'count' | 'minutes' | 'hours' | 'dollars' | 'map' | 'dollarMap' | 'effortMap' | 'countMap' | 'gates' | 'list' | 'text' | 'choice' | 'agent'
 
 export type TableEntry = { group: ConfigGroup; summary: string; render: Render; scope: 'repo' | 'user'; def: string | number | boolean; choices?: readonly string[] }
 
@@ -64,9 +64,6 @@ const ROWS_: readonly (readonly [string, ConfigGroup, string, Render, 'repo' | '
   ['gitGuard', 'Guards and nudges for the brain', 'Block commits and pushes on protected branches, so you branch first', 'bool', 'user', true],
   ['guardBranches', 'Guards and nudges for the brain', 'The protected branches, separated by commas', 'list', 'user', 'main,master'],
   ['delegateOnly', 'Guards and nudges for the brain', 'Stop the main assistant doing a worker\'s job: off, warn, or deny', 'choice', 'repo', 'warn', ['off', 'warn', 'deny']],
-  ['driveWarn', 'Guards and nudges for the brain', 'Warn when the main assistant repeats or polls the same thing in a big session', 'bool', 'user', true],
-  ['driveWarnTokens', 'Guards and nudges for the brain', 'How big the session must be, in tokens, before that warning shows', 'tokens', 'user', 200000],
-  ['freshSessionTokens', 'Guards and nudges for the brain', 'Suggest a fresh session once this many tokens are in use; 0 turns it off', 'tokens', 'user', 400000],
   ['wakeOnVerdict', 'Guards and nudges for the brain', 'Start a new turn on its own when a worker\'s result has been judged', 'bool', 'user', false],
   ['landNudge', 'Guards and nudges for the brain', 'Remind the main assistant to file work you describe, and to finish a feature', 'bool', 'user', true],
   ['readyFallbackMinutes', 'Guards and nudges for the brain', 'Minutes before a waiting task is started for you if you have not started it', 'minutes', 'user', 10],
