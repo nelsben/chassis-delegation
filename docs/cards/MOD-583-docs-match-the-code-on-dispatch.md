@@ -52,6 +52,14 @@ Run `claude plugin validate .` and the node suite (`node --no-warnings --import 
 - The body's Decided section holds word for word
 - validate and the node suite pass
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 12 s · verify pass reused at merge
+- Gate node: pass · 2842 pass, 0 fail, 1561 skipped (engine tests: claude plugin test runs them) · 25 s · verify pass reused at merge
+- Test files changed: none
+
 ## Review
 
 Brain review (Opus 5.5): three doc passages now match the code, word for word as carded: contracts.md Spawn (workerSpawn mod starts the worker on 2.1.332+, else the spawn block; the hooks see the worker either way), review-and-merge.md local-target prepare removes the untracked card copy (register.ts MOD-546 path), configuration.md dashboardBand default false as in the manifest. One Haiku attempt, $0.02; review 11 confirmed, 1 misreported (the choice line said the card was silent on wrapping when it was not; the work itself is right). Gates: validate 0, node 2842.
