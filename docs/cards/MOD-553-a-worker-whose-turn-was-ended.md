@@ -97,6 +97,16 @@ The texts:
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 1,500 bytes; the hand-back says what the added bytes are.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/hoststop.test.ts: a briefed background worker whose turn ends with no report line and whose last tool result is the permission-check stop of the host gets a verdict row that says blocked by environment and resume agent, and its attempt is not counted against the budget
+- Red test: failed before the change (.delegation/MOD-553/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2686 pass, 0 fail, 1515 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2632 pass, 0 fail, Ran 2632 tests across 144 files. [99.11s] · 1.7 min · verify pass reused at merge
+- Test files changed: 2 (tests/hoststop.test.ts, tests/node/hoststop.node.mjs); tests added: 22
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line of hooks/lib and hooks/register.ts and the docs diff at 7768726. hostStopOf gives the last tool result of the run the transcript ends on only when it starts with the host's stop words, reading both places a result sits; hostStopFor leaves out ad hoc spawns, reviewers and any turn with a report, pause, waiting or usage-limit words, and a failed transcript read gives nothing. In finalizeOnce the rule sits ahead of the Bash rule, runs only with no report block, so an attempt judged from git is untouched; the row is blocked and unverified with the card's note line, the advice kind stays none with the resume text, and lastFailed is true so the main assistant's message is recorded as a resume. At the turn end the ask is skipped when the stop is found, and the transcript is read there only where reportAsk is named. The first review refuted my own Done-when line: I had written that the resumed attempt shows as 1/2, but a row numbers an attempt by its place on the ladder, which counts a blocked run, so it reads 2/2 with a budget count of 1. I corrected the line in card and brief and re-verified the same sha; the second review refuted nothing (20 confirmed, 2 unverifiable, 2 misreported, both about the hand-back's wording). No existing test changed. One Sonnet attempt. Gates: validate 0, node 2686, typecheck 0, engine 2632. hooks/register.ts 695,043 to 696,381 bytes.
