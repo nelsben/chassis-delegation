@@ -535,6 +535,7 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       mergeStyle: eff.mergeStyle,
       pauseCap: eff.pauseCap,
       finishSkip: eff.finishSkip,
+      early: eff.early,
       wakeOnVerdict: o.wakeOnVerdict === true,
       landNudge: o.landNudge !== false,
       landAuto: o.landAuto === true || o.landAuto === 'on',

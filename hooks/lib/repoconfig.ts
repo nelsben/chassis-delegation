@@ -19,6 +19,7 @@ import { issueMatchOf, issueLinkOf, type IssueMatchMode, type IssueLinkMode } fr
 import { ADAPTIVE_MODES, ADAPTIVE_RESERVED, APPLY_NOT_SHIPPED, DEFAULT_ADAPTIVE, type AdaptiveMode } from './adaptive'
 import { DEFAULT_EFFORT_NUDGE, effortNudgeOf, nudgeCardsFor, type EffortNudge } from './nudge'
 import { statusMapOf } from './statusmap'
+import { parseEarly } from './early'
 
 export const REPO_CONFIG_FILE = '.chassis-delegation.json'
 
@@ -131,6 +132,8 @@ export type RepoConfig = {
   pauseCap?: number
   /** MOD-319: extra paths `merge --finish` never stops on, matched like FINISH_SKIP. */
   finishSkip?: string[]
+  /** MOD-544: names of behaviours that are shipped but on in this repo only (see early.ts). */
+  early?: string[]
   /** MOD-21: a read-only reviewer after a consistent verdict (off | on | on-frontier); default on-frontier. */
   review?: ReviewMode
   /** MOD-21: the tier the reviewer runs at; unset = one below the worker's. */
@@ -161,7 +164,7 @@ export type RepoConfig = {
 export const MERGE_STYLES = ['rebase', 'merge', 'squash'] as const
 export type MergeStyle = (typeof MERGE_STYLES)[number]
 
-export const REPO_KEYS = ['gateMap', 'mergeCheckMap', 'statusMap', 'agentTypes', 'tierMap', 'briefTemplate', 'briefExtra', 'briefLocal', 'maxWorkers', 'gateTimeoutMinutes', 'maxConcurrentGates', 'maxWorkersByTier', 'domains', 'worktreeRoot', 'cardDir', 'baseRef', 'ignore', 'spendByTier', 'effortByTier', 'effortNudge', 'delegateOnly', 'issueRepo', 'mergeStyle', 'pauseCap', 'finishSkip', 'review', 'reviewTier', 'reviewSpawn', 'workerSpawn', 'reviewEffort', 'explore', 'maxFrontierShare', 'adaptive', 'scopeAmends', 'project', 'issueMatch', 'issueLink'] as const
+export const REPO_KEYS = ['gateMap', 'mergeCheckMap', 'statusMap', 'agentTypes', 'tierMap', 'briefTemplate', 'briefExtra', 'briefLocal', 'maxWorkers', 'gateTimeoutMinutes', 'maxConcurrentGates', 'maxWorkersByTier', 'domains', 'worktreeRoot', 'cardDir', 'baseRef', 'ignore', 'spendByTier', 'effortByTier', 'effortNudge', 'delegateOnly', 'issueRepo', 'mergeStyle', 'pauseCap', 'finishSkip', 'early', 'review', 'reviewTier', 'reviewSpawn', 'workerSpawn', 'reviewEffort', 'explore', 'maxFrontierShare', 'adaptive', 'scopeAmends', 'project', 'issueMatch', 'issueLink'] as const
 /**
  * MOD-519 (#743): repo-file keys the mod no longer reads. The scaffold wrote them into config files everywhere, so the
  * strict parser skips them with no line (as it skips a `_` note key) instead of reporting "unknown key (ignored)".
@@ -199,6 +202,8 @@ export type Effective = {
   mergeStyle: MergeStyle
   pauseCap: number
   finishSkip: string[]
+  /** MOD-544: names of behaviours on in this repo only; empty = none. */
+  early: string[]
   review: ReviewMode
   /** '' = one tier below the worker's. */
   reviewTier: Tier | ''
@@ -613,6 +618,11 @@ function layerOf(obj: Record<string, unknown>, where: string, strict: boolean): 
         if (list && (strict || list.length > 0)) config.finishSkip = list
         break
       }
+      case 'early': {
+        const list = parseEarly(v, errors, where)
+        if (list && (strict || list.length > 0)) config.early = list
+        break
+      }
       case 'domains': {
         const d = domainsOf(v, errors, where)
         if (d) config.domains = d
@@ -713,6 +723,7 @@ export function mergeConfig(repo: RepoConfig, settings: RepoConfig, user: RepoCo
     mergeStyle: pick('mergeStyle', 'rebase'),
     pauseCap: pick('pauseCap', 3),
     finishSkip: [...pick('finishSkip', [])],
+    early: [...pick('early', [])],
     review: pick('review', 'on-frontier'),
     reviewTier: settings.reviewTier ?? user.reviewTier ?? repo.reviewTier ?? '',
     reviewSpawn: pick('reviewSpawn', 'brain'),

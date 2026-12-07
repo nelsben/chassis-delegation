@@ -163,6 +163,15 @@ describe('MOD-319: mergeStyle and finishSkip', () => {
   })
 })
 
+describe('MOD-544: the early list', () => {
+  test('a repo file with early gives an effective config whose early holds the known names', () => {
+    const ok = parseRepoConfig('{"early":["reportAsk","nope"]}')
+    expect(ok.config.early).toEqual(['reportAsk'])
+    expect(mergeConfig(ok.config, {}).early).toEqual(['reportAsk'])
+    expect(mergeConfig({}, {}).early).toEqual([])
+  })
+})
+
 describe("MOD-18: issueRepo defaults to the mod's own tracker", () => {
   const manifest = (over: Record<string, unknown>) => JSON.stringify({ name: 'chassis-delegation', version: '0.7.0', ...over })
   test('the manifest names it by repository (a string or {url}) or homepage, github.com only', () => {
