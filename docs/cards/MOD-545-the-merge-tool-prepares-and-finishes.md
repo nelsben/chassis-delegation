@@ -97,6 +97,17 @@ The block and the answers:
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 3,400 bytes; the hand-back says what the added bytes are.
 - In `tests/merge.test.ts`: a card beside the task's card in the other repo's card folder, blocked by the task and by a second task that the session's ledger shows merged, reads `status: queued` after finish, and the answer holds its `released:` line.
 
+## Testing
+
+- Planned: tests/merge.test.ts: a merge for a task whose worktree is in another clone prints the block with that clone's worktree path and remote
+- Red test: failed before the change (.delegation/MOD-545/red-3.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2635 pass, 0 fail, 1422 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2536 pass, 0 fail, Ran 2536 tests across 138 files. [99.74s] · 1.7 min · verify pass reused at merge
+- Test files changed: 3 (tests/merge.test.ts, tests/node/mergerepo.node.mjs, tests/node/targets.node.mjs); tests added: 13
+- Attempts: 3
+
 ## Review
 
 Brain review (Fable 5.2): read every added line of the source at 69360e6 across three attempts. The merge tool follows a task into the clone it was dispatched into: every git command of prepare and finish names that clone or its worktree, the config values come from that clone's own file, the records stay with the session, and the merged row's root is the task's repo. Two rulings made during review and written into the card: the printed loaded-clone pull line on a release merge is compared with the clone finish has just pulled (ruled right as built); the release of blocked cards reads the folder that holds the task's card and the session's ledger (a gap in the card, fixed in attempt 3 with one test). The session's origin is read from its .git/config, not by a git command. hooks/register.ts 682,887 to 685,880 bytes. Gates at the sha: validate pass, node 2635, typecheck clean, engine 2536.
