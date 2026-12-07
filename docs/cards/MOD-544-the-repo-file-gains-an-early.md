@@ -69,6 +69,19 @@ Three coming behaviours act unasked (an ask for a missing report, a verify run f
 - No existing test is deleted, weakened or inverted.
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 100 bytes (the one line that copies the list into the loaded config).
 
+## Testing
+
+- Planned: tests/node/early.node.mjs: an early list of reportAsk and nope parses to reportAsk only, with one error that names nope
+- Red test: failed before the change (.delegation/MOD-544/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2604 pass, 0 fail, 1373 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2487 pass, 0 fail, Ran 2487 tests across 134 files. [94.59s] · 1.6 min · verify pass reused at merge
+- Test files changed: 2 (tests/node/early.node.mjs, tests/repoconfig.test.ts); tests added: 6
+- Worker ran:
+  - `node bin/typecheck.mjs .` -> exit 0
+  - `claude plugin validate` -> passed
+
 ## Review
 
 Brain review (Fable 5.2): read every added line of the eight files. The `early` key travels the way `finishSkip` does (REPO_KEYS, RepoConfig, Effective, mergeConfig default [], regtypes Config, one line in register.ts). hooks/lib/early.ts is pure and imports nothing: EARLY_KNOWN holds `reportAsk`, EARLY_RETIRED is empty, parseEarly takes an array or a comma string, trims, skips empties, keeps a repeat once, drops a retired name silently and reports an unknown one. The worker's choice that a list with a non-string entry is refused whole is accepted. The manifest and configtable.ts are untouched. register.ts grows 24 bytes (678,062 to 678,086). Reviewer: 12 confirmed, 0 refuted, 1 unverifiable (a run count). One attempt.
