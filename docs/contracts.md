@@ -228,7 +228,7 @@ No other key is read for the sync. (`land --supersedes <n>` reads no card key: i
 | Dispatch status comment ("started" per new or respawned attempt; not on a resume) | `issue` |
 | Verdict comment (one per attempt, on the verdict row) | `issue` |
 | Merge finish, close of the task | `issue` |
-| Merge finish, close of the parent | `issue` and `parent`. The parent's sub-issues are read once (`gh issue view <parent> --json subIssues`); the parent is closed (`all <n> tasks done`) only when every other sub-issue is CLOSED. If the sub-issues cannot be read, the parent is not closed and the block prints the `gh issue close` line to run by hand. A `parent` with no `issue` closes nothing An epic (an issue with the `type:epic` label, or with sub-issues and no parent) is never closed by finish: the block prints `# epic #<n>: all <m> children closed; it closes on the owner's yes` and its `gh issue close` line as a comment. |
+| Merge finish, close of the parent | `issue` and `parent`. The parent's sub-issues are read once (`gh issue view <parent> --json subIssues`); the parent is closed (`all <n> tasks done`) only when every other sub-issue is CLOSED. If the sub-issues cannot be read, the parent is not closed and the block prints the `gh issue close` line to run by hand. A `parent` with no `issue` closes nothing. An epic (an issue with the `type:epic` label, or with sub-issues and no parent) is never closed by finish: the block prints `# epic #<n>: all <m> children closed; it closes on the owner's yes` and its `gh issue close` line as a comment. |
 | `scopeAmends within-parent` | the brief header's `parent_scope=`, from `parentScope` |
 | `land --supersedes <n>` | no card; the number is the argument. After the new issue is filed, issue `<n>` is closed `superseded by #<new>: <note or title>`. The landed body gains a `supersedes: #<n>` line |
 
@@ -438,7 +438,7 @@ Give `repo` as the absolute path of another git checkout (`~` expanded) on the `
 
 The merge tool (`/delegation merge <ID>`, `--finish`) follows such a task into its repo. Prepare and finish run in that
 clone: its worktree is listed there, its `origin` names the PR block's owner and name, and its target branch, gate map,
-merge style, leftover paths and merge-check map are read from its own config. The block's push and `gh pr create` lines
+merge style, leftover paths and merge-check map are read from its own config. The joined line's push and `gh pr create` steps
 carry that clone's worktree and remote. The issue steps run only when that clone's `origin` is the session's repo. The
 attempt records, the prepared-merge record, the `.delegation/<ID>/` files and the ledger's `merged` row stay with the
 session; the row's `root` is the task's repo path. A repo with no config gets the defaults for those settings.

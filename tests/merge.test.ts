@@ -67,6 +67,8 @@ const dirs = { [`${ROOT}/docs/cards`]: [CARD_NAME] }
 const mergeCmd = (args: string) => ({ command: 'delegation', args: `merge ${args}`, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } }) as never
 /** The fenced block after `remote:` in a merge answer, as lines. */
 const blockOf = (text: string): string[] => (/```sh\n([\s\S]*?)\n```/.exec(text)?.[1] ?? '').split('\n').filter(Boolean)
+/** MOD-542: the steps of prepare's one joined line (push, pr create, pr merge, delete), in order. */
+const landParts = (text: string): string[] => (blockOf(text)[0] ?? '').split(' && ')
 
 describe('MOD-75: /delegation merge <id>', () => {
   test('red: after a consistent verdict with a clean worktree, merge rebases, commits the merged card, runs the gates and prints the push block', async ($, on) => {
@@ -82,7 +84,7 @@ describe('MOD-75: /delegation merge <id>', () => {
     expect(ran).toContain(`claude plugin validate ${WT}`)
     expect(ran).toContain('node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs')
     expect(ran).toContain(`claude plugin test ${WT}`)
-    expect(blockOf(out)[0]).toBe(`git -C ${WT} push -u origin ${BRANCH}`)
+    expect(landParts(out)[0]).toBe(`git -C ${WT} push -u origin ${BRANCH}`)
   })
 
   test('happy path: the exact argv sequence, the merged card, the gate log, pr.md and the printed block', async ($, on) => {
@@ -115,10 +117,12 @@ describe('MOD-75: /delegation merge <id>', () => {
     // every write and every gate ran in the worktree
     expect(w.runs.slice(from).filter(r => r.argv[0] !== 'git').every(r => r.cwd === WT)).toBe(true)
     expect(blockOf(out)).toEqual([
-      `git -C ${WT} push -u origin ${BRANCH}`,
-      `gh pr create --repo acme/acme-app --base main --head ${BRANCH} --title 'The thing works' --body-file ${ROOT}/.delegation/${ID}/pr.md`,
-      `gh pr merge --repo acme/acme-app ${BRANCH} --rebase`,
-      `/delegation merge ${ID} --finish`,
+      [
+        `git -C ${WT} push -u origin ${BRANCH}`,
+        `gh pr create --repo acme/acme-app --base main --head ${BRANCH} --title 'The thing works' --body-file ${ROOT}/.delegation/${ID}/pr.md`,
+        `gh pr merge --repo acme/acme-app ${BRANCH} --rebase`,
+        `git -C ${WT} push origin --delete ${BRANCH}`,
+      ].join(' && '),
     ])
     expect(out).toContain(`${ID}: rebased onto origin/main; card committed as merged (docs/cards/${CARD_NAME}); gates green at ${HEAD.slice(0, 10)} (validate, node, test)`)
     // the worktree's card reads merged, the rest as the root card
@@ -152,6 +156,21 @@ describe('MOD-75: /delegation merge <id>', () => {
   const NODE = 'node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs'
   const TEST = (): string => `claude plugin test ${WT}`
 
+  test('MOD-542: prepare prints the lead line, a fence with exactly one line, and the then: line directly under the fence', async ($, on) => {
+    world(on, { files: files(), dirs, store, run: happy() })
+    await $.session.start(sessionStart)
+    const out = String((await $.command.run(mergeCmd(ID))).text)
+    const lines = out.split('\n')
+    const open = lines.indexOf('```sh')
+    expect(lines[open - 1]).toBe('remote: run this block as one call (the mod never pushes nor calls gh). If only its last step, the delete of the remote branch, fails, the merge is done: go on to finish.')
+    expect(lines[open + 2]).toBe('```')
+    expect(lines[open + 3]).toBe(`then: /delegation merge ${ID} --finish`)
+    expect(lines).toHaveLength(open + 4)
+    expect(blockOf(out)).toHaveLength(1)
+    expect(blockOf(out)[0]).not.toContain('\n')
+    expect(blockOf(out).some(l => l.includes('--finish'))).toBe(false)
+  })
+
   test('MOD-236: a merge whose rebase changes nothing but the card file runs no gate process', async ($, on) => {
     const w = world(on, { files: files(treeRow(ALL)), dirs, store, run: happy(treeDiff(`docs/cards/${CARD_NAME}\n`)) })
     await $.session.start(sessionStart)
@@ -166,7 +185,7 @@ describe('MOD-75: /delegation merge <id>', () => {
       expect(w.files.get(`${ROOT}/.delegation/${ID}/merge-gates.txt`)).toContain(line)
     }
     expect(out).toContain('gates green')
-    expect(blockOf(out)[0]).toBe(`git -C ${WT} push -u origin ${BRANCH}`)
+    expect(landParts(out)[0]).toBe(`git -C ${WT} push -u origin ${BRANCH}`)
   })
 
   test('MOD-236: an empty tree diff (a git-ignored card, no card commit) is no change either', async ($, on) => {
@@ -209,7 +228,7 @@ describe('MOD-75: /delegation merge <id>', () => {
     await $.session.start(sessionStart)
     expect(w.tools).toContain('merge')
     const r = (await $.tool.call({ tool: 'mcp__chassis-delegation__merge', task: ID } as never)) as { result?: unknown }
-    expect(blockOf(String(r.result))[0]).toBe(`git -C ${WT} push -u origin ${BRANCH}`)
+    expect(landParts(String(r.result))[0]).toBe(`git -C ${WT} push -u origin ${BRANCH}`)
   })
 
   test('refusal: the last verdict is not consistent/accept; nothing runs', async ($, on) => {
@@ -384,7 +403,7 @@ describe('MOD-75: /delegation merge <id>', () => {
     expect(commits()).toBe(2)
     expect(w.files.get(WT_CARD)?.match(/^## Testing$/gm)).toHaveLength(1)
     expect(again).toContain('the worktree already carries the merged card; nothing committed again')
-    expect(blockOf(again)[0]).toBe(`git -C ${WT} push -u origin ${BRANCH}`)
+    expect(landParts(again)[0]).toBe(`git -C ${WT} push -u origin ${BRANCH}`)
   })
 
   // ---- --finish ----------------------------------------------------------------------------
@@ -434,7 +453,10 @@ describe('MOD-75: /delegation merge <id>', () => {
     const ran = w.runs.slice(from).map(r => r.argv.join(' '))
     expect(ran).toContain(`git -C ${ROOT} clean -q -f -- docs/cards/${CARD_NAME}`)
     expect(ran.some(a => / (worktree remove|branch -D) /.test(` ${a} `))).toBe(false)
-    expect(blockOf(out)).toEqual([`git push origin --delete ${BRANCH}`])
+    // MOD-542: nothing is left to run: no fence and no lead line
+    expect(blockOf(out)).toEqual([])
+    expect(out).not.toContain('```')
+    expect(out).not.toContain('remote:')
     expect(out.split('\n').at(-1)).toBe(`${ID} merged at ${GONE}`)
     const recs = w.store.get(`delegation.tasks.${ID}@${ROOT}`) as Record<string, unknown>[]
     expect(recs[0]).toMatchObject({ retired: 'merged', mergedSha: GONE })
@@ -465,7 +487,7 @@ describe('MOD-75: /delegation merge <id>', () => {
     expect((w.files.get(LEDGER) ?? '').includes('"merged"')).toBe(false)
   })
 
-  test('--finish happy path, no version bump: root card removed, pull, worktree and branch removed, record and ledger, the delete block; /delegation lists it under merged:', async ($, on) => {
+  test('--finish happy path, no version bump: root card removed, pull, worktree and branch removed, record and ledger, no block; /delegation lists it under merged:', async ($, on) => {
     const w = world(on, { files: files(), dirs, store, run: landed() })
     await $.session.start(sessionStart)
     await $.command.run(mergeCmd(ID))
@@ -487,7 +509,10 @@ describe('MOD-75: /delegation merge <id>', () => {
       ['git', '-C', ROOT, 'worktree', 'remove', WT],
       ['git', '-C', ROOT, 'branch', '-D', BRANCH],
     ])
-    expect(blockOf(out)).toEqual([`git push origin --delete ${BRANCH}`])
+    // MOD-542: nothing is left to run: no fence and no lead line
+    expect(blockOf(out)).toEqual([])
+    expect(out).not.toContain('```')
+    expect(out).not.toContain('remote:')
     expect(out.split('\n').at(-1)).toBe(`${ID} merged at ${TWIN}`)
     expect(out).not.toContain('release v')
     const recs = w.store.get(`delegation.tasks.${ID}@${ROOT}`) as Record<string, unknown>[]
@@ -515,7 +540,9 @@ describe('MOD-75: /delegation merge <id>', () => {
     const prep = String((await $.command.run(mergeCmd(ID))).text)
     expect(prep).toContain('releases v0.9.9')
     const out = String((await $.command.run(mergeCmd(`${ID} --finish`))).text)
-    expect(blockOf(out)).toEqual([`git push origin --delete ${BRANCH}`, 'git tag -a v0.9.9 -m v0.9.9', 'git push origin v0.9.9', `git -C ${loaded} pull --ff-only`])
+    // MOD-542: the delete is no line of finish; the release lines stay, in today's order, under today's lead
+    expect(out).toContain('remote: run these lines verbatim (the mod never pushes):\n```sh\n')
+    expect(blockOf(out)).toEqual(['git tag -a v0.9.9 -m v0.9.9', 'git push origin v0.9.9', `git -C ${loaded} pull --ff-only`])
     expect(out.split('\n').slice(-2)).toEqual([`${ID} merged at ${TWIN}`, 'release v0.9.9: run the block above, then reload the window'])
     const after = String((await $.command.run({ command: 'delegation', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as never)).text)
     expect(after).toContain(`- ${ID} at ${TWIN.slice(0, 10)} (v0.9.9)`)
@@ -685,6 +712,9 @@ describe('MOD-75: /delegation merge <id>', () => {
       await $.command.run(mergeCmd(ID))
       const out = String((await $.command.run(mergeCmd(`${ID} --finish`))).text)
       const lines = blockOf(out)
+      // MOD-542: a failed close leaves a block, with today's lead and no delete line
+      expect(out).toContain('remote: run these lines verbatim (the mod never pushes):\n```sh\n')
+      expect(lines.some(l => l.includes('--delete'))).toBe(false)
       expect(lines[0]).toMatch(/^gh issue close 52 --repo acme\/acme-app --comment '(merged in #\d+|merged at 9999999)' \(close failed: HTTP 403\)$/)
       expect(out).not.toContain('closed #52')
       // the parent is not closed behind a task close that failed: its line stays for the brain
@@ -742,7 +772,7 @@ describe('MOD-86: a git-ignored card folder', () => {
     expect(out).not.toContain('card committed as merged')
     expect(ran).toContain(`git -C ${WT} rebase origin/main`)
     expect(ran).toContain(`claude plugin test ${WT}`)
-    expect(blockOf(out)[0]).toBe(`git -C ${WT} push -u origin ${BRANCH}`)
+    expect(landParts(out)[0]).toBe(`git -C ${WT} push -u origin ${BRANCH}`)
     expect(w.files.get(`${ROOT}/.delegation/${ID}/pr.md`)).toContain('- [x] The thing works.')
   })
 
@@ -769,7 +799,10 @@ describe('MOD-86: a git-ignored card folder', () => {
     expect(ran).toContain(`git -C ${ROOT} worktree remove ${WT}`)
     expect(ran).toContain(`git -C ${ROOT} branch -D ${BRANCH}`)
     expect(w.files.get(CARD_PATH)).toBe(merged)
-    expect(blockOf(out)).toEqual([`git push origin --delete ${BRANCH}`])
+    // MOD-542: nothing is left to run: no fence and no lead line
+    expect(blockOf(out)).toEqual([])
+    expect(out).not.toContain('```')
+    expect(out).not.toContain('remote:')
     expect(out).toContain('root card kept (git-ignored)')
     expect(out.split('\n').at(-1)).toBe(`${ID} merged at ${TWIN}`)
     const rows = (w.files.get(LEDGER) ?? '').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>)
@@ -809,7 +842,7 @@ describe('MOD-118 (#186): merge targets the configured base', () => {
     expect(out).not.toContain('is on work, not main')
     const ran = w.runs.map(r => r.argv.join(' '))
     expect(ran).toContain(`git -C ${WT} rebase origin/work`)
-    expect(blockOf(out)[1]).toContain('--base work --head')
+    expect(landParts(out)[1]).toContain('--base work --head')
     expect(out).toContain(`${ID}: rebased onto origin/work;`)
     expect(out).not.toContain('is not a branch')
   })
@@ -819,7 +852,7 @@ describe('MOD-118 (#186): merge targets the configured base', () => {
     await $.session.start(sessionStart)
     const out = String((await $.command.run(mergeCmd(ID))).text)
     expect(w.runs.map(r => r.argv.join(' '))).toContain(`git -C ${WT} rebase origin/work`)
-    expect(blockOf(out)[1]).toContain('--base work --head')
+    expect(landParts(out)[1]).toContain('--base work --head')
   })
 
   test('the checkout on the default branch is refused, naming the baseRef branch', async ($, on) => {
@@ -836,7 +869,7 @@ describe('MOD-118 (#186): merge targets the configured base', () => {
     await $.session.start(sessionStart)
     const out = String((await $.command.run(mergeCmd(ID))).text)
     expect(w.runs.map(r => r.argv.join(' '))).toContain(`git -C ${WT} rebase origin/main`)
-    expect(blockOf(out)[1]).toContain('--base main --head')
+    expect(landParts(out)[1]).toContain('--base main --head')
     expect(out).toContain(`${ID}: baseRef ${sha} is not a branch; merging onto main`)
   })
 
@@ -1076,7 +1109,10 @@ describe('MOD-118 (#186): merge targets the configured base', () => {
       expect(row).toMatchObject({ kind: 'merged', task: ID, sha: TWIN })
       expect('local' in row).toBe(false)
       expect(out).not.toContain('publish:')
-      expect(blockOf(out)).toEqual([`git push origin --delete ${BRANCH}`])
+      // MOD-542: nothing is left to run: no fence and no lead line
+    expect(blockOf(out)).toEqual([])
+    expect(out).not.toContain('```')
+    expect(out).not.toContain('remote:')
     })
 
     test('the main assistant\'s own guards let the printed fast-forward line run, and the hook that records a hand-run merge writes its accept row', async ($, on) => {
@@ -1095,7 +1131,7 @@ describe('MOD-118 (#186): merge targets the configured base', () => {
     const out = String((await $.command.run(mergeCmd(ID))).text)
     expect(w.runs.some(r => r.argv.includes('--verify') && r.argv.some(a => a.startsWith('refs/')))).toBe(false)
     expect(out).not.toContain('is not a branch')
-    expect(blockOf(out)[1]).toContain('--base main --head')
+    expect(landParts(out)[1]).toContain('--base main --head')
   })
 })
 
@@ -1153,7 +1189,7 @@ describe('MOD-372: the merge of a spike card', () => {
     expect(ran).not.toContain(`claude plugin validate ${WT}`)
     expect(out).toContain(`gates green at ${HEAD.slice(0, 10)} (findings)`)
     expect(w.files.get(`${ROOT}/.delegation/${ID}/merge-gates.txt`)).toContain('## findings: built-in')
-    expect(blockOf(out)[0]).toBe(`git -C ${WT} push -u origin ${BRANCH}`)
+    expect(landParts(out)[0]).toBe(`git -C ${WT} push -u origin ${BRANCH}`)
   })
 
   test('a red findings file stops the merge before the push', async ($, on) => {
@@ -1211,7 +1247,7 @@ describe('MOD-545: the merge tool follows a task into its own repo', () => {
     const w = world(on, { files: withOther(), dirs: otherDirs, store: { ...store, [`delegation.taskRepo.${scopedId(ID, ROOT)}`]: OTHER_REPO }, run: otherRun() })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(mergeCmd(ID))).text)
-    const lines = blockOf(out)
+    const lines = landParts(out)
     expect(out).not.toContain('no worktree')
     expect(lines).toContain(`git -C ${OTHER_WT} push -u origin ${BRANCH}`)
     expect(lines.some(l => l.startsWith('gh pr create --repo acme/other-app '))).toBe(true)
@@ -1279,7 +1315,7 @@ describe('MOD-545: the merge tool follows a task into its own repo', () => {
     const w = world(on, { files: { ...withOther(), [`${OTHER_REPO}/.chassis-delegation.json`]: OTHER_WORK_FILE }, dirs: otherDirs, store: { ...store, [`delegation.taskRepo.${scopedId(ID, ROOT)}`]: OTHER_REPO }, run: otherRun({ branch: 'work', remote: ['work'] }) })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(mergeCmd(ID))).text)
-    expect(blockOf(out).find(l => l.startsWith('gh pr create'))).toContain('--base work')
+    expect(landParts(out).find(l => l.startsWith('gh pr create'))).toContain('--base work')
     expect(w.runs.length).toBeGreaterThan(0)
   })
 

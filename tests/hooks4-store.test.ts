@@ -3,6 +3,7 @@ import { test } from './harness'
 import { world, spawnInput, turnInput, agentResult, sessionStart, commandInput, composeInput, brainSpawn, spawnCallOf, ROOT, SCRATCH, NOW, type RunAnswer } from './harness'
 import { records, argvs, delivered, resultText, MB, nativeRun } from './hookskit'
 import { MAP_CAPS, addBounded, setBounded } from '../hooks/lib/cut'
+import { landLine } from '../hooks/lib/mergecmd'
 import { PRESSURE_BYTES, storeBytes, type StoreEntry } from '../hooks/lib/retention'
 
 describe('MOD-35: a merged task is not woken for, an accept is on the ledger, a verdict row is written once', () => {
@@ -176,6 +177,20 @@ describe('MOD-35: a merged task is not woken for, an accept is on the ledger, a 
     expect(accepts()).toHaveLength(1)
     expect(accepts()[0]).toMatchObject({ task: 'T-4', attempt: 1, how: 'merged' })
     await $.tool.call({ tool: 'Bash', command: 'gh pr merge agent/frontend/T-4 --rebase' } as never)
+    expect(accepts()).toHaveLength(1)
+  })
+
+  test('MOD-542: the joined landing line run by hand records the merge once', { options: { ...GM } }, async ($, on) => {
+    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: runWith(1), agentId: 'agent-4' })
+    on('tool.call', { tool: 'Bash' }, ran)
+    await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
+    await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT))
+    const line = landLine({ worktree: '/r-T-4', branch: 'agent/frontend/T-4', ownerRepo: 'acme/app', defaultBranch: 'main', title: 'A title', prFile: '/r/.delegation/T-4/pr.md', id: 'T-4' })
+    await $.tool.call({ tool: 'Bash', command: line } as never)
+    const accepts = () => ledgerOf(w).filter(r => r.kind === 'accept')
+    expect(accepts()).toHaveLength(1)
+    expect(accepts()[0]).toMatchObject({ task: 'T-4', attempt: 1, how: 'merged' })
+    await $.tool.call({ tool: 'Bash', command: line } as never)
     expect(accepts()).toHaveLength(1)
   })
 

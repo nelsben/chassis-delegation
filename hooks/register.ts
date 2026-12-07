@@ -368,6 +368,7 @@ import {
   unionResolve,
   defaultBranchOf,
   dirtyWorktreeLine,
+  finishCommandLine,
   finishLines,
   closesOf,
   parentNumberOf,
@@ -384,8 +385,10 @@ import {
   mergeTarget,
   landingRef,
   landedRef,
+  landLine as landedLine, // the card names it landLine; register.ts already holds a landLine of its own (the nudge)
   localLead,
   localLines,
+  REMOTE_LEAD,
   publishLine,
   mainDirtyLine,
   markMerged,
@@ -406,7 +409,6 @@ import {
   testsAdded,
   issueRef,
   issueNote,
-  pushLines,
   squashIn,
   readsMerged,
   remoteBlock,
@@ -4286,7 +4288,9 @@ async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; repo:
     if (cleaned && cleaned.ok && cleaned.exitCode === 0) cardClause = '; its untracked copy in the main checkout is removed so the fast-forward can land it'
     else cardNote = `note: ${cardRel} is still untracked in the main checkout (${whyOf(cleaned ?? shown)}); remove it before the merge line`
   }
-  const lines = local ? localLines({ repo, branch: wt.branch, id }) : pushLines({ worktree: wt.path, branch: wt.branch, ownerRepo: ownerRepo as string, defaultBranch: def, title, prFile, id, mergeStyle: conf.mergeStyle })
+  const block = local
+    ? remoteBlock(localLead(def, id), localLines({ repo, branch: wt.branch, id }))
+    : remoteBlock(REMOTE_LEAD, [landedLine({ worktree: wt.path, branch: wt.branch, ownerRepo: ownerRepo as string, defaultBranch: def, title, prFile, id, mergeStyle: conf.mergeStyle })], `then: ${finishCommandLine(id)}`)
   return [
     ...amends.map(amendMergeLine),
     ...(rebaseLine ? [rebaseLine] : []),
@@ -4294,7 +4298,7 @@ async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; repo:
     ...reusedLines,
     `pr body: ${prFile} · gate output: ${outDir}/merge-gates.txt${version ? ` · releases v${version}` : ''}`,
     ...(cardNote ? [cardNote] : []),
-    remoteBlock(local ? localLead(def, id) : 'remote: run these lines verbatim, in order (the mod never pushes nor calls gh):', lines),
+    block,
   ].join('\n')
 }
 
@@ -4573,7 +4577,6 @@ async function finishRecord($: Host, o: { root: string; session: string; cards: 
   const lines = finishLines({
     branch,
     partial,
-    ...(local ? { local } : {}),
     ...(version ? { version } : {}),
     ...(loadedClone ? { loadedClone } : {}),
     ...(cardIssue !== undefined && closeRepo ? { issue: cardIssue, ownerRepo: closeRepo, sha, ...(cardParent !== undefined ? { parent: cardParent } : {}), ...(siblings ? { siblings } : {}), ...(chain.length > 0 ? { chain } : {}), ...(readFailed ? { readFailed } : {}), ...(pr ? { pr: Number(pr) } : {}), closed } : {}),

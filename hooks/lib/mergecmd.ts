@@ -75,7 +75,7 @@ export function parseMergeTool(input: Record<string, unknown>): MergeArgs | { er
 export const MERGE_TOOL = {
   name: 'merge',
   description:
-    'After a consistent verdict with next=accept: rebases the task worktree onto the base, commits the card as merged, runs the card gates there, and returns the push/PR block to run verbatim. With finish: true, after the PR has landed: removes the root card, pulls, removes the worktree and branch, records the merge, and returns the remote cleanup (and release) lines. Before removing anything it lists the untracked and git-ignored files in the worktree (outside a built-in skip list) and stops unless discard: true. Never pushes and never calls gh itself.',
+    'After a consistent verdict with next=accept: rebases the task worktree onto the base, commits the card as merged, runs the card gates there, and returns one line that pushes, opens the PR, merges it and deletes the remote branch, to run as one call. With finish: true, after the PR has landed: removes the root card, pulls, removes the worktree and branch, records the merge, and returns any lines left to run (a failed issue close, the release lines). Before removing anything it lists the untracked and git-ignored files in the worktree (outside a built-in skip list) and stops unless discard: true. Never pushes and never calls gh itself.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -642,16 +642,23 @@ export const amendMergeLine = (a: { ops: readonly string[]; reason: string }): s
 export const shellWord = (s: string): string => (/^[A-Za-z0-9_./:@%+=,-]+$/.test(s) ? s : `'${s.split("'").join("'\\''")}'`)
 
 /** The fenced block of lines for the brain to run verbatim, as the dispatch tool prints its spawn block. */
-export const remoteBlock = (lead: string, lines: readonly string[]): string => [lead, '```sh', ...lines, '```'].join('\n')
+export const remoteBlock = (lead: string, lines: readonly string[], after?: string): string => [lead, '```sh', ...lines, '```', ...(after !== undefined ? [after] : [])].join('\n')
 
-export function pushLines(o: { worktree: string; branch: string; ownerRepo: string; defaultBranch: string; title: string; prFile: string; id: string; mergeStyle?: 'rebase' | 'merge' | 'squash' }): string[] {
+/** MOD-542: the one line that lands a card: the push, the pull-request create, the merge and the delete of the remote branch, joined with ` && ` so a failed step stops the rest. */
+export function landLine(o: { worktree: string; branch: string; ownerRepo: string; defaultBranch: string; title: string; prFile: string; id: string; mergeStyle?: 'rebase' | 'merge' | 'squash' }): string {
   return [
     `git -C ${o.worktree} push -u origin ${o.branch}`,
     `gh pr create --repo ${o.ownerRepo} --base ${o.defaultBranch} --head ${o.branch} --title ${shellWord(o.title)} --body-file ${o.prFile}`,
     `gh pr merge --repo ${o.ownerRepo} ${o.branch} --${o.mergeStyle ?? 'rebase'}`,
-    `/delegation merge ${o.id} --finish`,
-  ]
+    `git -C ${o.worktree} push origin --delete ${o.branch}`,
+  ].join(' && ')
 }
+
+/** MOD-542: the lead of prepare's block for a target on the remote. */
+export const REMOTE_LEAD = 'remote: run this block as one call (the mod never pushes nor calls gh). If only its last step, the delete of the remote branch, fails, the merge is done: go on to finish.'
+
+/** MOD-542: the finish command for a task, printed under the fence of a remote block. */
+export const finishCommandLine = (id: string): string => `/delegation merge ${id} --finish`
 
 /** MOD-195: the sub-issues in `gh issue view --json subIssues` output (a nodes object or a plain array); undefined when unparsable. */
 export function siblingsOf(stdout: string): { number: number; state: string }[] | undefined {
@@ -718,7 +725,7 @@ export function closesOf(o: { issue?: number; parent?: number; ownerRepo?: strin
 }
 
 /** The lines of the remote block after a merge finish. MOD-200: a close in `closed` that succeeded is left out; one that failed keeps its line with `(close failed: <why>)`. */
-export function finishLines(o: { branch: string; /** MOD-546: the target has no copy on the remote: no line deletes a remote branch */ local?: boolean; version?: string; loadedClone?: string; /** MOD-460 (#696): the card says partial: true, so the issue is left open and no parent is named */ partial?: boolean; issue?: number; parent?: number; ownerRepo?: string; pr?: number; sha?: string; /** MOD-195: the parent's sub-issues as read; absent = the hand-check comment. */ siblings?: readonly { number: number; state: string }[]; /** MOD-286: the ancestors as read, direct parent first. */ chain?: readonly Ancestor[]; /** MOD-286: an ancestor above the direct parent whose read failed. */ readFailed?: { number: number; why: string }; /** MOD-200: the closes the mod ran itself (MOD-286: `ancestors` in order, direct parent first). */ closed?: { task?: CloseResult; parent?: CloseResult; ancestors?: readonly (CloseResult | undefined)[] } }): string[] {
+export function finishLines(o: { branch: string; version?: string; loadedClone?: string; /** MOD-460 (#696): the card says partial: true, so the issue is left open and no parent is named */ partial?: boolean; issue?: number; parent?: number; ownerRepo?: string; pr?: number; sha?: string; /** MOD-195: the parent's sub-issues as read; absent = the hand-check comment. */ siblings?: readonly { number: number; state: string }[]; /** MOD-286: the ancestors as read, direct parent first. */ chain?: readonly Ancestor[]; /** MOD-286: an ancestor above the direct parent whose read failed. */ readFailed?: { number: number; why: string }; /** MOD-200: the closes the mod ran itself (MOD-286: `ancestors` in order, direct parent first). */ closed?: { task?: CloseResult; parent?: CloseResult; ancestors?: readonly (CloseResult | undefined)[] } }): string[] {
   const shown = (r: CloseResult | undefined, line: string): string[] => (r?.ok === true ? [] : [r ? `${line} (close failed: ${r.why})` : line])
   const left = o.partial === true && o.issue !== undefined ? [`# issue #${o.issue} left open: the card says partial: true`] : []
   const plan = closesOf(o)
@@ -743,7 +750,6 @@ export function finishLines(o: { branch: string; /** MOD-546: the target has no 
     ...left,
     ...close,
     ...ancestorCloses,
-    ...(o.local ? [] : [`git push origin --delete ${o.branch}`]),
     ...(o.version ? [`git tag -a v${o.version} -m v${o.version}`, `git push origin v${o.version}`, ...(o.loadedClone ? [`git -C ${o.loadedClone} pull --ff-only`] : [])] : []),
     ...parent,
   ]
