@@ -6,7 +6,7 @@ import { closedByHand } from './statusmap'
 
 export const LAND_TYPES = ['feature', 'epic', 'story', 'task', 'bug', 'spike'] as const
 export type LandType = (typeof LAND_TYPES)[number]
-export const LAND_USAGE = `usage: /delegation land <${LAND_TYPES.join('|')}> <title> [--parent <n>] [--supersedes <n>] [--paths a,b] [--note <text>] [--closed <evidence>] [--dry-run] [--confirm] [--no-project]; type is one of ${LAND_TYPES.join(', ')}; --closed files the issue and closes it at once with the evidence text; --parent and --supersedes are whole numbers 1 or more; --confirm files the issue when the landAuto option is off`
+export const LAND_USAGE = `usage: /delegation land <${LAND_TYPES.join('|')}> <title> [--parent <n>] [--supersedes <n>] [--paths a,b] [--note <text>] [--closed <evidence>] [--dry-run] [--confirm] [--no-project]; type is one of ${LAND_TYPES.join(', ')}; --closed files the issue and closes it at once with the evidence text; --parent and --supersedes are whole numbers 1 or more; --confirm files the issue shown`
 
 export type LandArgs = { type: LandType; title: string; parent?: number; /** MOD-200: the issue this one replaces; it is closed `superseded by #n` once this is filed. */ supersedes?: number; paths: string[]; note?: string; dryRun?: boolean; /** MOD-205: true files; otherwise land only shows the issue. */ confirm?: boolean; /** MOD-218: skip the Project item-add for this call only. */ noProject?: boolean; /** MOD-214: evidence the work was done before filing; the issue is closed at once with it. */ closed?: string }
 
