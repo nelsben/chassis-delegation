@@ -17,7 +17,7 @@ import { blocksFor, openItemLines } from './lib/dashboard'
 import { SEAT_WARN_MS, clashingCard, idClashWarning, noteSeat, otherBrains, parseSeats, seatWarning } from './lib/brainseat'
 import { addDrive, callKind, driveCall, driveLines, driveOutput, driveSpeaks, driveStep, driveTurn, emptyDrive, emptyWatch, ranBefore, freshSessionRow, stampKind, DRIVE_THRESHOLD_TOKENS, FRESH_SESSION_TOKENS, type DriveRecord, type StampKind, type Watch } from './lib/drive'
 import { extractPause, heldByOwnRun, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
-import { bandTree, nudgeBandTree, rationBandTree } from './lib/band'
+import { bandTree, nudgeBandTree } from './lib/band'
 import { lockHeld, writeWithRetry } from './lib/storewrite'
 import { restoreReload, snapshotReload, type ReloadSnapshot } from './lib/reloadstate'
 import { describesWork, nudgeLine, parentNudge } from './lib/landnudge'
@@ -348,7 +348,6 @@ import {
 import { briefHasEngineGate, engineLanesLine, heldLoadLine, isLoaded, loadedWords, throttledSlots, NPROC_ARGV, parseProcLoad, parseSysctlLoad, PROC_LOADAVG, SYSCTL_LOAD_ARGV, type LoadReading } from './lib/load'
 import { BASE_REFS, briefContract, newestBase, briefWantsRed, isMalformedReport, porcelainPaths, STATUS_ARGS, verifyCardless, verifyNative, type RedEvidence } from './lib/verify-native'
 import { aliasLines, driftMessage, newAgentTypes, nextSighting, parseSighting, parseCandidateIds } from './lib/watch'
-import { allowance, bar, cellDay, dayIndex, dayKey, dayRecord, daySegments, inWindow, pace, parseRecord, rationKey, rationReport, rationText, resetsIn, segments, surplus, type DayRecord, type Window as RationWindow } from './lib/ration'
 import { MOD_VERSION } from './lib/version'
 import { startedComment, statusFailure, statusFile, superseded, verdictComment } from './lib/status'
 import {
@@ -696,10 +695,6 @@ type Config = {
   gitGuard: boolean
   /** GH-112: the band above the prompt. MOD-128: off unless the option is true. */
   dashboardBand: boolean
-  /** MOD-128: the rate-limit window the footer meter reads, or off. */
-  ration: 'seven_day' | 'five_hour' | 'off'
-  /** MOD-128: a fixed daily allowance in window points; 0 = pace to the reset. */
-  rationDaily: number
   /** MOD-78: the glyph per model on every row: a map, or 'off'; `glyphsText` is the option as written. */
   glyphs: GlyphMap | 'off'
   glyphsText: string
@@ -850,8 +845,6 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       ledgerFile: o.ledgerFile !== false,
       gitGuard: o.gitGuard !== false,
       dashboardBand: o.dashboardBand === true,
-      ration: o.ration === 'off' || o.ration === 'five_hour' ? o.ration : 'seven_day',
-      rationDaily: Math.min(100, num('rationDaily', 0)),
       glyphs: parseGlyphs(str('modelGlyphs')),
       glyphsText: str('modelGlyphs'),
       classifierSecondOpinion: o.classifierSecondOpinion !== false,
@@ -1877,26 +1870,25 @@ function redraw($: Host) {
   }
 }
 
-// ---- MOD-128: the rationing meter ----------------------------------------------------
+// ---- the rate-limit readings: the Spend tile's windows (MOD-128's meter is retired by MOD-496) ----
 type HostLimit = { kind: string; percentUsed: number; resetsAt?: number }
+type LimitWindow = { kind: string; percentUsed: number; resetsAt: number }
 /** The latest window readings the host pushed, resetsAt in ms (the host sends epoch seconds). */
-let rateNow: RationWindow[] = []
-/** The readings the store last took, as a signature: a measure that changes nothing writes nothing. */
+let rateNow: LimitWindow[] = []
+/** The readings last seen, as a signature: a measure that changes nothing redraws nothing. */
 let rateSig = ''
-/** The first measure of a session also reads $.session.usage(), so the footer does not wait for a whole-point move. */
+/** The first measure of a session also reads $.session.usage(), so the Spend tile does not wait for a whole-point move. */
 let rateFirstDone = false
-/** The meter's model, kept 5 s so a redraw does not read the store; a fold clears it. */
-let rationCache: { at: number; key: string; model: RationModel | undefined } | undefined
 
-const windowsOf = (rl: readonly HostLimit[] | undefined): RationWindow[] =>
+const windowsOf = (rl: readonly HostLimit[] | undefined): LimitWindow[] =>
   (rl ?? []).flatMap(r =>
     r && typeof r.kind === 'string' && Number.isFinite(r.percentUsed) && typeof r.resetsAt === 'number' && Number.isFinite(r.resetsAt)
       ? [{ kind: r.kind, percentUsed: r.percentUsed, resetsAt: Math.round(r.resetsAt * 1000) }]
       : [],
   )
 
-/** session.measure: fold each reported window into today's record, keep the readings, redraw the band. */
-async function foldRation($: Host, reported: readonly HostLimit[] | undefined): Promise<void> {
+/** session.measure: keep each reported window's reading and redraw the band and the dashboard. */
+async function noteRateLimits($: Host, reported: readonly HostLimit[] | undefined): Promise<void> {
   const windows = windowsOf(reported)
   if (!rateFirstDone) {
     rateFirstDone = true
@@ -1911,106 +1903,11 @@ async function foldRation($: Host, reported: readonly HostLimit[] | undefined): 
   if (sig === rateSig) return
   rateSig = sig
   rateNow = [...rateNow.filter(x => !windows.some(w => w.kind === x.kind)), ...windows]
-  rationCache = undefined
-  const t = await now($)
-  for (const w of windows) {
-    const key = rationKey(w.kind, t)
-    const prev = parseRecord(await storeGet($, key))
-    const next = dayRecord(prev, w, t)
-    if (JSON.stringify(next) !== JSON.stringify(prev)) await storeSet($, key, next)
-  }
   redraw($)
 }
 
-type RationModel = {
-  window: RationWindow
-  record: DayRecord
-  allow: number
-  extra: number
-  pace: string
-  now: number
-  idx: number
-  /** The records of the window's days in cell order (a seven-day window only); today's is the model's own. */
-  days: (DayRecord | undefined)[]
-  shares: (r: DayRecord | undefined) => number
-}
-
-/** The chosen window's meter now, or undefined: ration off, no reading, or a reading whose window has reset. */
-async function rationModel($: Host): Promise<RationModel | undefined> {
-  if (cfg.ration === 'off') return undefined
-  const window = rateNow.find(w => w.kind === cfg.ration)
-  const t = await now($)
-  if (!window || window.resetsAt <= t) return undefined
-  const key = `${cfg.ration}|${cfg.rationDaily}|${window.percentUsed}|${window.resetsAt}`
-  if (rationCache && rationCache.key === key && t - rationCache.at < 5000) return rationCache.model
-  const segs = segments(window.kind)
-  const idx = dayIndex(t, window.resetsAt, segs)
-  const prev = parseRecord(await storeGet($, rationKey(window.kind, t)))
-  const record = dayRecord(prev, window, t)
-  const days: (DayRecord | undefined)[] = []
-  if (segs === 7) {
-    for (let cell = 1; cell < idx; cell++) {
-      const r = parseRecord(await storeGet($, `delegation.ration.${window.kind}.${cellDay(t, idx, cell)}`))
-      days.push(inWindow(r, window.resetsAt) ? r : undefined)
-    }
-  }
-  const option = { rationDaily: cfg.rationDaily }
-  const extra = surplus(days.filter((r): r is DayRecord => r !== undefined), cfg.rationDaily)
-  const allow = allowance(record, option) + extra
-  const model: RationModel = {
-    window,
-    record,
-    allow,
-    extra,
-    pace: pace(record, allow, t),
-    now: t,
-    idx,
-    days: [...days, record],
-    shares: r => (cfg.rationDaily > 0 ? cfg.rationDaily : r ? allowance(r, option) : allow),
-  }
-  rationCache = { at: t, key, model }
-  return model
-}
-
-const rationLabel = (m: RationModel): string => rationText(m.window, m.record, m.allow, m.pace, m.now, m.extra)
-
-/** `/delegation ration`: the bar line with the reset, today's line, and the window's days so far. */
-async function rationReportText($: Host): Promise<string> {
-  if (cfg.ration === 'off') return 'ration: off (turn it on with /delegation config ration seven_day)'
-  const m = await rationModel($)
-  if (!m) return `ration: no reading yet for the ${cfg.ration} window (the host sends it after a turn)`
-  return rationReport(m.window, m.record, m.allow, m.pace, m.now, m.days, m.extra)
-}
-
-/** The `/delegation` summary's one `ration:` line; none without a reading. */
-async function rationSummary($: Host): Promise<string[]> {
-  try {
-    const m = await rationModel($)
-    return m ? [`ration: ${rationLabel(m)}`] : []
-  } catch {
-    return []
-  }
-}
-
-/** The Spend tile's windows: the chosen one when the host reported it, else every one reported. */
-const rateLimitsShown = (): { kind: string; percentUsed: number }[] => {
-  const chosen = rateNow.filter(w => w.kind === cfg.ration)
-  return (chosen.length > 0 ? chosen : rateNow).map(w => ({ kind: w.kind, percentUsed: Math.round(w.percentUsed) }))
-}
-
-/** What the pane draws under the Spend tile: the day cells (a seven-day window), the bar, and `59% left · resets 2d 4h`. */
-async function rationPane($: Host): Promise<PaneView['ration']> {
-  const m = await rationModel($)
-  if (!m) return undefined
-  const segs = segments(m.window.kind)
-  const cells = segs === 7 ? daySegments(Array.from({ length: segs }, (_, i) => m.days[i]), m.idx, m.shares) : undefined
-  return {
-    ...(cells ? { cells } : {}),
-    text: `${Math.max(0, 100 - Math.round(m.window.percentUsed))}% left · resets ${resetsIn(m.window.resetsAt - m.now)}`,
-    tail: rationLabel(m).replace(/^.*? · (today )/, '$1'),
-    bar: bar(m.window.percentUsed, segs),
-  }
-}
+/** The Spend tile's windows: every window the host reported. */
+const rateLimitsShown = (): { kind: string; percentUsed: number }[] => rateNow.map(w => ({ kind: w.kind, percentUsed: Math.round(w.percentUsed) }))
 
 async function allRecords($: Host): Promise<AttemptRecord[]> {
   // the store is shared with every session on the machine, so a write elsewhere shows within RECORDS_TTL_MS
@@ -10847,7 +10744,6 @@ async function statusReport($: Host): Promise<string> {
     '',
     ...(split.hasBrain ? [brainLine(split.summary)] : []),
     ...(split.hasEdits ? [`brain edits: ${split.summary.edits}`] : []),
-    ...(await rationSummary($)),
     ...driveLines(await readDrive($)),
     `mod: chassis-delegation ${MOD_VERSION} loaded from ${$.plugin.root}`,
     ...(await storeStatusLines($)),
@@ -12615,9 +12511,9 @@ export const register: Register = (on, opts) => {
 
   on('session.measure', async ($, e, next) => {
     try {
-      await foldRation($, (e as unknown as { rateLimits?: readonly HostLimit[] }).rateLimits)
+      await noteRateLimits($, (e as unknown as { rateLimits?: readonly HostLimit[] }).rateLimits)
     } catch (err) {
-      debug($, `ration not folded: ${String(err)}`)
+      debug($, `rate limits not noted: ${String(err)}`)
     }
     await noteUsage($)
     return next(e)
@@ -12645,7 +12541,6 @@ export const register: Register = (on, opts) => {
     if (arg === 'tree import' || arg.startsWith('tree import ')) return { text: await treeImportWith($, parseTreeImportArgs(arg.slice('tree import'.length))) }
     if (arg === 'tree reconcile' || arg.startsWith('tree reconcile ')) return { text: await reconcileWith($, parseReconcileArgs(arg.slice('tree reconcile'.length))) }
     if (arg === 'tree' || arg.startsWith('tree ')) return { text: await treeWith($, arg.slice('tree'.length).trim()) }
-    if (arg === 'ration') return { text: await rationReportText($) }
     if (arg === 'accept' || arg.startsWith('accept ')) return { text: await acceptTask($, arg.slice(6)) }
     if (arg === 'merge' || arg.startsWith('merge ')) return { text: await runMerge($, parseMergeArgs(arg.slice('merge'.length))) }
     if (arg === 'work text') {
@@ -12694,7 +12589,7 @@ export const register: Register = (on, opts) => {
       return { text: [`This screen does not show a mod's panes (${why}), so here is the dashboard as text. In Claude Code in a terminal, /delegation dashboard opens it as a live pane.`, '', dashboardText(view), ...driveLines(await readDrive($))].join('\n') }
     }
     if (arg === '' || arg === 'status') return { text: await statusReport($) }
-    return { text: 'usage: /delegation [setup|init|update|debrief|debrief ingest <note.md>|dashboard|work [refresh|text]|ration|land <type> <title>|tree <n>|tree import <file>|lesson <domain> [text]|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish]]' }
+    return { text: 'usage: /delegation [setup|init|update|debrief|debrief ingest <note.md>|dashboard|work [refresh|text]|land <type> <title>|tree <n>|tree import <file>|lesson <domain> [text]|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish]]' }
   })
   on('tool.call', { tool: 'mcp__chassis-delegation__card' as never }, async ($, e) => (landSeen($, 'card'), { result: await runCard($, e as unknown as Record<string, unknown>) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__verdict' as never }, async ($, e) => (landSeen($, 'verdict'), { result: await runVerdictSafe($, e as unknown as Record<string, unknown>) }))
@@ -12718,20 +12613,18 @@ export const register: Register = (on, opts) => {
   on('tool.call', { tool: 'mcp__chassis-delegation__merge' as never }, async ($, e) => (landSeen($, 'merge'), { result: await runMerge($, parseMergeTool(e as unknown as Record<string, unknown>)) }))
 
   // ---- GH-112: the band above the prompt and the dashboard pane ------------------------
-  // MOD-133: the ration bar lives here (the footer row is not drawn on every client); dashboardBand adds the worker line.
+  // MOD-496: the band draws for a live worker view or a nudge line, and not otherwise.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
     try {
-      const ration = await rationPane($)
       const view = cfg.dashboardBand ? (await liveModel($)).view : undefined
       const live = view && isActive(view) ? view : undefined
       const nudge = cfg.landNudge ? (landLine ?? parentLine) : undefined
-      if (!ration && !live && !nudge) return next(e)
+      if (!live && !nudge) return next(e)
       const p = { surface: e.surface, t: $.ui.resolve(e) } as PaneTable
       const scheme = pickScheme(e)
       const details = () => void $.ui.open({ id: DASH_PANE, title: 'Delegation', focus: true })
-      if (live) return bandTree(p, live, scheme, e.props.bodyColumns, details, ration, nudge) as never
-      if (ration) return rationBandTree(p, ration, scheme, details, nudge) as never
+      if (live) return bandTree(p, live, scheme, e.props.bodyColumns, details, nudge) as never
       return nudgeBandTree(p, nudge!, scheme) as never
     } catch (err) {
       debug($, `band not drawn: ${String(err)}`)
@@ -12756,8 +12649,7 @@ export const register: Register = (on, opts) => {
       ]
       const p = { surface: e.surface, t: $.ui.resolve(e) } as PaneTable
       const blocks = blocksFor({ current: metricsFromRecords(mine, since), history: [metricsFromRecords(mine, since)], rateLimits: rateLimitsShown(), driveLines: driveLines(await readDrive($)) })
-      const ration = await rationPane($)
-      return paneTree(p, { blocks, open: openItemLines(items, view.now, !cfg.wakeOnVerdict, glyphOf), columns: e.props.bodyColumns, live: view, scheme: pickScheme(e), ...(ration ? { ration } : {}) }, () => void $.ui.close({ id: DASH_PANE })) as never
+      return paneTree(p, { blocks, open: openItemLines(items, view.now, !cfg.wakeOnVerdict, glyphOf), columns: e.props.bodyColumns, live: view, scheme: pickScheme(e) }, () => void $.ui.close({ id: DASH_PANE })) as never
     } catch (err) {
       debug($, `pane not drawn: ${String(err)}`)
       return next(e)
