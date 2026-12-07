@@ -4,6 +4,9 @@ import { world, spawnInput, turnInput, agentResult, sessionStart, commandInput, 
 import { records, resultText, isVerifyStart, nativeRun } from './hookskit'
 import { FIXTURE_CARD, FIXTURE_CARD_NAME } from './fixtures/sample-card'
 
+// MOD-550: the repo file that names modResume, the one switch of the mod's own resume
+const MOD_RESUME = { [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ early: ['modResume'] }) }
+
 describe('GH-16: a nested child repo is its own root', () => {
   test("the parent's .chassis-delegation.json is never consulted when the session root is the child", async ($, on) => {
     const PARENT = ROOT.slice(0, ROOT.lastIndexOf('/'))
@@ -64,7 +67,7 @@ describe('GH-1: the adopter review leftovers (items 2, 5, 6, 8)', () => {
     expect(w.sent).toHaveLength(0)
   })
 
-  test('item 2: a background ad hoc hand-back with a report and no task= is verified in the spawn cwd, recorded under adhoc-<key>, and posted', { options: { verdictVerbosity: 'full', autoEscalate: true } }, async ($, on) => {
+  test('item 2: a background ad hoc hand-back with a report and no task= is verified in the spawn cwd, recorded under adhoc-<key>, and posted', { options: { verdictVerbosity: 'full' } }, async ($, on) => {
     const WT = '/work/tidy'
     const w = world(on, { classify: 'standard', agentId: 'agent-c', dirs: { [WT]: [] }, run: nativeRun({ gate: 0 }) })
     await $.agent.spawn(spawnInput({ prompt: 'Tidy the README.', cwd: WT }))
@@ -127,11 +130,11 @@ describe('GH-1: the adopter review leftovers (items 2, 5, 6, 8)', () => {
     expect(records(w, 'T-5').map(r => [r.attempt, r.kind, r.lineage, r.verdict])).toEqual([[1, 'spawn', 1, 'unverified'], [2, 'resume', 1, 'pending']])
   })
 
-  test('item 5: autoEscalate performs that resume, sending the unchecked claim lines', { options: { verdictVerbosity: 'full', autoEscalate: true } }, async ($, on) => {
-    const w = world(on, { files: { [BRIEF]: HEADER() + '\nbody' }, run: nativeRun({ gate: 0 }), agentId: 'agent-5' })
+  test('item 5: where early names modResume the mod performs that resume, sending the unchecked claim lines', { options: { verdictVerbosity: 'full' } }, async ($, on) => {
+    const w = world(on, { files: { [BRIEF]: HEADER() + '\nbody', ...MOD_RESUME }, run: nativeRun({ gate: 0 }), agentId: 'agent-5' })
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
     await $.turn.complete(turnInput('agent-5', REPORT))
-    expect(verdictRows(w)[0]?.split('\n')[0]).toContain('verdict=unverified task=T-5 attempt=1/3 usd=~0.00 model=claude-sonnet-5-5 · gate not re-run (not in gateMap) next=resumed agent=agent-5 (autoEscalate)')
+    expect(verdictRows(w)[0]?.split('\n')[0]).toContain('verdict=unverified task=T-5 attempt=1/3 usd=~0.00 model=claude-sonnet-5-5 · gate not re-run (not in gateMap) next=resumed by the mod agent=agent-5')
     expect(w.sent).toHaveLength(1)
     expect(w.sent[0]?.text).toContain('claim gate: unchecked — gate not re-run: prettier (not in gateMap)')
     expect(w.sent[0]?.text).not.toContain('claim branch: held')
@@ -314,10 +317,10 @@ describe('MOD-1: one proof of red per task, and --verify at the last attempt\'s 
   const GM = { gateMap: '{"prettier":"npx prettier --check {files}"}' }
   const rows = (w: { appended: { type: string; text: string }[]; logs: string[] }) =>
     [...w.appended.filter(a => a.type === 'user').map(a => a.text), ...w.logs].filter(t => t.startsWith('chassis-delegation: verdict='))
-  const setup = (on: Parameters<typeof world>[0], gate: { v: number }) => {
+  const setup = (on: Parameters<typeof world>[0], gate: { v: number }, extra: Record<string, string> = {}) => {
     const repo = nativeRun({ gate: 0 })
     return world(on, {
-      files: { [BRIEF]: HEADER + '\nbody', [`${WT}/${RED_1}`]: RED_TEXT, [`${ROOT}/agents/tasks/${CARD_NAME}`]: CARD },
+      files: { [BRIEF]: HEADER + '\nbody', [`${WT}/${RED_1}`]: RED_TEXT, [`${ROOT}/agents/tasks/${CARD_NAME}`]: CARD, ...extra },
       dirs: { [WT]: [], [`${WT}/.delegation/T-4`]: ['red-1.txt'], [`${ROOT}/agents/tasks`]: [CARD_NAME] },
       run: argv => (argv[0] === 'npx' ? { exitCode: gate.v, stdout: gate.v ? 'a/x.ts: not formatted\n' : '' } : argv[3] === 'diff' && !argv.includes('--name-status') ? { exitCode: 0, stdout: 'a/x.ts\n' } : repo(argv)),
       agentId: 'agent-4',
@@ -389,9 +392,9 @@ describe('MOD-1: one proof of red per task, and --verify at the last attempt\'s 
     })
   })
 
-  test("a resume hand-back at a new sha whose red= is attempt 1's held file is held on red", { options: { verdictVerbosity: 'full', autoEscalate: true, ...GM } }, async ($, on) => {
+  test("a resume hand-back at a new sha whose red= is attempt 1's held file is held on red", { options: { verdictVerbosity: 'full', ...GM } }, async ($, on) => {
     const gate = { v: 1 }
-    const w = setup(on, gate)
+    const w = setup(on, gate, MOD_RESUME)
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.`, cwd: WT }))
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT('1234abcd', RED_1)))
     expect(rows(w)[0]).toContain('claim red: held')

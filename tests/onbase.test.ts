@@ -40,7 +40,9 @@ const worker = (o: { onBase?: boolean; fail?: boolean; own?: boolean; ff?: boole
   if (sub[0] === 'status') return { exitCode: 0, stdout: '' }
   return undefined
 }
-const files = () => ({ [BRIEF]: HEADER + '\nbody', [`${ROOT}/agents/tasks/${CARD_NAME}`]: CARD })
+// MOD-550: the repo file that names modResume, the one switch of the mod's own resume
+const MOD_RESUME = { [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ early: ['modResume'] }) }
+const files = () => ({ [BRIEF]: HEADER + '\nbody', [`${ROOT}/agents/tasks/${CARD_NAME}`]: CARD, ...MOD_RESUME })
 const dirs = { [WT]: [], [`${ROOT}/agents/tasks`]: [CARD_NAME] }
 const rowOf = (w: { logs: string[]; debugLogs: string[]; appended: { type: string; text: string }[] }) => {
   const debug = new Set(w.debugLogs)
@@ -56,7 +58,7 @@ const run = async ($: any, on: any, o: Parameters<typeof worker>[0]) => {
 }
 
 describe('MOD-150: a refuted verdict with the work already on the base', () => {
-  test('(1) a commit cherry-picked onto origin/main: next=none with the clause, nothing resumed', { options: { autoEscalate: true, verdictVerbosity: 'full', ...GM } }, async ($, on) => {
+  test('(1) a commit cherry-picked onto origin/main: next=none with the clause, nothing resumed', { options: { verdictVerbosity: 'full', ...GM } }, async ($, on) => {
     const w = await run($, on, { onBase: true })
     const row = rowOf(w)
     expect(row).toContain('verdict=refuted task=T-4 attempt=1/3')
@@ -67,13 +69,13 @@ describe('MOD-150: a refuted verdict with the work already on the base', () => {
     expect(recs(w).map(r => r.verdict)).toEqual(['refuted'])
   })
 
-  test('(2) the commit not on the base: next=resume as today', { options: { autoEscalate: true, verdictVerbosity: 'full', ...GM } }, async ($, on) => {
+  test('(2) the commit not on the base: next=resume as today', { options: { verdictVerbosity: 'full', ...GM } }, async ($, on) => {
     const w = await run($, on, { onBase: false })
     expect(rowOf(w)).not.toContain(CLAUSE)
     expect(w.sent).toHaveLength(1)
   })
 
-  test('(2) the log refused or failing: fail-open, resume as today', { options: { autoEscalate: true, verdictVerbosity: 'full', ...GM } }, async ($, on) => {
+  test('(2) the log refused or failing: fail-open, resume as today', { options: { verdictVerbosity: 'full', ...GM } }, async ($, on) => {
     const w = await run($, on, { onBase: true, fail: true })
     expect(rowOf(w)).not.toContain(CLAUSE)
     expect(w.sent).toHaveLength(1)
@@ -84,7 +86,7 @@ describe('MOD-150: a refuted verdict with the work already on the base', () => {
     expect(rowOf(w)).toContain(`next=none — ${CLAUSE}`)
   })
 
-  test('(3) a branch with no commit of its own (a no-work hand-back) is not on the base: resumed as today', { options: { autoEscalate: true, verdictVerbosity: 'full', ...GM } }, async ($, on) => {
+  test('(3) a branch with no commit of its own (a no-work hand-back) is not on the base: resumed as today', { options: { verdictVerbosity: 'full', ...GM } }, async ($, on) => {
     const w = await run($, on, { onBase: true, ff: true, own: false })
     expect(rowOf(w)).not.toContain(CLAUSE)
     expect(w.sent).toHaveLength(1)

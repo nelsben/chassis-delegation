@@ -154,7 +154,7 @@ describe('MOD-279: auto mode - a worker Bash runs as typed', () => {
     expect(w.notices[1]).not.toContain('auto mode')
   })
 
-  test('blocked by environment: the host refused the Bash calls and the report has no usable sha: that verdict row, next=stop, budget intact, no resume', { options: { ...GM, autoEscalate: true } }, async ($, on) => {
+  test('blocked by environment: the host refused the Bash calls and the report has no usable sha: that verdict row, next=stop, budget intact, no resume', { options: { ...GM } }, async ($, on) => {
     const w = world(on, { files: { [briefOf('T-1')]: HEAD('T-1') + '\nbody' }, run: branchRun('agent/mod/T-1'), agentId: 'agent-1' })
     bottom(on, () => ({ result: CHANGED, isError: true }))
     await spawnBrief($, 'T-1', 'toolu_A0000001')
@@ -239,7 +239,7 @@ describe('MOD-279: an exploring attempt is visible before the spawn, and a resum
     expect(spawnCallOf(text)).toMatchObject({ model: 'sonnet' })
   })
 
-  test('a resume of an attempt that explored keeps the explored alias and effort on its started row and its steps', { options: { briefDir: `${SCRATCH}/briefs`, autoEscalate: true } }, async ($, on) => {
+  test('a resume of an attempt that explored keeps the explored alias and effort on its started row and its steps', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = world(on, { files: files(), dirs, store: offered, listAgents: true })
     await $.session.start(sessionStart)
     const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
@@ -249,7 +249,10 @@ describe('MOD-279: an exploring attempt is visible before the spawn, and a resum
     expect(rows()).toContain('BE-101 started')
     expect(rows()).toMatch(/started .*haiku.* effort medium/)
     await $.turn.complete(turnInput('agent-1', 'I stopped.'))
-    expect(w.sent).toHaveLength(1)
+    // a no-report is not resumed by the mod (MOD-550): the main assistant sends the resume the row advises
+    expect(w.sent).toHaveLength(0)
+    const sent = (await $.session.send({ to: 'agent-1', text: 'send the report line', origin: { kind: 'model' } } as never)) as { isDelivered?: boolean }
+    expect(sent.isDelivered).toBe(true)
     expect(rows()).toMatch(/BE-101 resumed .*haiku.* effort medium/)
     const recs = (w.store.get(`delegation.tasks.BE-101@${ROOT}`) ?? []) as { kind: string; effort?: string }[]
     expect(recs.map(x => x.kind)).toEqual(['spawn', 'resume'])

@@ -401,21 +401,6 @@ export function reviewAdvice(i: ReviewAdviceInput): Advice {
   }
 }
 
-const SAID_CAP = 1500
-
-/** What a resume sends the worker: the refuted rows quoted; the reviewer's own words, cut, when no row could be read. */
-export function reviewResumeText(v: { label: string; attempt: number; budget: number; refuted: readonly string[]; said: string; misreported?: readonly string[] }): string {
-  const rows = v.refuted.length > 0 ? [...v.refuted] : [cutTo(v.said.trim(), SAID_CAP)]
-  return [
-    `chassis-delegation: a reviewer read your hand-back for ${v.label} (attempt ${attemptOf(v.attempt, v.budget)}) against the diff and refuted ${v.refuted.length > 0 ? `${v.refuted.length} claim${v.refuted.length === 1 ? '' : 's'}` : 'a claim'}:`,
-    ...rows,
-    ...(v.misreported && v.misreported.length > 0
-      ? ['These statements in your hand-back were wrong though the work there is right; change nothing in the work for them and state them correctly in your next hand-back:', ...v.misreported]
-      : []),
-    'Fix what is wrong in the same worktree, or correct the report where the claim was only misworded, re-run the gate, commit, and end with a fresh [[report v=1 …]] line.',
-  ].join('\n')
-}
-
 /** The long form of a review's row: `chassis-delegation: review task=T-4 attempt=1/3 confirmed=3 refuted=0 unverifiable=1 usd=~0.05 model=… next=accept`. */
 export function reviewVerdictLine(v: { task: string; attempt: number; budget: number; counts: ReviewCounts | undefined; usd?: number; usdApprox?: boolean; model?: string; next: string }): string {
   return (

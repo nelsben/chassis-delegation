@@ -18,7 +18,6 @@ import {
   reviewMarker,
   matchReview,
   reviewPlan,
-  reviewResumeText,
   reviewRows,
   type ReviewPlanInput,
 } from '../hooks/lib/review'
@@ -220,16 +219,6 @@ describe('MOD-21: what the review hand-back advises', () => {
     expect(reviewAdvice({ ...refuted, attempts: 3 }).kind).toBe('check')
     expect(reviewAdvice({ ...refuted, attempts: 3 }).next).toContain('budget')
     expect(reviewAdvice({ ...refuted, agentId: undefined }).kind).toBe('check')
-  })
-
-  test('the resume message quotes the refuted rows; with no row parsed it quotes what the reviewer said', () => {
-    const text = reviewResumeText({ label: 'T-4', attempt: 1, budget: 3, refuted: rows, said: 'ignored' })
-    expect(text).toContain('T-4 (attempt 1/3)')
-    for (const row of rows) expect(text).toContain(row)
-    expect(text).not.toContain('ignored')
-    expect(text).toContain('[[report v=1')
-    const none = reviewResumeText({ label: 'T-4', attempt: 1, budget: 3, refuted: [], said: 'the gate claim is false, see out.txt:4' })
-    expect(none).toContain('the gate claim is false, see out.txt:4')
   })
 
   test('the one-line row: the label, the attempt, the alias and the cost, the clause, then next= last', () => {

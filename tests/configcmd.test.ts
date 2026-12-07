@@ -16,7 +16,7 @@ const ROWS: Row[] = [
   ROW('redact', 'text', ''),
   ROW('verdictVerbosity', 'choice', 'line', { options: ['line', 'full', 'silent'] }),
   ROW('briefDir', 'text', '/x/briefs'),
-  ROW('autoEscalate', 'boolean', false, { isLocked: true }),
+  ROW('allowFable', 'boolean', false, { isLocked: true }),
   ROW('theme', 'choice', 'dark', { key: 'theme', options: ['dark', 'light'] }),
 ]
 const MANIFEST = JSON.stringify({
@@ -26,7 +26,7 @@ const MANIFEST = JSON.stringify({
     redact: { type: 'string', default: '' },
     verdictVerbosity: { type: 'string', options: ['line', 'full', 'silent'], default: 'line' },
     briefDir: { type: 'string', default: '' },
-    autoEscalate: { type: 'boolean', default: false },
+    allowFable: { type: 'boolean', default: false },
     driveWarn: { type: 'boolean', default: true },
   },
 })
@@ -67,7 +67,7 @@ describe('MOD-66: /delegation config', () => {
     expect(lines).toContain('maxWorkers = 3 (host)')
     expect(lines).toContain('verdictVerbosity = line (default)')
     expect(lines).toContain('briefDir = /x/briefs (host)')
-    expect(lines).toContain('autoEscalate = off (locked)')
+    expect(lines).toContain('allowFable = off (locked)')
     expect(lines.join('\n')).not.toContain('theme')
     expect(lines[lines.length - 1]).toBe(HOW)
   })
@@ -117,7 +117,7 @@ describe('MOD-66: /delegation config', () => {
     await $.session.start(sessionStart)
     const out = String((await $.command.run(cmd('config wakeOnVerdict true'))).text)
     expect(out).toBe('wakeOnVerdict was not set: managed by policy')
-    expect(String((await $.command.run(cmd('config autoEscalate true'))).text)).toBe('autoEscalate is locked by policy')
+    expect(String((await $.command.run(cmd('config allowFable true'))).text)).toBe('allowFable is locked by policy')
     expect(sets).toEqual([])
   })
 
@@ -277,10 +277,10 @@ describe('MOD-73: /delegation config shows what the mod runs with', () => {
     expect(await say($, 'modelGlyphs')).not.toContain('in effect')
   })
 
-  test('nothing set: the count line, "all 65 at their defaults", the how-to line, nothing else', async ($, on) => {
+  test('nothing set: the count line, "all 64 at their defaults", the how-to line, nothing else', async ($, on) => {
     bare(on)
     await $.session.start(sessionStart)
-    expect((await say($, '')).split('\n')).toEqual(['chassis-delegation: 65 options, 0 set (0 repo, 0 yours, 0 host, 0 locked)', 'all 65 at their defaults', HOW])
+    expect((await say($, '')).split('\n')).toEqual(['chassis-delegation: 64 options, 0 set (0 repo, 0 yours, 0 host, 0 locked)', 'all 64 at their defaults', HOW])
   })
 
   test('MOD-223: a repo file project (none or owner/number) is the value in effect, source repo, over the user option', async ($, on) => {
@@ -337,7 +337,7 @@ describe('MOD-73: /delegation config shows what the mod runs with', () => {
     expect(await say($, 'maxworkers 4')).toBe('maxWorkers = 4 (yours)')
     expect(await say($, 'DEBRIEFIDLEMINUTES 45')).toBe('debriefIdleMinutes = 45 min (yours)')
     expect((await say($, '')).split('\n')).toEqual([
-      'chassis-delegation: 65 options, 3 set (1 repo, 2 yours, 0 host, 0 locked)',
+      'chassis-delegation: 64 options, 3 set (1 repo, 2 yours, 0 host, 0 locked)',
       'Workers and models',
       ' maxWorkers = 4 (yours)',
       'Checking the work',
@@ -441,8 +441,8 @@ describe('MOD-73: /delegation config shows what the mod runs with', () => {
   test('a locked row refuses a set and a reset', async ($, on) => {
     const { sets } = setup(on)
     await $.session.start(sessionStart)
-    expect(await say($, 'autoEscalate on')).toBe('autoEscalate is locked by policy')
-    expect(await say($, 'autoescalate default')).toBe('autoEscalate is locked by policy')
+    expect(await say($, 'allowFable on')).toBe('allowFable is locked by policy')
+    expect(await say($, 'allowfable default')).toBe('allowFable is locked by policy')
     expect(sets).toEqual([])
   })
 

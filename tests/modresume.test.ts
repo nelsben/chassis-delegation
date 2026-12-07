@@ -1,4 +1,4 @@
-// MOD-549: where the repo file's `early` list names modResume, the mod sends the first resume itself for a verdict refuted on the gate, the red test or the sha, or one that asks the worker to prove a claim. Engine tests (autoEscalate off throughout unless named); the pure deciding function is in tests/node/modresume.node.mjs.
+// MOD-549: where the repo file's `early` list names modResume, the mod sends the first resume itself for a verdict refuted on the gate, the red test or the sha, or one that asks the worker to prove a claim. Engine tests; the pure deciding function is in tests/node/modresume.node.mjs.
 import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
 import { world, sessionStart, spawnInput, turnInput, brainSpawn, usage, ROOT, SCRATCH } from './harness'
@@ -40,7 +40,7 @@ const handBack = async ($: any, on: On, o: Over = {}) => {
 }
 
 describe('MOD-549: modResume', () => {
-  test('modResume named, autoEscalate off: a verdict refuted on the gate sends the worker one message and the row says resumed by the mod', FULL, async ($, on) => {
+  test('modResume named: a verdict refuted on the gate sends the worker one message and the row says resumed by the mod', FULL, async ($, on) => {
     const { w, sent } = await handBack($, on)
     expect(w.sent).toHaveLength(1)
     expect(w.sent[0]?.to).toBe('agent-4')
@@ -50,7 +50,6 @@ describe('MOD-549: modResume', () => {
     const row = rows(w)[0] ?? ''
     expect(row.split('\n')[0]).toContain('verdict=refuted task=T-4 attempt=1/3')
     expect(row.split('\n')[0]).toContain('next=resumed by the mod agent=agent-4')
-    expect(row).not.toContain('(autoEscalate)')
     // counted as any resume, and marked as the mod's
     expect(records(w, 'T-4').map(r => [r.attempt, r.kind, r.lineage, r.verdict, r.by])).toEqual([[1, 'spawn', 1, 'refuted', undefined], [2, 'resume', 1, 'pending', 'mod']])
     // no owed row is left for the verdict
@@ -143,14 +142,6 @@ describe('MOD-549: modResume', () => {
     expect(records(w, 'T-4')).toHaveLength(1)
   })
 
-  test('autoEscalate on, modResume also named: the wording is exactly today\'s', { options: { verdictVerbosity: 'full', autoEscalate: true } }, async ($, on) => {
-    const { w } = await handBack($, on)
-    expect(w.sent).toHaveLength(1)
-    expect(rows(w)[0]?.split('\n')[0]).toContain('next=resumed agent=agent-4 (autoEscalate)')
-    expect(rows(w)[0]).not.toContain('by the mod')
-    expect(recentOf(w).at(-1)?.owed).toBeUndefined()
-  })
-
   test('a resume the main assistant sends itself is recorded with no by field', FULL, async ($, on) => {
     const { w } = await handBack($, on, { early: [] })
     const sent = (await $.session.send({ to: 'agent-4', text: 'fix the gate', origin: { kind: 'model' } } as never)) as { isDelivered?: boolean }
@@ -162,7 +153,7 @@ describe('MOD-549: modResume', () => {
 
   describe('a review refute', () => {
     const REVIEW_REFUTED = ['confirmed: a/x.ts gains the parser — a/x.ts:12', 'refuted: the gate passes — ran npx prettier --check a/x.ts, exit 1', '[[review v=1 task=T-4 confirmed=1 refuted=1 unverifiable=0]]'].join('\n')
-    test('with modResume named and autoEscalate off sends the worker nothing, and its row is as today', { options: { verdictVerbosity: 'full', review: 'on', wakeOnVerdict: true } }, async ($, on) => {
+    test('with modResume named, a review refute sends the worker nothing, and its row is as today', { options: { verdictVerbosity: 'full', review: 'on', wakeOnVerdict: true } }, async ($, on) => {
       const { w } = await handBack($, on, { run: nativeRun({ gate: 0 }) })
       expect(w.sent).toHaveLength(0)
       await brainSpawn($, delivered(w), { tool_use_id: 'toolu_REVIEW01' })

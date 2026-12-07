@@ -44,7 +44,9 @@ describe('GH-104: spend guards', () => {
     // MOD-74: the started and handed-back rows are not verdict rows
     return [...w.appended.filter(a => a.type === 'user').map(a => a.text), ...w.logs.filter(l => !debug.has(l) && l.startsWith('chassis-delegation: '))].filter(t => !/^chassis-delegation: \S+ (started|resumed|started from queue|handed back) · /.test(t))
   }
-  const files = () => ({ [BRIEF]: HEADER + '\nbody', [`${ROOT}/agents/tasks/${CARD_NAME}`]: CARD })
+  const files = (extra: Record<string, string> = {}) => ({ [BRIEF]: HEADER + '\nbody', [`${ROOT}/agents/tasks/${CARD_NAME}`]: CARD, ...extra })
+  // MOD-550: the repo file that names modResume, the one switch of the mod's own resume
+  const MOD_RESUME = { [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ early: ['modResume'] }) }
   const dirs = { [WT]: [], [`${ROOT}/agents/tasks`]: [CARD_NAME] }
 
   test('(a, c) a no-report then a respawn stays at the brief tier; the notice names the model and the attempt', async ($, on) => {
@@ -66,11 +68,15 @@ describe('GH-104: spend guards', () => {
     expect(w.debugLogs).toContain("chassis-delegation: T-4: tier=standard picked by the brief header's tier= (no classify call)")
   })
 
-  test('(a) autoEscalate: no-report resumes, a second no-report advises a respawn at the SAME tier (MOD-12: the brain makes it)', { options: { verdictVerbosity: 'full', autoEscalate: true } }, async ($, on) => {
+  test('(a) no-report: the advice is a resume the main assistant sends; a second no-report advises a respawn at the SAME tier (MOD-12: the brain makes it)', { options: { verdictVerbosity: 'full' } }, async ($, on) => {
     const w = world(on, { files: files(), agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: PROMPT }))
     await $.turn.complete(turnInput('agent-4', 'Working on it.'))
-    expect(w.sent).toHaveLength(1)
+    // the mod sends nothing for a no-report: the row advises the resume and the main assistant sends it (MOD-550)
+    expect(w.sent).toHaveLength(0)
+    expect(posted(w)[0]?.split('\n')[0]).toContain('next=resume agent=agent-4')
+    const sent = (await $.session.send({ to: 'agent-4', text: 'send the report line', origin: { kind: 'model' } } as never)) as { isDelivered?: boolean }
+    expect(sent.isDelivered).toBe(true)
     await $.turn.complete(turnInput('agent-4', 'Still working on it.'))
     expect(posted(w)[1]?.split('\n')[0]).toBe(`chassis-delegation: verdict=no-report task=T-4 attempt=2/3 usd=~0.00 model=claude-sonnet-5-5 next=respawn at standard — same brief ${BRIEF}, make the spawn block below (it names the model)`)
     // the row carries the spawn block at the same tier; the brain makes it
@@ -85,7 +91,7 @@ describe('GH-104: spend guards', () => {
     ])
   })
 
-  test('(b) work present in the worktree (commits ahead of the base, a clean tree): no resume, no respawn; the row says verify it', { options: { autoEscalate: true, ...GM } }, async ($, on) => {
+  test('(b) work present in the worktree (commits ahead of the base, a clean tree): no resume, no respawn; the row says verify it', { options: { ...GM } }, async ($, on) => {
     const w = world(on, { files: files(), dirs, run: worker(), agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: PROMPT, cwd: WT }))
     // the worker finished, but its report line never reached the mod
@@ -121,7 +127,7 @@ describe('GH-104: spend guards', () => {
     return w
   }
 
-  test('MOD-4: after an owed attempt whose sha is an ancestor of origin/main, /delegation prints no row for it and the record says retired: merged', { options: { autoEscalate: true, ...GM } }, async ($, on) => {
+  test('MOD-4: after an owed attempt whose sha is an ancestor of origin/main, /delegation prints no row for it and the record says retired: merged', { options: { ...GM } }, async ($, on) => {
     const w = await owedWorkPresent($, on, 0)
     await $.session.start(sessionStart)
     const out = String((await $.command.run(delegationCmd(''))).text)
@@ -132,7 +138,7 @@ describe('GH-104: spend guards', () => {
     expect(section).not.toContain('- owed: T-4') // MOD-367: the section is always present now, with the recent verdict line
   })
 
-  test('MOD-4: a sha that is not on origin/main keeps its row, and the check runs once per 15 minutes', { options: { autoEscalate: true, ...GM } }, async ($, on) => {
+  test('MOD-4: a sha that is not on origin/main keeps its row, and the check runs once per 15 minutes', { options: { ...GM } }, async ($, on) => {
     const w = await owedWorkPresent($, on, 1)
     await $.session.start(sessionStart)
     expect(String((await $.command.run(delegationCmd(''))).text)).toContain(`- owed: T-4: verify sha=${HEAD}`)
@@ -145,7 +151,7 @@ describe('GH-104: spend guards', () => {
     expect(n()).toBe(first)
   })
 
-  test('MOD-4: /delegation accept <id> [note] records it on the last attempt, retires the row, prints one line; an unknown id changes nothing', { options: { autoEscalate: true, ...GM } }, async ($, on) => {
+  test('MOD-4: /delegation accept <id> [note] records it on the last attempt, retires the row, prints one line; an unknown id changes nothing', { options: { ...GM } }, async ($, on) => {
     const w = await owedWorkPresent($, on, 1)
     await $.session.start(sessionStart)
     const before = JSON.stringify(records(w, 'T-4'))
@@ -173,7 +179,7 @@ describe('GH-104: spend guards', () => {
     return w
   }
 
-  test('MOD-101: a sha whose patch is on the current branch by cherry-pick (the cherry log marks it =) retires the owed row', { options: { autoEscalate: true, ...GM } }, async ($, on) => {
+  test('MOD-101: a sha whose patch is on the current branch by cherry-pick (the cherry log marks it =) retires the owed row', { options: { ...GM } }, async ($, on) => {
     const w = await owedWith($, on, cherryRun(`=${'1'.repeat(40)}\n`))
     const out = String((await $.command.run(delegationCmd(''))).text)
     expect(out).not.toContain('owed: T-4')
@@ -181,21 +187,21 @@ describe('GH-104: spend guards', () => {
     expect(w.runs.some(x => x.argv[3] === 'log' && x.argv.includes('--cherry-mark') && x.argv.includes(`HEAD...${HEAD}`))).toBe(true)
   })
 
-  test('MOD-101: a sha whose patch is not on the current branch (the cherry log marks it >) stays owed', { options: { autoEscalate: true, ...GM } }, async ($, on) => {
+  test('MOD-101: a sha whose patch is not on the current branch (the cherry log marks it >) stays owed', { options: { ...GM } }, async ($, on) => {
     const w = await owedWith($, on, cherryRun(`=${'1'.repeat(40)}\n>${HEAD}\n`))
     expect(String((await $.command.run(delegationCmd(''))).text)).toContain(`- owed: T-4: verify sha=${HEAD}`)
     expect(records(w, 'T-4').at(-1)?.retired).toBeUndefined()
   })
 
   for (const status of ['merged', 'landed']) {
-    test(`MOD-101: a card reading ${status} in the working tree retires the row`, { options: { autoEscalate: true, ...GM } }, async ($, on) => {
+    test(`MOD-101: a card reading ${status} in the working tree retires the row`, { options: { ...GM } }, async ($, on) => {
       const w = await owedWith($, on, cherryRun(`>${HEAD}\n`), { ...files(), [`${ROOT}/agents/tasks/${CARD_NAME}`]: CARD.replace('status: queued', `status: ${status}`) })
       expect(String((await $.command.run(delegationCmd(''))).text)).not.toContain('owed: T-4')
       expect(records(w, 'T-4').at(-1)).toMatchObject({ retired: 'merged' })
     })
   }
 
-  test('MOD-101: /delegation accept A B C [note] retires each named id, one line per id; an unknown id says so and the rest retire', { options: { autoEscalate: true, ...GM } }, async ($, on) => {
+  test('MOD-101: /delegation accept A B C [note] retires each named id, one line per id; an unknown id says so and the rest retire', { options: { ...GM } }, async ($, on) => {
     const w = await owedWith($, on, cherryRun(`>${HEAD}\n`))
     const t4 = records(w, 'T-4')
     w.store.set(`delegation.tasks.T-5@${ROOT}`, t4.map(r => ({ ...r, task: 'T-5' })))
@@ -212,7 +218,7 @@ describe('GH-104: spend guards', () => {
     expect(again[0]).toContain('already')
   })
 
-  test('MOD-101: /delegation accept --owed [note] retires every owed row of the session and says how many', { options: { autoEscalate: true, ...GM } }, async ($, on) => {
+  test('MOD-101: /delegation accept --owed [note] retires every owed row of the session and says how many', { options: { ...GM } }, async ($, on) => {
     const w = await owedWith($, on, cherryRun(`>${HEAD}\n`))
     const recentKey = [...w.store.keys()].find(k => k.startsWith('delegation.recent'))
     expect(recentKey).toBeDefined()
@@ -225,7 +231,7 @@ describe('GH-104: spend guards', () => {
     expect(String((await $.command.run(delegationCmd('accept --owed'))).text)).toContain('retired 0')
   })
 
-  test('MOD-101: /delegation accept OPS-1 landed by hand is still one id with the note', { options: { autoEscalate: true, ...GM } }, async ($, on) => {
+  test('MOD-101: /delegation accept OPS-1 landed by hand is still one id with the note', { options: { ...GM } }, async ($, on) => {
     const w = await owedWith($, on, cherryRun(`>${HEAD}\n`))
     w.store.set(`delegation.tasks.OPS-1@${ROOT}`, records(w, 'T-4').map(r => ({ ...r, task: 'OPS-1' })))
     const out = String((await $.command.run(delegationCmd('accept OPS-1 landed by hand'))).text)
@@ -233,7 +239,7 @@ describe('GH-104: spend guards', () => {
     expect(records(w, 'OPS-1').at(-1)).toMatchObject({ retired: 'accepted', accepted: { note: 'landed by hand' } })
   })
 
-  test('(b) /dispatch --verify <sha> runs the verifier on the branch head with a synthetic report, no spawn; the work-present attempt takes the verdict', { options: { verdictVerbosity: 'full', autoEscalate: true, ...GM } }, async ($, on) => {
+  test('(b) /dispatch --verify <sha> runs the verifier on the branch head with a synthetic report, no spawn; the work-present attempt takes the verdict', { options: { verdictVerbosity: 'full', ...GM } }, async ($, on) => {
     const w = world(on, { files: files(), dirs, run: worker({ gate: 0 }), agentId: 'agent-4' })
     await $.session.start(sessionStart)
     await $.agent.spawn(spawnInput({ prompt: PROMPT, cwd: WT }))
@@ -278,8 +284,8 @@ describe('GH-104: spend guards', () => {
     expect(records(w, 'T-4')).toHaveLength(1)
   })
 
-  test('(b) the sha the verifier already judged is not work present: a refuted attempt is still resumed', { options: { autoEscalate: true, ...GM } }, async ($, on) => {
-    const w = world(on, { files: files(), dirs, run: worker(), agentId: 'agent-4' })
+  test('(b) the sha the verifier already judged is not work present: a refuted attempt is still resumed', { options: { ...GM } }, async ($, on) => {
+    const w = world(on, { files: files(MOD_RESUME), dirs, run: worker(), agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: PROMPT, cwd: WT }))
     await $.turn.complete(turnInput('agent-4', `Done.\n[[report v=1 task=T-4 subtask=main branch=${BRANCH} pr=none sha=${SHORT} gate=pass files=a/x.ts]]`))
     expect(records(w, 'T-4')[0]).toMatchObject({ verdict: 'refuted', sha: SHORT })
@@ -287,27 +293,32 @@ describe('GH-104: spend guards', () => {
     expect(posted(w)[0]).not.toContain('work present')
   })
 
-  test('(b) a dirty tree is not work present: resumed as before', { options: { autoEscalate: true, ...GM } }, async ($, on) => {
+  test('(b) a dirty tree is not work present: the advice is a resume, and nothing is sent', { options: { ...GM } }, async ($, on) => {
     const dirty = world(on, { files: files(), dirs, run: worker({ dirty: true }), agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: PROMPT, cwd: WT }))
     await $.turn.complete(turnInput('agent-4', 'Half done.'))
-    expect(dirty.sent).toHaveLength(1)
-    expect(records(dirty, 'T-4').map(x => x.verdict)).toEqual(['no-report', 'pending'])
+    expect(dirty.sent).toHaveLength(0)
+    expect(posted(dirty)[0]).toContain('next=resume agent=agent-4')
+    expect(posted(dirty)[0]).not.toContain('work present')
+    expect(records(dirty, 'T-4').map(x => x.verdict)).toEqual(['no-report'])
   })
 
-  test('(b) no commits ahead of the base: resumed as before', { options: { autoEscalate: true, ...GM } }, async ($, on) => {
+  test('(b) no commits ahead of the base: the advice is a resume, and nothing is sent', { options: { ...GM } }, async ($, on) => {
     const w = world(on, { files: files(), dirs, run: worker({ ahead: 0 }), agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: PROMPT, cwd: WT }))
     await $.turn.complete(turnInput('agent-4', 'Nothing yet.'))
-    expect(w.sent).toHaveLength(1)
+    expect(w.sent).toHaveLength(0)
+    expect(posted(w)[0]).toContain('next=resume agent=agent-4')
+    expect(posted(w)[0]).not.toContain('work present')
   })
 
-  test('(b) repo=here: no look at the worktree, the resume goes ahead', { options: { autoEscalate: true, ...GM } }, async ($, on) => {
+  test('(b) repo=here: no look at the worktree, the advice is a resume and nothing is sent', { options: { ...GM } }, async ($, on) => {
     const here = HEADER.replace(' budget=', ' repo=here budget=')
     const w = world(on, { files: { ...files(), [BRIEF]: here + '\nbody' }, dirs, run: worker(), agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: PROMPT, cwd: ROOT }))
     await $.turn.complete(turnInput('agent-4', 'All done.'))
-    expect(w.sent).toHaveLength(1)
+    expect(w.sent).toHaveLength(0)
+    expect(posted(w)[0]).toContain('next=resume agent=agent-4')
     expect(w.runs.some(x => x.argv[3] === 'log')).toBe(false)
   })
 

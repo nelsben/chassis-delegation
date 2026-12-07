@@ -30,7 +30,6 @@ const ROWS_: readonly (readonly [string, ConfigGroup, string, Render, 'repo' | '
   ['maxWorkersByTier', 'Workers and models', 'A lower limit on workers at once for each level, such as frontier 2', 'countMap', 'repo', ''],
   ['agentTypes', 'Workers and models', 'Which kind of helper agent handles each kind of task', 'map', 'repo', ''],
   ['domains', 'Workers and models', 'The kinds of task you can hand to a worker', 'list', 'repo', ''],
-  ['autoEscalate', 'Workers and models', 'After a failed try, send the worker back in once without asking you', 'bool', 'user', false],
   ['gateMap', 'Checking the work', 'The commands that re-run the checks a task names, so results can be trusted', 'gates', 'repo', ''],
   ['mergeCheckMap', 'Checking the work', 'A command run before a task is merged, for each check name a task lists', 'map', 'repo', ''],
   ['gateTimeoutMinutes', 'Checking the work', 'Minutes the checker and a merge let one check command run before they stop it', 'minutes', 'repo', 30],

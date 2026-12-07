@@ -270,7 +270,6 @@ import {
   reviewerOutsideDeny,
   reviewerPick,
   reviewPlan,
-  reviewResumeText,
   reviewVerdictLine,
   shownRefuted,
   type ReviewMarker,
@@ -504,7 +503,6 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
     errors: resolved.errors,
     resolved,
     cfg: {
-      autoEscalate: o.autoEscalate === true,
       applyAmends: o.applyAmends !== false,
       scopeAmends: eff.scopeAmends,
       project: eff.project,
@@ -6185,7 +6183,7 @@ async function onRunnerComplete($: Host, agentId: string, said: () => Promise<st
       await storeSet($, K.debrief(sid), { ...base, lastAttemptAt: debrief.lastAttemptAt ?? debrief.lastAt, failedChecks: { watermark: debrief.watermark, count } })
     }
     $.ui.toast(moved ? debriefToast(answer) : 'debrief check failed: the debrief record was not moved')
-    // MOD-32: the check prints after the agent handed back, so it is told, as autoEscalate resumes a worker, to mark its watermark
+    // MOD-32: the check prints after the agent handed back, so it is told, as the mod's own resume tells a worker, to mark its watermark
     if (written.clean) {
       try {
         const sent = await $.session.send({ to: { agentId }, text: MARK_WATERMARK_MESSAGE })
@@ -7442,7 +7440,7 @@ async function pausedHandback($: Host, spawn: SpawnRecord, pause: Pause, n: numb
   return { full, line: quiet }
 }
 
-/** Verifies, records, acts on the advice (autoEscalate), and returns the row in both forms (2B). */
+/** Verifies, records, acts on the advice (the mod's own resume), and returns the row in both forms (2B). */
 async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured: Measured): Promise<Rendered> {
   // MOD-94: a record rebuilt from memory or the ledger is judged as any other; its verdict says where it came from
   const from = given.fallback
@@ -7753,9 +7751,9 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
 
   let next = advice.next
   let performed = false
-  // MOD-549: early `modResume` (autoEscalate off) sends the first resume for a gate, red, sha or prove verdict; its row says by the mod
-  const viaMod = !cfg.autoEscalate && advice.kind === 'resume' && earlyOn(cfg, 'modResume') && modResumes(verdict, report?.gate, judged?.firstFailed, lines)
-  if ((cfg.autoEscalate || viaMod) && advice.kind === 'resume' && spawn.agentId) {
+  // MOD-549: early `modResume` sends the first resume for a gate, red, sha or prove verdict; its row says by the mod
+  const viaMod = advice.kind === 'resume' && earlyOn(cfg, 'modResume') && modResumes(verdict, report?.gate, judged?.firstFailed, lines)
+  if (viaMod && spawn.agentId) {
     let sent: { isDelivered: boolean; reason?: string }
     try {
       sent = await $.session.send({
@@ -7766,9 +7764,9 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
       sent = { isDelivered: false, reason: String(err) }
     }
     performed = sent.isDelivered
-    next = sent.isDelivered ? (viaMod ? `resumed by the mod agent=${spawn.agentId}` : `resumed agent=${spawn.agentId} (autoEscalate)`) : `${advice.next} (${viaMod ? 'the mod could not deliver the resume' : 'autoEscalate could not deliver'}: ${sent.reason})`
+    next = sent.isDelivered ? `resumed by the mod agent=${spawn.agentId}` : `${advice.next} (the mod could not deliver the resume: ${sent.reason})`
   }
-  // MOD-12: a respawn is advice, autoEscalate or not: the verdict carries the next spawn block and the brain makes it
+  // MOD-12: a respawn is advice, the mod's own resume or not: the verdict carries the next spawn block and the brain makes it
   let respawn: string | undefined
   if (advice.kind === 'respawn' && !spawn.adhoc && spawn.briefPath) {
     // the worktree was looked at above (no work present): not again
@@ -7852,7 +7850,7 @@ async function workerAdvisorUse($: Host, spawn: SpawnRecord): Promise<AdvisorUse
  * MOD-21: a reviewer's hand-back. The `[[review]]` block is read (the last well-formed one): nothing refuted, or no
  * usable block, is next=accept (the review never blocks on its own failure); refuted rows are quoted as the resume the
  * worker is owed. The reviewer's attempt keeps the counts; so do the row and the ledger line. The worker's own record
- * and budget are untouched here: a resume that follows is the worker's next attempt, and the brain or autoEscalate sends it.
+ * and budget are untouched here: a resume that follows is the worker's next attempt, and the main assistant sends it.
  */
 async function finalizeReview($: Host, spawn: SpawnRecord, text: string, measured: Measured): Promise<Rendered> {
   if (spawn.verdictAttempt === spawn.attempt && hasVerdictText(spawn)) return renderedOf(spawn)
@@ -7893,21 +7891,10 @@ async function finalizeReview($: Host, spawn: SpawnRecord, text: string, measure
   await saveAttempts($, spawn, records)
   const judged = records.find(r => r.kind === 'review' && r.toolUseId === spawn.key)
 
-  let next = advice.next
-  let performed = false
+  const next = advice.next
   if (advice.kind === 'resume' && worker) {
-    // the worker's next message is its resume: a message after a failing verdict is the one the session.send hook records
+    // the worker's next message is its resume: a message after a failing verdict is the one the session.send hook records; a review refute always goes to the main assistant
     await storeSet($, K.spawn(worker.key), { ...worker, lastFailed: true })
-    if (cfg.autoEscalate && worker.agentId) {
-      let sent: { isDelivered: boolean; reason?: string }
-      try {
-        sent = await $.session.send({ to: { agentId: worker.agentId }, text: reviewResumeText({ label, attempt: spawn.attempt, budget: spawn.budget, refuted: rows, said: text, misreported: misRows }) })
-      } catch (err) {
-        sent = { isDelivered: false, reason: String(err) }
-      }
-      performed = sent.isDelivered
-      next = sent.isDelivered ? `resumed agent=${worker.agentId} (autoEscalate)` : `${advice.next} (autoEscalate could not deliver: ${sent.reason})`
-    }
   }
 
   // MOD-367: a review that refutes a claim raises the advisor cue, the last line the brain reads for it
@@ -7923,7 +7910,7 @@ async function finalizeReview($: Host, spawn: SpawnRecord, text: string, measure
   const { verdictSpawn: _vsp, ...latestNoSpawn } = latest
   await storeSet($, K.spawn(spawn.key), { ...latestNoSpawn, verdictAttempt: spawn.attempt, lastFailed: false, verdictBlock: long, verdictLine: line })
   await setLastVerdict($, { task: label, attempt: spawn.attempt, verdict: 'reviewed', next, at: t, text: long })
-  const owed = await owedUnlessRetired($, spawn, OWED_KINDS.includes(advice.kind) && !performed ? `${label}: ${shortNext(next)}` : undefined)
+  const owed = await owedUnlessRetired($, spawn, OWED_KINDS.includes(advice.kind) ? `${label}: ${shortNext(next)}` : undefined)
   await noteRecent($, { task: label, attempt: spawn.attempt, verdict: 'reviewed', line: quiet, at: t, ...(owed ? { owed } : {}) })
   if (counts && counts.refuted > 0) void noteFriction($, { kind: 'refuted', detail: quiet, at: t })
   await appendLedger($, { ...(judged ?? { task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt, kind: 'review', ...(counts ? { review: { confirmed: counts.confirmed, refuted: counts.refuted, unverifiable: counts.unverifiable, ...(misCount > 0 ? { misreported: misCount } : {}) } } : {}) }), ...(spawn.review?.workerTier ? { workerTier: spawn.review.workerTier } : {}), ...(spawn.review?.handback ? { handback: spawn.review.handback } : {}), ...(spawn.review?.recheck !== undefined ? { recheck: spawn.review.recheck } : {}), ...(shown.length > 0 ? { refutedLines: ledgerLines(shown) } : {}), ...(misRows.length > 0 ? { misreportedLines: ledgerLines(misRows) } : {}), verdict: 'reviewed', next: shortNext(next), sessionId: await sessionIdOf($) })

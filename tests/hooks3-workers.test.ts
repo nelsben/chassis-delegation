@@ -4,6 +4,9 @@ import { world, spawnInput, turnInput, usage, agentResult, sessionStart, command
 import { records, argvs, delivered, resultText, MB, nativeRun } from './hookskit'
 import { FIXTURE_CARD, FIXTURE_CARD_NAME } from './fixtures/sample-card'
 
+// MOD-550: the repo file that names modResume, the one switch of the mod's own resume
+const MOD_RESUME = { [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ early: ['modResume'] }) }
+
 describe('MOD-12 (#22): the brain spawns, the mod shapes', () => {
   const TOOL = 'mcp__chassis-delegation__dispatch'
   const BRIEF = `${SCRATCH}/briefs/BE-101.brief.md`
@@ -207,8 +210,8 @@ describe('MOD-12 (#22): the brain spawns, the mod shapes', () => {
   const T4_HEADER = '[[brief v=1 task=T-4 subtask=main purpose=build tier=standard model=sonnet scope=a/** forbid=b/** gate=prettier budget=3-attempts report=chassis.report.v1]]'
   const T4_REPORT = (sha: string) => `[[report v=1 task=T-4 subtask=main branch=agent/frontend/T-4 pr=none sha=${sha} gate=pass files=a/x.ts]]`
 
-  test('a respawn one tier up prints the next spawn block in its advice instead of spawning (autoEscalate)', { options: { verdictVerbosity: 'full', autoEscalate: true, gateMap: '{"prettier":"npx prettier --check {files}"}' } }, async ($, on) => {
-    const w = world(on, { files: { [T4]: T4_HEADER + '\nbody' }, run: nativeRun(), agentId: 'agent-4' })
+  test('a respawn one tier up prints the next spawn block in its advice instead of spawning (modResume named)', { options: { verdictVerbosity: 'full', gateMap: '{"prettier":"npx prettier --check {files}"}' } }, async ($, on) => {
+    const w = world(on, { files: { [T4]: T4_HEADER + '\nbody', ...MOD_RESUME }, run: nativeRun(), agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${T4}.` }))
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + T4_REPORT('1234abcd')))
     expect(w.sent).toHaveLength(1) // the resume is a message, not a spawn
@@ -362,14 +365,14 @@ describe('MOD-16: each worker gets its own identity in its Bash environment', ()
     expect(seen.map(s => s.command)).toEqual([PREFIX('BE-101-a1', 'BE-101', 1) + 'lock acquire', PREFIX('BE-101.ui-a1', 'BE-101', 1) + 'lock acquire'])
   })
 
-  test('a resume moves the identity on: the worker\'s next Bash call is attempt 2', { options: { ...GM, autoEscalate: true } }, async ($, on) => {
+  test('a resume moves the identity on: the worker\'s next Bash call is attempt 2', { options: { ...GM } }, async ($, on) => {
     const T4 = `${SCRATCH}/briefs/T-4.brief.md`
-    const w = world(on, { files: { [T4]: HEAD('T-4') + '\nbody' }, run: nativeRun(), agentId: 'agent-4' })
+    const w = world(on, { files: { [T4]: HEAD('T-4') + '\nbody', ...MOD_RESUME }, run: nativeRun(), agentId: 'agent-4' })
     const seen = bottom(on)
     await spawnBrief($, T4, 'toolu_W0000004')
     await workerCall($, w, 'agent-4', { tool: 'Bash', command: 'ls' })
     await $.turn.complete(turnInput('agent-4', 'Done.\n[[report v=1 task=T-4 subtask=main branch=agent/frontend/T-4 pr=none sha=1234abcd gate=pass files=a/x.ts]]'))
-    expect(w.sent).toHaveLength(1) // refuted on the gate: the mod resumes the same worker
+    expect(w.sent).toHaveLength(1) // refuted on the gate: the mod resumes the same worker (modResume)
     await workerCall($, w, 'agent-4', { tool: 'Bash', command: 'ls' })
     expect(seen.map(s => s.command)).toEqual([PREFIX('T-4-a1', 'T-4', 1) + 'ls', PREFIX('T-4-a2', 'T-4', 2) + 'ls'])
   })
@@ -461,13 +464,13 @@ describe('MOD-15: work keeps moving without the person', () => {
     expect(w.submitted).toEqual([])
   })
 
-  test('a refuted hand-back wakes the brain with its next action (resume), and a respawn verdict with the spawn block', { options: { autoEscalate: true, verdictVerbosity: 'full', ...GM, wakeOnVerdict: true } }, async ($, on) => {
-    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: nativeRun(), agentId: 'agent-4' })
+  test('a refuted hand-back wakes the brain with its next action (resume), and a respawn verdict with the spawn block', { options: { verdictVerbosity: 'full', ...GM, wakeOnVerdict: true } }, async ($, on) => {
+    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody', ...MOD_RESUME }, run: nativeRun(), agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT('1234abcd')))
     expect(w.submitted).toHaveLength(1)
     expect(w.submitted[0]?.text).toContain('verdict=refuted task=T-4 attempt=1/3')
-    expect(w.submitted[0]?.text).toContain('next=resumed agent=agent-4 (autoEscalate)')
+    expect(w.submitted[0]?.text).toContain('next=resumed by the mod agent=agent-4')
     await $.turn.complete(turnInput('agent-4', 'Fixed.\n' + REPORT('5678abcd')))
     expect(w.submitted).toHaveLength(2)
     expect(w.submitted[1]?.text).toContain('verdict=refuted task=T-4 attempt=2/3')
@@ -546,13 +549,13 @@ describe('MOD-15: work keeps moving without the person', () => {
     expect(postureLines(await stateOf($))).toEqual([])
   })
 
-  test('the delegation state carries the posture line while a respawn block is pending (an owed respawn), and not for an owed resume', { options: { verdictVerbosity: 'full', autoEscalate: true, ...GM } }, async ($, on) => {
+  test('the delegation state carries the posture line while a respawn block is pending (an owed respawn), and not for an owed resume', { options: { verdictVerbosity: 'full', ...GM } }, async ($, on) => {
     const verifier = nativeRun()
     // the work is not on origin/main (MOD-4's retire check): the owed row stays
     const run = (argv: string[]): RunAnswer | undefined => (argv.includes('--is-ancestor') ? { exitCode: 1, stdout: '' } : verifier(argv))
-    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run, agentId: 'agent-4' })
+    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody', ...MOD_RESUME }, run, agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
-    await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT('1234abcd'))) // resumed by autoEscalate: nothing owed
+    await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT('1234abcd'))) // resumed by the mod: nothing owed
     expect(postureLines(await stateOf($))).toEqual([])
     await $.turn.complete(turnInput('agent-4', 'Fixed.\n' + REPORT('5678abcd'))) // the second failure: the respawn block is the brain's to make
     const text = await stateOf($)

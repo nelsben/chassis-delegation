@@ -52,7 +52,7 @@ describe('MOD-19: the verdict says what it checked (verified became consistent; 
   const ledgerFile = { [`${ROOT}/.delegation/ledger.jsonl`]: legacyLedger.map(l => JSON.stringify(l)).join('\n') + '\n' }
   const merged = (ancestor: number) => (argv: string[]): RunAnswer | undefined => (argv[3] === 'merge-base' && argv[4] === '--is-ancestor' ? { exitCode: ancestor, stdout: '' } : undefined)
 
-  test('a store written before the rename: the owed row is there, then retires when the work is on origin/main', { options: { autoEscalate: true, ...GM } }, async ($, on) => {
+  test('a store written before the rename: the owed row is there, then retires when the work is on origin/main', { options: { ...GM } }, async ($, on) => {
     const w = world(on, { files: ledgerFile, store: legacyStore, run: merged(0) })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(delegationCmd(''))).text)
@@ -61,7 +61,7 @@ describe('MOD-19: the verdict says what it checked (verified became consistent; 
     expect(w.runs.some(x => x.argv.includes('--is-ancestor') && x.argv.includes(SHA_OWED))).toBe(true)
   })
 
-  test('a store written before the rename: an owed row whose work is not on origin/main stays', { options: { autoEscalate: true, ...GM } }, async ($, on) => {
+  test('a store written before the rename: an owed row whose work is not on origin/main stays', { options: { ...GM } }, async ($, on) => {
     world(on, { files: ledgerFile, store: legacyStore, run: merged(1) })
     await $.session.start(sessionStart)
     expect(String((await $.command.run(delegationCmd(''))).text)).toContain('- owed: T-4: resume agent=agent-4')
