@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **A verdict records the judged commit's patch id.** The landing check uses it to find a card that landed as a rebased copy after the judged commit itself was pruned. The command allowlist gains one read-only shape for this, `git patch-id --stable`. Nothing needs changing. (MOD-534, #765)
+
 ### Fixed
 
 - **A reviewer's Bash write outside the temporary folder is refused.** A reviewer's command that sent output to an absolute path outside its worktree and the session's repo used to run. It is now refused with a line that names the temporary folder (`$TMPDIR` or `/tmp`), where a scratch file still passes. Nothing needs changing. (MOD-539, #772)

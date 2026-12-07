@@ -44,6 +44,8 @@ import {
   ledgerHas,
   retireDue,
   retirePatch,
+  parsePatchIdLine,
+  matchPatchId,
   cardReadsMerged,
   verifyTarget,
   taskLabel,
@@ -3347,18 +3349,45 @@ async function cardOnRef($: Host, root: string, ref: string, dir: string, task: 
   return shown.ok && shown.exitCode === 0 ? shown.stdout : undefined
 }
 
+/** MOD-534 (#765): how a commit's patch is printed for `git patch-id --stable`, the same for the judged commit and for the window of the target. */
+const PATCH_ARGS = ['-p', '--no-color', '--no-ext-diff', '--no-renames', '--format=commit %H']
+const PATCH_MAX = 2_000_000
+
+/** MOD-534: the stable patch id of one commit, or undefined (one debug line) when the patch or `git patch-id --stable` gives no answer: it never changes a verdict. */
+async function patchIdOf($: Host, repo: string, sha: string): Promise<string | undefined> {
+  try {
+    const patch = await run($, ['git', '-C', repo, 'log', '-1', '--no-merges', ...PATCH_ARGS, sha, '--'], { cwd: repo, timeoutMs: 10000 })
+    if (!patch.ok || patch.exitCode !== 0 || patch.stdout.trim() === '' || patch.stdout.length > PATCH_MAX) return void debug($, `patch id of ${sha}: no patch read (${patch.ok ? `exit ${patch.exitCode}, ${patch.stdout.length} chars` : patch.why})`)
+    const id = await run($, ['git', '-C', repo, 'patch-id', '--stable'], { cwd: repo, stdin: patch.stdout, timeoutMs: 10000 })
+    const got = id.ok && id.exitCode === 0 ? parsePatchIdLine(id.stdout.split('\n')[0] ?? '') : undefined
+    return got?.patchId ?? void debug($, `patch id of ${sha}: patch-id gave no id (${id.ok ? `exit ${id.exitCode}` : id.why})`)
+  } catch (err) {
+    debug($, `patch id of ${sha}: ${String(err)}`)
+    return undefined
+  }
+}
+
+/** MOD-534: the commit on `ref` in `root`, from an hour before `at` to thirty days after, whose patch id equals `patchId`; undefined when none or when a command gave no answer. */
+async function patchOnTarget($: Host, root: string, ref: string, patchId: string, at: number): Promise<string | undefined> {
+  const secs = Math.floor(at / 1000)
+  const log = await run($, ['git', '-C', root, 'log', '--no-merges', '-n', '300', `--since=@${secs - 3600}`, `--until=@${secs + 30 * 86400}`, ...PATCH_ARGS, ref, '--'], { cwd: root, timeoutMs: 20000 })
+  if (!log.ok || log.exitCode !== 0 || log.stdout.trim() === '') return undefined
+  const ids = await run($, ['git', '-C', root, 'patch-id', '--stable'], { cwd: root, stdin: log.stdout, timeoutMs: 20000 })
+  return ids.ok && ids.exitCode === 0 ? matchPatchId(patchId, ids.stdout.split('\n')) : undefined
+}
+
 /**
  * What read-only git calls say of a task's last attempt: is its sha on the configured target (`baseRef`, else origin/main; MOD-533), is its patch already on the session's
  * current branch (MOD-101, #158: work lands on a long-lived branch by cherry-pick, so its sha never reaches the target),
  * does its card read merged or landed (on the target, else in the working tree). A task for another local repo is looked for in that repo,
  * against that repo's own target, by all three routes (MOD-533). undefined: could not say.
  */
-async function retireProbe($: Host, task: string, sha: string | undefined, repo?: string, cardOnly = false, baseSha?: string, at?: number): Promise<{ ancestor?: boolean; picked?: boolean; card?: string }> {
+async function retireProbe($: Host, task: string, sha: string | undefined, repo?: string, cardOnly = false, baseSha?: string, at?: number, patchId?: string, verdictAt?: number): Promise<{ ancestor?: boolean; picked?: boolean; card?: string; landedSha?: string }> {
   const sessionHome = await $.session.root()
   const other = repo !== undefined && repo.replace(/\/+$/, '') !== sessionHome.replace(/\/+$/, '')
   const root = other ? (repo as string).replace(/\/+$/, '') : sessionHome
   const land = await landingTarget($, root, other)
-  const out: { ancestor?: boolean; picked?: boolean; card?: string } = {}
+  const out: { ancestor?: boolean; picked?: boolean; card?: string; landedSha?: string } = {}
   if (!cardOnly && sha !== undefined && isSha(sha)) {
     // MOD-324: no base recorded (an attempt spawned before 0.9.51): a commit older than the spawn is not this attempt's work
     let older = false
@@ -3377,6 +3406,14 @@ async function retireProbe($: Host, task: string, sha: string | undefined, repo?
       const marks = c.stdout.split('\n').map(l => l.trim()[0]).filter(Boolean)
       if (marks.includes('=') && !marks.includes('>')) return { ...out, picked: true }
       if (marks.length > 0) out.picked = false
+    }
+    // MOD-534: the judged commit pruned, its recorded patch id looked for among the target's commits near the verdict (a window that gives no answer is no "not landed")
+    if (patchId !== undefined && !older && landedSha(sha, baseSha)) {
+      const there = await run($, ['git', '-C', root, 'rev-parse', '--verify', '--quiet', `${sha}^{commit}`], { cwd: root, timeoutMs: 10000 })
+      if (there.ok && there.exitCode === 1) {
+        const hit = await patchOnTarget($, root, land.ref, patchId, verdictAt ?? at ?? Date.now())
+        if (hit !== undefined) return { ...out, picked: true, landedSha: hit }
+      }
     }
   }
   if (other) {
@@ -3474,7 +3511,7 @@ async function retireCheck($: Host, label: string, t: number, force = false, car
     }
     if (!last) return { retired: false, checked: false }
     if (!force && !retireDue(records, subtask, t)) return { retired: false, checked: last.retireCheckedAt !== undefined }
-    const patch = retirePatch(await retireProbe($, task, last.sha, last.root, cardOnly, last.baseSha, last.at), t)
+    const patch = retirePatch(await retireProbe($, task, last.sha, last.root, cardOnly, last.baseSha, last.at, last.patchId, last.verdictAt), t)
     // a card-only check (a non-consistent verdict) records nothing unless the card reads merged: it must not hold off the sha check of the 15-minute retire sweep
     if (cardOnly && patch.retired === undefined) return { retired: false, checked: last.retireCheckedAt !== undefined }
     await saveAttempts($, ref, patchRecord(await loadAttemptsRaw($, ref), subtask, last.attempt, patch))
@@ -6291,7 +6328,7 @@ async function noteAgentTypes($: Host, names: readonly string[]) {
 }
 
 // ---- verify + verdict (5A: native) ---------------------------------------------------
-type VerifyResult = { verdict: Verdict; lines: string[]; live?: string; noRepo?: boolean; red?: string; redHash?: string; redHeld?: true; metrics?: Record<string, string>; gateTree?: Record<string, string>; gates?: GateNote[] }
+type VerifyResult = { verdict: Verdict; lines: string[]; patchId?: string; live?: string; noRepo?: boolean; red?: string; redHash?: string; redHeld?: true; metrics?: Record<string, string>; gateTree?: Record<string, string>; gates?: GateNote[] }
 
 /** The red evidence at `path` (GH-20), read through `$.fs` as bytes: its size, its text, its sha-256. */
 async function readRed($: Host, path: string): Promise<RedEvidence> {
@@ -6725,7 +6762,10 @@ async function runVerify($: Host, spawn: SpawnRecord, block: string, text: strin
   } finally {
     if (locked) await unlockWorktree($, taskRepo, lockPath)
   }
-  return { verdict: r.verdict, lines: [...amendLines, ...r.lines, ...(liveAtHandback ? [liveAtHandback] : [])], ...(liveAtHandback ? { live: liveAtHandback } : {}), ...(r.metrics ? { metrics: r.metrics } : {}), ...(r.gateTree ? { gateTree: r.gateTree } : {}), ...(r.gates && r.gates.length > 0 ? { gates: r.gates } : {}), ...(r.red ? { red: r.red.path, ...(r.red.hash !== undefined ? { redHash: r.red.hash } : {}), ...(r.red.held ? { redHeld: true as const } : {}) } : {}) }
+  // MOD-534: a consistent verdict on a sha that names a commit records its patch id; nothing here changes the verdict
+  const sha = (report.sha ?? '').trim()
+  const patchId = r.verdict === 'consistent' && isSha(sha) ? await patchIdOf($, repo, sha) : undefined
+  return { verdict: r.verdict, lines: [...amendLines, ...r.lines, ...(liveAtHandback ? [liveAtHandback] : [])], ...(patchId ? { patchId } : {}), ...(liveAtHandback ? { live: liveAtHandback } : {}), ...(r.metrics ? { metrics: r.metrics } : {}), ...(r.gateTree ? { gateTree: r.gateTree } : {}), ...(r.gates && r.gates.length > 0 ? { gates: r.gates } : {}), ...(r.red ? { red: r.red.path, ...(r.red.hash !== undefined ? { redHash: r.red.hash } : {}), ...(r.red.held ? { redHeld: true as const } : {}) } : {}) }
 }
 
 /**
@@ -7258,6 +7298,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   let noRepo = false
   let metrics: Record<string, string> | undefined
   let gateTree: Record<string, string> | undefined
+  let patchId: string | undefined
   let gates: GateNote[] | undefined
   let red: Pick<AttemptRecord, 'red' | 'redHash' | 'redHeld'> = {}
   // GH-16: a repo=here worker's claimed files go on its record before the verify, so a sibling verifying now subtracts them
@@ -7315,6 +7356,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
     noRepo = v.noRepo === true
     metrics = v.metrics
     gateTree = v.gateTree
+    patchId = v.patchId
     gates = v.gates
     red = { ...(v.red !== undefined ? { red: v.red } : {}), ...(v.redHash !== undefined ? { redHash: v.redHash } : {}), redHeld: v.redHeld }
   }
@@ -7426,6 +7468,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
         reportGate: report?.gate,
         // GH-104: the sha the report named, so a later look at the worktree knows it is judged
         ...(report?.sha ? { sha: report.sha.trim() } : {}),
+        ...(patchId ? { patchId } : {}),
         ...(rateLimit ? { stop: 'rate_limited' as const, ...(rateLimit.resetsAt ? { resetsAt: rateLimit.resetsAt } : {}) } : {}),
         // GH-115: the first failed claim, so a scope or files refute holds the tier on a respawn
         ...(verdict === 'refuted' && firstFailedClaim(lines) ? { firstFailed: firstFailedClaim(lines)?.name } : {}),

@@ -80,6 +80,8 @@ export type AttemptRecord = {
    * work: a respawn past it is not stopped by the look at the worktree.
    */
   sha?: string
+  /** MOD-534: the stable patch id (40 hex) of the judged commit, recorded at a `consistent` verdict whose sha names a commit; absent when it could not be worked out. */
+  patchId?: string
   /** MOD-21: a `review` attempt's counts; absent when its hand-back carried no (well-formed) review block. */
   review?: ReviewResult
   /** MOD-424: a `review` attempt's refuted rows (the first 12, cut), kept so the review after it can re-check them. */
@@ -335,6 +337,22 @@ export function retirePatch(probe: { ancestor?: boolean; picked?: boolean; card?
   if (probe.ancestor === true || probe.picked === true || (probe.card !== undefined && cardReadsMerged(probe.card))) return { retired: 'merged', retireTriedAt: now, retireCheckedAt: now }
   if (probe.ancestor === undefined && probe.picked === undefined && probe.card === undefined) return { retireTriedAt: now }
   return { retireTriedAt: now, retireCheckedAt: now }
+}
+
+/** MOD-534: one output line of `git patch-id --stable`, `<patch id> <commit>` (40 hex each); undefined for anything else. */
+export function parsePatchIdLine(line: string): { patchId: string; sha: string } | undefined {
+  const m = /^([0-9a-f]{40}) ([0-9a-f]{40})$/.exec(line.trim())
+  return m ? { patchId: m[1] as string, sha: m[2] as string } : undefined
+}
+
+/** MOD-534: the commit whose line in `git patch-id --stable`'s output (a list of lines, newest commit first) carries this patch id; undefined when none does. */
+export function matchPatchId(patchId: string, lines: readonly string[]): string | undefined {
+  if (!/^[0-9a-f]{40}$/.test(patchId)) return undefined
+  for (const line of lines) {
+    const got = parsePatchIdLine(line)
+    if (got && got.patchId === patchId) return got.sha
+  }
+  return undefined
 }
 
 /**
