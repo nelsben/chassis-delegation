@@ -37,6 +37,16 @@ Nothing.
 - Nothing else in those files changes.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: none (test-only)
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2495 pass, 0 fail, 1290 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2403 pass, 0 fail, Ran 2403 tests across 131 files. [93.84s] · 1.6 min · verify pass reused at merge
+- Test files changed: 8 (tests/background.test.ts, tests/compaction.test.ts, tests/compose.test.ts, tests/debriefdir.test.ts, tests/hooks3-debrief.test.ts, tests/hooks3-workers.test.ts, tests/hooks4-lanes.test.ts, tests/notes.test.ts); tests added: 63
+
 ## Review
 
 Brain review (Fable 5.2): read the whole diff at b94cab6. Eight test files, 68 lines in and 70 out; every change is the removal of the dead option from a test's options, or of an options argument or constant left empty by it. No test added, removed, renamed or reordered (counts equal per file). The MOD-518 and MOD-519 tests that name the option on purpose are untouched. Gates green: validate, node 2495, typecheck, engine 2403. Reviewer: 10 confirmed, 0 refuted.
