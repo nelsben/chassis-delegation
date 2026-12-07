@@ -364,9 +364,9 @@ describe('MOD-44: the brain delegates into another local repo (repo set to an ab
     const REPORT = `[[report v=1 task=T-1 subtask=main branch=${BRANCH} pr=none sha=${HEAD} gate=pass red=none files=src/a.ts]]`
     await $.turn.complete(turnInput('agent-4', `Done.\n${REPORT}`))
     const verifying = w.runs.slice(before).map(r => r.argv)
-    // every git read of the verify is in the worktree; the merged check asks /other's origin/main; none is in the session root
-    expect(verifying.filter(a => a[0] === 'git').filter(a => a[2] !== WT && a[2] !== OTHER)).toEqual([])
-    expect(verifying.filter(a => a[0] === 'git' && a[2] === OTHER).map(a => a.slice(3, 5))).toEqual([['worktree', 'lock'], ['worktree', 'unlock'], ['merge-base', '--is-ancestor']])
+    // every git read of the verify is in the worktree; the merged check asks /other's origin/main; the session root's only read is the card listing the card route falls back to (MOD-533)
+    expect(verifying.filter(a => a[0] === 'git').filter(a => a[2] !== WT && a[2] !== OTHER).map(a => a.slice(3, 5))).toEqual([['ls-tree', '--name-only']])
+    expect(verifying.filter(a => a[0] === 'git' && a[2] === OTHER).map(a => a.slice(3, 5))).toEqual([['worktree', 'lock'], ['worktree', 'unlock'], ['merge-base', '--is-ancestor'], ['log', '--cherry-mark'], ['ls-tree', '--name-only']])
     expect(verifying.some(a => a[0] === 'git' && a.includes('origin/main'))).toBe(true)
     // the gate is /other's own detected gate, run in /other-T-1
     const gate = w.runs.slice(before).find(r => r.argv[0] === 'npm')

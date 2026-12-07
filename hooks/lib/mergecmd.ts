@@ -367,6 +367,15 @@ export function mergeTarget(baseRef: string, isBranch: boolean, isLocalOnly = fa
   return { baseRef: 'origin/main', def: 'main', note: `baseRef ${raw} is not a branch; merging onto main` }
 }
 
+/**
+ * MOD-533: the ref the landing check reads: mergeTarget's own, except that a branch with no copy on the remote (where mergeTarget
+ * refuses) is read as the local branch. Unset, a sha, a tag or an unknown name: origin/main.
+ */
+export function landingRef(baseRef: string, isBranch: boolean, isLocalOnly = false): string {
+  const t = mergeTarget(baseRef, isBranch, isLocalOnly)
+  return t.refuse !== undefined ? defaultBranchOf(baseRef) : t.baseRef
+}
+
 /** `owner/repo` from origin's url (GitHub ssh or https); undefined for anything else. */
 export function ownerRepoOf(url: string): string | undefined {
   const u = url.trim()
