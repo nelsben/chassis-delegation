@@ -112,6 +112,19 @@ The texts:
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 2,000 bytes; the hand-back says what the added bytes are.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/reportask.node.mjs: shouldAskReport for a briefed, unjudged attempt whose text has no report line, no pause line, no waiting words and no usage-limit words gives true, and the same text with a report line gives false
+- Red test: failed before the change (.delegation/MOD-482/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2646 pass, 0 fail, 1465 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2583 pass, 0 fail, Ran 2583 tests across 140 files. [100.39s] · 1.7 min · verify pass reused at merge
+- Test files changed: 3 (tests/node/reminders.node.mjs, tests/node/reportask.node.mjs, tests/reportask.test.ts); tests added: 24
+- Worker ran:
+  - whole-suite `claude plugin test`, validate, node suite and typecheck at the commit -> all pass
+  - could not run `tests/reminders.test.ts` on its own (the engine runs whole folders); it ran in the full suite and passed
+
 ## Review
 
 Brain review (Fable 5.2): one Sonnet attempt; review 23 confirmed, 0 refuted, 2 misreported (a check-order sentence and a suite time in the hand-back text, no code change needed). Source diff read in full: the ask sits in the worker branch of the turn-end handler after the spend and wait checks, is sent only under early: reportAsk, writes reportAsked only on delivery, adds no attempt, and the next judged turn end settles the reminder. Worker's choices accepted: a spawn record rebuilt from memory or the ledger is not asked; the quiet form carries the note as its own line; the over-spend ledger row carries reportAsked too. register.ts +1,886 bytes (limit 2,000). No repo names reportAsk yet, so nothing changes until one does.
