@@ -10,9 +10,9 @@ import { briefContract } from './verify-native'
 
 /** The helpers of hooks/register.ts that the listing code calls and that must stay there (they read or write its own state). */
 export type OutsideDeps = {
-  cardRepo: ($: Host, repo?: string) => Promise<string>
-  sessionRootOf: ($: Host) => Promise<string>
-  storeSet: ($: Host, key: string, value: unknown) => Promise<void>
+  cardRepo: (repo?: string) => Promise<string>
+  sessionRootOf: () => Promise<string>
+  storeSet: (key: string, value: unknown) => Promise<void>
 }
 
 /** A root with more files than this is not listed in the store (MOD-85: it gets a watermark, a time, instead). */
@@ -86,7 +86,7 @@ export async function outsideFor($: Host, d: OutsideDeps, task: string | undefin
   if (!task) return undefined
   // MOD-97 (#164): the listing is the card's repo's: another repo's task of the same id never lends it one
   // MOD-117 (#185): and a same-id card of another repo the session started in never lends one either
-  const saved = await storeGet<{ roots?: RootListing[]; file?: string }>($, K.outside(task, await d.cardRepo($, repo)))
+  const saved = await storeGet<{ roots?: RootListing[]; file?: string }>($, K.outside(task, await d.cardRepo(repo)))
   const list = (root: string, since?: number, full?: boolean) => listRoot($, root, since, full)
   if (Array.isArray(saved?.roots)) return { before: saved.roots, list }
   if (typeof saved?.file !== 'string') return undefined
@@ -109,7 +109,7 @@ export async function outsideFor($: Host, d: OutsideDeps, task: string | undefin
 export async function dropOutsideFile($: Host, d: OutsideDeps, file: unknown): Promise<void> {
   if (typeof file !== 'string') return
   try {
-    const root = await d.sessionRootOf($)
+    const root = await d.sessionRootOf()
     if (!isOutsideFile(root, file) || !(await exists($, file))) return
     await $.fs.write(file, '')
   } catch (err) {
@@ -136,7 +136,7 @@ export async function recordOutside($: Host, d: OutsideDeps, task: string, brief
   const contract = text !== undefined ? briefContract(text) : undefined
   if (!contract || !contract.ok) return undefined
   const roots = outsideRoots(contract.scope.filter(isAbsolute), contract.forbid.filter(isAbsolute))
-  const key = K.outside(task, await d.cardRepo($, repo))
+  const key = K.outside(task, await d.cardRepo(repo))
   // MOD-97 (#164): a brief that names no outside root leaves no listing behind for its verifier to read
   if (roots.length === 0) {
     const had = await storeGet<{ file?: string }>($, key)
@@ -155,7 +155,7 @@ export async function recordOutside($: Host, d: OutsideDeps, task: string, brief
   for (const root of roots) listed.push(await listRoot($, root))
   const files = listed.reduce((n, l) => n + ('entries' in l ? l.entries.length : 0), 0)
   // MOD-186: the listing is a file under the session's .delegation/outside/, so the store holds a pointer only
-  const sessionDir = await d.sessionRootOf($)
+  const sessionDir = await d.sessionRootOf()
   const file = sessionDir !== '' ? outsideFilePath(sessionDir, key.slice(K.outside('').length)) : undefined
   let wrote = false
   if (file !== undefined) {
@@ -166,7 +166,7 @@ export async function recordOutside($: Host, d: OutsideDeps, task: string, brief
       debug($, `outside listing file ${file} not written, the listing stays in the store: ${String(err)}`)
     }
   }
-  await d.storeSet($, key, wrote && file !== undefined ? { at: await now($), briefPath, file, files } : { at: await now($), briefPath, roots: listed.map(capListing) })
+  await d.storeSet(key, wrote && file !== undefined ? { at: await now($), briefPath, file, files } : { at: await now($), briefPath, roots: listed.map(capListing) })
   const bad = listed.filter((l): l is { root: string; error: string } => 'error' in l)
   const marks = listed.filter((l): l is { root: string; since: number; files: number } => 'since' in l)
   return `outside: listed ${roots.join(', ')} before the run (${files} file${files === 1 ? '' : 's'})${bad.length > 0 ? `; ${bad.map(b => `${b.root} could not be listed: ${b.error}`).join('; ')}, so scope will be unchecked there` : ''}${marks.map(m => `; ${m.root} holds more than ${OUTSIDE_MAX_ENTRIES} files, so changes there will be found by modification time`).join('')}`
