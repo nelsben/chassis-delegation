@@ -83,6 +83,19 @@ While it lasts, setup's report and the state section say `target <name> has no c
 - No existing test is deleted, weakened or inverted.
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 1,200 bytes; the hand-back says what the added bytes are.
 
+## Testing
+
+- Planned: tests/compaction.test.ts: a snapshot with one fault renders a fault line that says target work has no copy on the remote
+- Red test: failed before the change (.delegation/MOD-547/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2640 pass, 0 fail, 1449 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2567 pass, 0 fail, Ran 2567 tests across 139 files. [100.93s] · 1.7 min · verify pass reused at merge
+- Test files changed: 3 (tests/compaction.test.ts, tests/setup.test.ts, tests/targetfault.test.ts); tests added: 14
+- Worker ran:
+  - the pure compaction and setup tests ran inside the node suite -> passed.
+  - a merge call for a card with no verdict, to trigger the probes -> the held answer was retaken and the next state section had no fault line.
+
 ## Review
 
 Brain review (Fable 5.2): one Sonnet attempt; review 17 confirmed, 0 refuted, 1 misreported (a suite time off by two seconds). Source diff read in full. The card was corrected before dispatch: the fault needs an origin remote (setup writes baseRef for repos with no remote at all) and a baseRef that is not unset, a sha or HEAD; a pinned git command list in tests/hooks2-dispatch.test.ts was named and passes unchanged. Worker's choices accepted: /delegation drops the fault line after the snapshot, setup of another path leaves the held value alone, branchProbes reports a probe that did not run. register.ts +1,192 bytes (limit 1,200).
