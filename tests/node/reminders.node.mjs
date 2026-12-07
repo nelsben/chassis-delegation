@@ -7,14 +7,14 @@ const R = () => import('../../hooks/lib/reminders.ts')
 const LIMITED = ['driveWarn', 'freshSession', 'brainEdit', 'notesPrompt']
 
 describe('MOD-527: the list', () => {
-  test('holds exactly the ten names', async () => {
+  test('holds exactly the eleven names', async () => {
     const { REMINDERS } = await R()
-    expect(REMINDERS.map(r => r.name)).toEqual(['driveWarn', 'freshSession', 'brainEdit', 'notesPrompt', 'readyFallback', 'stall', 'landNudge', 'parentNudge', 'advisorCue', 'spendWarn'])
+    expect(REMINDERS.map(r => r.name)).toEqual(['driveWarn', 'freshSession', 'brainEdit', 'notesPrompt', 'readyFallback', 'stall', 'landNudge', 'parentNudge', 'advisorCue', 'spendWarn', 'reportAsk'])
   })
-  test('exactly four are limited, and only spendWarn has the audience worker', async () => {
+  test('exactly four are limited, and only spendWarn and reportAsk have the audience worker', async () => {
     const { REMINDERS } = await R()
     expect(REMINDERS.filter(r => r.limited).map(r => r.name)).toEqual(LIMITED)
-    expect(REMINDERS.filter(r => r.audience === 'worker').map(r => r.name)).toEqual(['spendWarn'])
+    expect(REMINDERS.filter(r => r.audience === 'worker').map(r => r.name)).toEqual(['spendWarn', 'reportAsk'])
     expect(REMINDERS.filter(r => r.audience === 'brain')).toHaveLength(9)
   })
   test('every entry says what acted on means; two say it is not decided yet', async () => {

@@ -74,6 +74,8 @@ export type SpawnRecord = {
   pausedAs?: string
   /** MOD-292: the attempt's row is a no-report charged by the pause cap; a hand-back with a report reopens it. */
   pauseCharged?: boolean
+  /** MOD-482: the attempt number the mod asked once for its report line (written when the ask is delivered). */
+  reportAsked?: number
   // MOD-89: no `prompt`: nothing read it back, and at about 1.4 KB a record it was most of the store (#157).
   // A record written before keeps it; the brief path, the key (the tool_use_id) and the description are what is read.
   prompt?: string
