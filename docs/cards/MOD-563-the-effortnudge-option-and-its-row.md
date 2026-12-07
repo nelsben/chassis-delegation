@@ -107,6 +107,18 @@ The red run: delete the manifest entry first and run the node suite; `tests/node
 - The hand-back states the size of `hooks/register.ts` in bytes before and after.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/configtable.node.mjs: with the manifest entry deleted first, the table and the option cases name a field the manifest lacks
+- Red test: failed before the change (.delegation/MOD-563/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2806 pass, 0 fail, 1557 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2679 pass, 0 fail, Ran 2679 tests across 149 files. [115.28s] · 1.9 min · verify pass reused at merge
+- Test files changed: 8 (tests/brain.test.ts, tests/configcmd.test.ts, tests/node/reloadstate.node.mjs, tests/options.test.ts, tests/reloadstate.test.ts, tests/repoconfig.test.ts, tests/rows.test.ts, tests/tier.test.ts); tests added: 6
+- Worker ran:
+  - engine suite once in the foreground -> 2679 pass, 0 fail.
+
 ## Review
 
 Brain review (Fable 5.2): one Sonnet attempt ($0.85), review 22 confirmed, 0 refuted, 2 unverifiable (how the red run was staged; that the engine suite ran once). Gates at 5756f36: validate 0, node 2806, typecheck 0, engine 2679. The option, its parser case, hooks/lib/nudge.ts and the nudge state in register.ts are gone; the repo-file key sits last in the retired list; the reload snapshot loses two fields and an old stored value restores the same. hooks/register.ts 709,139 to 707,004 bytes. Worker choices read and kept: postHandedBack lost its text parameter; the kept rows test checks only the OPS-8 verdict row. One sentence of the changelog entry (a setting that still names the option gets no error line) is inexact for the user options file; MOD-564 corrects it.
