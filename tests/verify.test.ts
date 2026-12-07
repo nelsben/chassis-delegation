@@ -339,7 +339,7 @@ describe('GH-104: look before you respawn', () => {
   })
 
   test('a dirty tree, no commits ahead, an unreadable HEAD, or a sha already judged: no work present', async () => {
-    expect(await probeWork({ repo: REPO }, git(tree({ status: ' M a/x.ts\n?? b.ts\n' })).exec)).toEqual({ present: false, why: '2 uncommitted paths in the worktree' })
+    expect(await probeWork({ repo: REPO }, git(tree({ status: ' M a/x.ts\n?? b.ts\n' })).exec)).toEqual({ present: false, why: '2 uncommitted paths in the worktree', dirty: true })
     expect(await probeWork({ repo: REPO }, git(tree({ log: '' })).exec)).toEqual({ present: false, why: 'no commits ahead of origin/main' })
     expect(await probeWork({ repo: REPO }, git({}).exec)).toEqual({ present: false, why: `could not read HEAD in ${REPO}` })
     expect(await probeWork({ repo: REPO, judged: ['abcdef12'] }, git(tree()).exec)).toEqual({ present: false, why: 'HEAD abcdef1 is a sha already judged' })
