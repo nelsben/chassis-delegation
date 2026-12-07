@@ -16,6 +16,8 @@ import { addBounded, setBounded, MAP_CAPS } from './lib/cut'
 import { blocksFor, openItemLines } from './lib/dashboard'
 import { SEAT_WARN_MS, clashingCard, idClashWarning, noteSeat, otherBrains, parseSeats, seatWarning } from './lib/brainseat'
 import { addDrive, callKind, driveCall, driveLines, driveOutput, driveSpeaks, driveStep, driveTurn, emptyDrive, emptyWatch, ranBefore, commandKey, freshSessionRow, stampKind, DRIVE_THRESHOLD_TOKENS, FRESH_SESSION_TOKENS, type DriveRecord, type StampKind, type Watch } from './lib/drive'
+import { askedField, askSpawn, reportAskText, reportEndFollowed, REPORT_ASKED_NOTE } from './lib/reportask'
+import { earlyOn } from './lib/early'
 import { extractPause, heldByOwnRun, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
 import { bandTree, nudgeBandTree } from './lib/band'
 import { lockHeld, writeWithRetry } from './lib/storewrite'
@@ -2894,6 +2896,21 @@ async function liveLabels($: Host, workers: readonly { label: string; agentId: s
   return out
 }
 
+/** MOD-482: ask a worker once for the report line its turn end lacks; true when delivered (that turn end is not judged). */
+async function askReport($: Host, spawn: SpawnRecord, agentId: string, text: string): Promise<boolean> {
+  if (!askSpawn(spawn, text) || (await closedReason($, spawn, undefined))) return false
+  let sent: { isDelivered: boolean; reason?: string }
+  try {
+    sent = await $.session.send({ to: { agentId }, text: reportAskText(spawn.task) })
+  } catch (err) {
+    sent = { isDelivered: false, reason: String(err) }
+  }
+  if (!sent.isDelivered) return debug($, `${taskLabel(spawn.task, spawn.subtask)}: report ask not delivered: ${sent.reason}`), false
+  await storeSet($, K.spawn(spawn.key), { ...((await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn), reportAsked: spawn.attempt })
+  await raiseReminder($, 'reportAsk', { task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt, agentId })
+  return true
+}
+
 /**
  * A worker's turn ended: add its usage to the attempt's own cost, then hold it
  * to its brief's ceiling: one wrap-up message when the cost first reaches
@@ -2964,7 +2981,7 @@ async function overSpend($: Host, spawnIn: SpawnRecord, usd: number, ceiling: nu
   await setLastVerdict($, { task: label, attempt: spawnIn.attempt, verdict: 'over-spend', next, at: t, text: row })
   const owedNow = await owedUnlessRetired($, spawnIn, `${label}: ${next}`)
   await noteRecent($, { task: label, attempt: spawnIn.attempt, verdict: 'over-spend', line: row, at: t, ...(owedNow ? { owed: owedNow } : {}) })
-  await appendLedger($, { ...(judged ?? { task: spawnIn.task, subtask: spawnIn.subtask, attempt: spawnIn.attempt }), verdict: 'over-spend', usd: own, next, sessionId: await sessionIdOf($) })
+  await appendLedger($, { ...(judged ?? { task: spawnIn.task, subtask: spawnIn.subtask, attempt: spawnIn.attempt }), verdict: 'over-spend', ...askedField(spawnIn), usd: own, next, sessionId: await sessionIdOf($) })
   await settleReminders($, { on: 'overSpend', task: spawnIn.task, subtask: spawnIn.subtask, attempt: spawnIn.attempt })
   await appendRow($, row)
   await wakeBrain($, row, spawnIn)
@@ -7513,6 +7530,9 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
     }
   }
 
+  // MOD-482: asked once for its report line and gave none
+  const askedNote = verdict === 'no-report' && spawn.reportAsked === spawn.attempt ? REPORT_ASKED_NOTE : undefined
+  if (askedNote) lines = [...lines, askedNote]
   const t = await now($)
   // GH-106: the worker's own cost from its turn usage; else the session's growth, marked ~ (other workers inflate it)
   const own = spawn.agentId ? await workerCost($, spawn.agentId, spawn.attempt) : undefined
@@ -7735,7 +7755,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   if (from) debug($, fallbackLog(shownLabel, shownAttempt, from))
   const full = withTailIf(shownSpawn ? `${verdictRows}\n${shownSpawn}` : verdictRows, tail)
   const quiet = quietLine({ task: shownLabel, attempt: shownAttempt, budget: spawn.budget, verdict: rateLimit || blocked ? shownVerdict : verdict, ...(noRepo ? { noRepo } : {}), ...(report?.gate ? { reportGate: report.gate } : {}), alias: spawn.alias, glyph: glyphOf(spawn.alias), ...(usd !== undefined ? { usd, usdApprox } : {}), ...(adv ? { advisor: advisorPart(adv) } : {}), next, lines, allow }) + (pauseCharge ? ` · ${pauseCharge}` : '') + downClause
-  const line = withTailIf([quiet, ...(liveNoteLine ? [liveNoteLine] : []), ...(workLine ? [workLine] : []), ...(shownSpawn ? [shownSpawn] : [])].join('\n'), tail)
+  const line = withTailIf([quiet, ...(askedNote ? [askedNote] : []), ...(liveNoteLine ? [liveNoteLine] : []), ...(workLine ? [workLine] : []), ...(shownSpawn ? [shownSpawn] : [])].join('\n'), tail)
   const latest = (await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn
   const { malformed: _old, pausedAs: _pausedAs, pauseCharged: _pc, verdictSpawn: _vsp, ...latestClean } = latest
   await storeSet($, K.spawn(spawn.key), { ...latestClean, ...(pauseCharge ? { pauseCharged: true } : {}), verdictAttempt: spawn.attempt, lastFailed: spawn.lastFailed, ...(byMod && reviewBlock !== undefined ? { verdictBlock: full, verdictLine: line, verdictSpawn: reviewBlock } : packVerdict(full, line, spawnText)), ...(malformed && block !== undefined ? { malformed: block } : {}) })
@@ -7750,7 +7770,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
     if (verdict === 'refuted') void noteFriction($, { kind: 'refuted', detail: line, at: t })
     const verdictBrief = spawn.briefPath !== undefined ? await readText($, spawn.briefPath) : undefined
     const brainAt = await brainStampNow($)
-    await appendLedger($, { ...(judged ?? { task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt }), ...(brainAt ? { brain: brainAt } : {}), verdict, noRepo: noRepo || undefined, ...(gateTree ? { gateTree } : {}), ...(gates && gates.length > 0 ? { gates } : {}), ...(choiceRead && choiceRead.count > 0 ? { choiceLines: choiceRead.lines } : {}), ...(triedRead && triedRead.count > 0 ? { tried: triedRead.count } : {}), ...(testedRead && testedRead.count > 0 ? { testedLines: testedRead.lines } : {}), next: shortNext(next), sessionId: await sessionIdOf($), ...(verdictBrief !== undefined ? { briefHash: briefHash(verdictBrief) } : {}) })
+    await appendLedger($, { ...(judged ?? { task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt }), ...(brainAt ? { brain: brainAt } : {}), verdict, ...askedField(spawn), noRepo: noRepo || undefined, ...(gateTree ? { gateTree } : {}), ...(gates && gates.length > 0 ? { gates } : {}), ...(choiceRead && choiceRead.count > 0 ? { choiceLines: choiceRead.lines } : {}), ...(triedRead && triedRead.count > 0 ? { tried: triedRead.count } : {}), ...(testedRead && testedRead.count > 0 ? { testedLines: testedRead.lines } : {}), next: shortNext(next), sessionId: await sessionIdOf($), ...(verdictBrief !== undefined ? { briefHash: briefHash(verdictBrief) } : {}) })
   }
   return { full, line }
 }
@@ -11590,12 +11610,15 @@ export const register: Register = (on, opts) => {
         waitedOnly = true
         await noteWait($, spawn, agentId)
       }
-      if (!waitedOnly && !warned && spawn && spawn.verdictAttempt !== spawn.attempt && (!spawn.adhoc || isCardless(spawn))) {
+      // MOD-482: asked once for a missing report line (early: reportAsk); that turn end is not judged
+      const asked = !waitedOnly && !warned && spawn && !spawn.adhoc && !spawn.review && !foreground && earlyOn(cfg, 'reportAsk') && (await askReport($, spawn, agentId, await saidOnce()))
+      if (!waitedOnly && !warned && !asked && spawn && spawn.verdictAttempt !== spawn.attempt && (!spawn.adhoc || isCardless(spawn))) {
         const text = await saidOnce()
         // A foreground worker's verdict lands in its Agent result's context; one
         // without a report there is left for the tool.call hook to judge.
         const hasReport = extractReport(text) !== undefined
         if (spawn.adhoc ? hasReport : !foreground || hasReport) {
+          if (spawn.reportAsked === spawn.attempt) await settleReminders($, { on: 'reportEnd', agentId, attempt: spawn.attempt, followed: reportEndFollowed(text, spawn.task) }) // MOD-482
           const tokens = e.usage ? e.usage.input_tokens + e.usage.output_tokens : undefined
           await postHandedBack($, spawn, text)
           clearWait($, agentId)

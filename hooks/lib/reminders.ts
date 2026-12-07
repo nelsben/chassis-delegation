@@ -13,7 +13,7 @@ export type ReminderEntry = {
   followed: string
 }
 
-/** The ten reminders. */
+/** The eleven reminders. */
 export const REMINDERS: readonly ReminderEntry[] = [
   { name: 'driveWarn', audience: 'brain', limited: true, followed: 'the span ends (the end of the first turn of the main assistant that starts after the raise) and the warned command was not run again; run again inside the span is not followed' },
   { name: 'freshSession', audience: 'brain', limited: true, followed: 'not decided yet' },
@@ -25,6 +25,7 @@ export const REMINDERS: readonly ReminderEntry[] = [
   { name: 'parentNudge', audience: 'brain', limited: false, followed: 'the parent line is cleared by a land, land_plan or card tool call before the person\'s next prompt arrives' },
   { name: 'advisorCue', audience: 'brain', limited: false, followed: 'not decided yet' },
   { name: 'spendWarn', audience: 'worker', limited: false, followed: 'a turn of the worker ends with a report line for the warned attempt, before the over-spend verdict is written for it' },
+  { name: 'reportAsk', audience: 'worker', limited: false, followed: "the worker's next judged turn end for that attempt carries a report line or a pause line" },
 ]
 
 /** The turn mark: the one limited reminder shown in the main assistant's turn so far, if any. */
@@ -85,13 +86,14 @@ export type OutcomeEvent =
   | { on: 'handback'; agentId: string } // that worker handed back
   | { on: 'ingest' } // /delegation debrief ingest wrote a findings file
   | { on: 'raise'; name: string } // a reminder was raised again
+  | { on: 'reportEnd'; agentId: string; attempt?: number; followed: boolean } // MOD-482: a worker's judged turn end after the report ask; `followed`: it carries a report line or a pause line that parses
 
 export type Outcome = { name: string; rid: string; followed: boolean }
 
 /** The most raises held waiting; past it the oldest is dropped with no row. */
 export const WAITING_MAX = 200
 
-const OUTCOME_NAMES = ['landNudge', 'parentNudge', 'spendWarn', 'readyFallback', 'driveWarn', 'brainEdit', 'stall', 'notesPrompt']
+const OUTCOME_NAMES = ['landNudge', 'parentNudge', 'spendWarn', 'readyFallback', 'driveWarn', 'brainEdit', 'stall', 'notesPrompt', 'reportAsk']
 /** The names whose turn that counts starts with the first turn of the main assistant after the raise. */
 const COUNTING_NAMES = ['readyFallback', 'driveWarn', 'brainEdit', 'stall', 'notesPrompt']
 
@@ -150,6 +152,8 @@ function settles(w: WaitingRaise, ev: OutcomeEvent): boolean | 'drop' | undefine
       return w.name === 'notesPrompt' ? true : undefined
     case 'raise':
       return w.name === 'notesPrompt' && ev.name === 'notesPrompt' ? false : undefined
+    case 'reportEnd':
+      return w.name === 'reportAsk' && w.agentId === ev.agentId && (ev.attempt === undefined || w.attempt === ev.attempt) ? ev.followed : undefined
     default:
       return undefined
   }
