@@ -11,6 +11,7 @@ Worker cost is priced per attempt (see the [Dashboard](guide.md#dashboard)); the
 - **The spawn.** A worker starts from the brain's own Agent call, whose tokens are the brain's. The worker is priced from its own usage..
 - **The dollars.** API list prices (see [the cost formula](#the-cost-formula)), priced per message from reported usage; a turn delivered twice counts once. The brain's cache writes are priced at the 1-hour rate (2x input), because the host's main loop writes 1-hour entries and the turn usage carries no split; where a session's main loop writes 5-minute entries the brain's figure is a ceiling. Workers are priced as before.
   Cache writes cost 1.25x input (2x for `ephemeral_1h_input_tokens`). Left out: fast mode and account discounts.
+- **Which model for the brain.** Run the brain on the top model at medium effort, or on Opus at high effort. In this project's own sessions the two seats cost $3.15 and $2.44 per merged card. Do not run the top model at high effort for routine dispatch, verdict and merge steps: it costs more and the cards pass no more often.
 
 | Where | What it shows |
 | --- | --- |

@@ -3,7 +3,6 @@
 // the assistant message's usage, at the advisor model's rate. Pure: no `$`.
 import { priceFor, tokensOf, usdOf, round4 } from './cost'
 import { transcriptPath } from './debriefcheck'
-import { fnv1a32 } from './explore'
 
 export type AdvisorUse = { calls: number; usd: number | null; in: number; out: number; models: string[] }
 
@@ -71,13 +70,12 @@ export const advisorPart = (u: Pick<AdvisorUse, 'calls' | 'usd'> | undefined): s
 export type AdvisorRule = 'none' | 'once'
 export const ADVISOR_RULES: readonly AdvisorRule[] = ['none', 'once']
 
-/** MOD-366: the card's own word when it is one of the two; else a frontier card is split in half by its task id, and every other tier is none. */
-export function advisorRuleOf(tier: string, cardField: unknown, task: string): { rule: AdvisorRule; source: 'card' | 'tier' | 'split' } {
+/** MOD-366, MOD-468: the card's own word when it is one of the two, else none on every tier. */
+export function advisorRuleOf(_tier: string, cardField: unknown, _task: string): { rule: AdvisorRule; source: 'card' | 'tier' } {
   if (typeof cardField === 'string') {
     const word = cardField.trim().toLowerCase()
     if (word === 'none' || word === 'once') return { rule: word, source: 'card' }
   }
-  if (tier === 'frontier') return { rule: fnv1a32('advisor:' + task) % 2 === 0 ? 'once' : 'none', source: 'split' }
   return { rule: 'none', source: 'tier' }
 }
 
