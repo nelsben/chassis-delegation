@@ -98,6 +98,20 @@ Each also writes how the card ended into the card file: the status line of the i
 - The hand-back states the size of hooks/register.ts in bytes before and after.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/waiting.node.mjs: a queued card's text reads status accepted after the close-by-hand rewrite
+- Red test: failed before the change (.delegation/MOD-558/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2792 pass, 0 fail, 1566 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2693 pass, 0 fail, Ran 2693 tests across 149 files. [115.76s] · 1.9 min · verify pass reused at merge
+- Test files changed: 4 (tests/dispatch.test.ts, tests/node/statusmap.node.mjs, tests/node/waiting.node.mjs, tests/setaside.test.ts); tests added: 15
+- Worker ran:
+  - `node bin/typecheck.mjs .` -> exit 0
+  - `claude plugin validate .` -> passed
+  - the engine suite was run twice. The first run had one failure, my own case (9) as first written, which I fixed. The second was fully green.
+
 ## Review
 
 Brain review (Fable 5.2): one Sonnet attempt ($0.68), reviewer 18 confirmed, 2 unverifiable, none refuted. Read the whole source diff. `cardEnded` rewrites only a front matter status line that reads queued, claimed or blocked and keeps the line ending; `commitLine` is pure; `acceptOne` writes the card after the ledger row and not for `accept --owed`; `endIds` asks the ignore check per written card and adds the one commit line; no git add or commit is run. Gates at 6a46260: validate 0, node 2792, typecheck 0, engine 2693. hooks/register.ts 705,879 to 707,130 bytes. Not shown: the store-path claim that a merged card's attempt is retired at spawn before accept can reach it. Known limit, for a later card: the printed commit line does not quote a root or card path that holds a space.
