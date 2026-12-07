@@ -99,6 +99,20 @@ The texts:
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 1,500 bytes; the hand-back says what the added bytes are.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/modresume.test.ts: with modResume in early and autoEscalate off, a verdict refuted on the gate sends the worker one message and the row's next clause says resumed by the mod
+- Red test: failed before the change (.delegation/MOD-549/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2667 pass, 0 fail, 1497 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2615 pass, 0 fail, Ran 2615 tests across 142 files. [103.98s] · 1.7 min · verify pass reused at merge
+- Test files changed: 3 (tests/modresume.test.ts, tests/node/early.node.mjs, tests/node/modresume.node.mjs); tests added: 24
+- Worker ran:
+  - ran `node bin/typecheck.mjs .` and the full node and engine suites before and after the change -> typecheck exit 0, all green after; before the change the red e
+  - the engine test with `modResume` named and `autoEscalate` on -> the row stays `resumed agent=agent-4 (autoEscalate)`, with no `by the mod` wording
+  - all existing tests that set `autoEscalate` ran unchanged -> pass; none compared a whole record, so no amend was needed
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line of hooks/lib and hooks/register.ts and the docs diff at 063f90e. The send in finalizeOnce runs under autoEscalate exactly as before, or, with autoEscalate off and modResume named in early, only when modResumes says yes: a refuted verdict whose first failed claim is sha, gate or red with no forbid amend waiting, or a prove verdict. The two new wordings are as the card gives them; recordResume marks by: mod from the session.send hook's own-plugin test; the review-refute send is untouched. One Sonnet attempt; review 21 confirmed, none refuted. Gates: validate 0, node 2667, typecheck 0, engine 2615. hooks/register.ts 693,092 to 693,602 bytes.
