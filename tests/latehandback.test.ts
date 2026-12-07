@@ -157,6 +157,18 @@ describe('MOD-554: a judged worker hands back again at the judged commit', () =>
     expect(w.submitted.at(-1)?.text).toContain(ROW(SHA, false))
   })
 
+  test('a reviewed attempt can still hand back late: the reviewer\'s hand-back is recorded, then a new turn with a report line at the judged sha leaves the row and late is report', { options: { ...GM, wakeOnVerdict: true, review: 'on' } as never }, async ($, on) => {
+    const w = await judged($, on)
+    await $.agent.spawn(spawnInput({ prompt: '[[review-of v=1 task=T-4 subtask=main attempt=1 worker=agent-4 sha=1234abcd handback=transcript]]\nReview it.', tool_use_id: 'toolu_REVIEW01' }))
+    await $.turn.complete(turnInput('agent-2', 'confirmed: a/x.ts gains the parser — a/x.ts:12\n[[review v=1 task=T-4 attempt=1 sha=1234abcd confirmed=1 refuted=0 unverifiable=0]]'))
+    expect(ledgerOf(w).some(r => r.kind === 'review')).toBe(true)
+    await w.clock.advance(1000)
+    await again($, 'Done again.\n' + REPORT(), 'turn-2')
+    expect(appendedLate(w)).toEqual([ROW(SHA, true)])
+    expect(records(w, 'T-4').find(r => r.kind === 'spawn')).toMatchObject({ late: 'report' })
+    expect(lateRows(w)).toHaveLength(1)
+  })
+
   test('today (a): a second turn end with the same turn id as the judged one leaves nothing', OPTS, async ($, on) => {
     const w = await judged($, on)
     await again($, 'Done again.\n' + REPORT(), 'turn-agent-4')
