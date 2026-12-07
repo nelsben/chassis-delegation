@@ -69,6 +69,20 @@ Under `### Added`:
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 3,500 bytes; the added bytes are the record at the verdict and the window search in the landing check.
 - The hand-back quotes the two commands as run by hand on a real commit of the worktree, with the line `git patch-id --stable` printed.
 
+## Testing
+
+- Planned: tests/patchid.test.ts: a consistent verdict on a real commit writes a ledger row with a 40-character patchId
+- Red test: failed before the change (.delegation/MOD-534/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2598 pass, 0 fail, 1373 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2486 pass, 0 fail, Ran 2486 tests across 134 files. [93.77s] · 1.6 min · verify pass reused at merge
+- Test files changed: 3 (tests/node/patchid.node.mjs, tests/patchid.test.ts, tests/verify.test.ts); tests added: 18
+- Worker ran:
+  - `claude plugin test` on the whole worktree before the change (red) and after (green) -> 3 fail, then 0 fail
+  - the git commands by hand in the worktree, single commit and window form -> the ids matched, as quoted above
+  - could not run the window search against a real pruned commit (no pruned commit available; covered by the stand-in tests only)
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line of hooks/register.ts, hooks/lib/allow.ts, hooks/lib/attempts.ts and tests/verify.test.ts at 59b97e5. A consistent verdict on a hex sha records the commit's stable patch id from two commands run with the worktree's folder flag; any failure, an empty patch or a patch over 2,000,000 characters leaves the field off with one debug line and changes nothing else. The allowlist gains exactly one shape (one folder flag, then `patch-id --stable`). In the landing check the commit-gone read runs only for a record that holds a patch id and that the ancestry and patch routes did not find landed, and only an exit of 1 starts the window search on the repo's own target; a window that gives no answer is never "not landed". One existing test changed, under an amend the mod granted: the ceiling on git processes in a clean verify went from 8 to 10 for the two new commands. The card had not named that test; a count ceiling is one more shape of pinned test to grep for. Known edge, accepted: a judged commit that is itself a merge commit would record the patch id of its nearest non-merge ancestor. Gates at the sha: validate, typecheck, node 2598, engine 2486. hooks/register.ts 674,647 to 678,062 bytes. Review: 15 confirmed, 0 refuted.
