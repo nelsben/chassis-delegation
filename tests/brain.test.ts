@@ -130,20 +130,20 @@ describe('GH-113: delegate-only: the decision table', () => {
 describe('GH-113: what in a Bash command writes to a file', () => {
   const w = (c: string) => bashWrites(c, '/repo/x')
   test('redirections, tee, sed -i, cp and mv into the root', () => {
-    expect(w('echo hi > src/a.ts')).toEqual({ paths: ['/repo/x/src/a.ts'], commit: false })
-    expect(w('echo hi >> /repo/x/src/a.ts')).toEqual({ paths: ['/repo/x/src/a.ts'], commit: false })
-    expect(w('cat a | tee src/b.ts')).toEqual({ paths: ['/repo/x/src/b.ts'], commit: false })
-    expect(w("sed -i 's/a/b/' src/c.ts")).toEqual({ paths: ['/repo/x/src/c.ts'], commit: false })
+    expect(w('echo hi > src/a.ts')).toEqual({ paths: ['/repo/x/src/a.ts'], commit: false, outside: [] })
+    expect(w('echo hi >> /repo/x/src/a.ts')).toEqual({ paths: ['/repo/x/src/a.ts'], commit: false, outside: [] })
+    expect(w('cat a | tee src/b.ts')).toEqual({ paths: ['/repo/x/src/b.ts'], commit: false, outside: [] })
+    expect(w("sed -i 's/a/b/' src/c.ts")).toEqual({ paths: ['/repo/x/src/c.ts'], commit: false, outside: [] })
     expect(w('sed -i.bak -e s/a/b/ src/c.ts src/d.ts').paths).toEqual(['/repo/x/src/c.ts', '/repo/x/src/d.ts'])
     expect(w('cp /tmp/a src/e.ts').paths).toEqual(['/repo/x/src/e.ts'])
     expect(w('mv /tmp/a /repo/x/src/f.ts').paths).toEqual(['/repo/x/src/f.ts'])
   })
   test('git commit', () => {
-    expect(w('git add -A && git commit -m x')).toEqual({ paths: [], commit: true })
+    expect(w('git add -A && git commit -m x')).toEqual({ paths: [], commit: true, outside: [] })
   })
   test('reads, /dev/null, fd redirects and heredoc bodies are no write', () => {
     for (const c of ['cat src/a.ts', 'grep -n x src/a.ts | head', 'ls > /dev/null', 'make 2>&1', 'echo hi >&2', "cat <<'EOF'\n> not a redirect\nsed -i x y\nEOF", 'sed -n 1,5p src/a.ts', 'git status'])
-      expect(w(c)).toEqual({ paths: [], commit: false })
+      expect(w(c)).toEqual({ paths: [], commit: false, outside: [] })
   })
 })
 
@@ -238,12 +238,12 @@ describe('MOD-20: text inside quotes inside a command substitution is quoted', (
   const w = (c: string) => bashWrites(c, '/repo', '/home/u')
   test('the gh issue close comment carrying <task>-a<n> counts no write, however its quotes nest', () => {
     // the id placeholder holds a `>`; read as a redirect it named /repo/-a and /repo/)
-    expect(w(`gh issue close 2 --comment "$(printf 'id <task>-a<n>')"`)).toEqual({ paths: [], commit: false })
-    expect(w(`gh issue close 2 --comment "$(printf "id <task>-a<n>")"`)).toEqual({ paths: [], commit: false })
-    expect(w(`gh issue close 2 --comment "merged $(printf '%s' "<task>-a<n>") ok"`)).toEqual({ paths: [], commit: false })
-    expect(w(`gh issue close 2 --comment "$(printf "%s" "$(echo "id <task>-a<n>")")"`)).toEqual({ paths: [], commit: false })
-    expect(w('gh issue close 2 --comment "`printf "id <task>-a<n>"`"')).toEqual({ paths: [], commit: false })
-    expect(w(`echo $(printf "id <task>-a<n>")`)).toEqual({ paths: [], commit: false })
+    expect(w(`gh issue close 2 --comment "$(printf 'id <task>-a<n>')"`)).toEqual({ paths: [], commit: false, outside: [] })
+    expect(w(`gh issue close 2 --comment "$(printf "id <task>-a<n>")"`)).toEqual({ paths: [], commit: false, outside: [] })
+    expect(w(`gh issue close 2 --comment "merged $(printf '%s' "<task>-a<n>") ok"`)).toEqual({ paths: [], commit: false, outside: [] })
+    expect(w(`gh issue close 2 --comment "$(printf "%s" "$(echo "id <task>-a<n>")")"`)).toEqual({ paths: [], commit: false, outside: [] })
+    expect(w('gh issue close 2 --comment "`printf "id <task>-a<n>"`"')).toEqual({ paths: [], commit: false, outside: [] })
+    expect(w(`echo $(printf "id <task>-a<n>")`)).toEqual({ paths: [], commit: false, outside: [] })
   })
   test('a real redirect inside a substitution still counts, quoted or not', () => {
     expect(w('echo $(echo x > hooks/a.ts)').paths).toEqual(['/repo/hooks/a.ts'])
@@ -254,8 +254,8 @@ describe('MOD-20: text inside quotes inside a command substitution is quoted', (
   })
   test('a commit message built with a heredoc inside $( ) is read to its end: the commit counts, its text writes nothing', () => {
     const c = `git commit -m "$(cat <<'EOF'\nfix: a > b, "quoted" and <x>\nEOF\n)"`
-    expect(w(c)).toEqual({ paths: [], commit: true })
-    expect(w(`${c} && echo y > hooks/y.ts`)).toEqual({ paths: ['/repo/hooks/y.ts'], commit: true })
+    expect(w(c)).toEqual({ paths: [], commit: true, outside: [] })
+    expect(w(`${c} && echo y > hooks/y.ts`)).toEqual({ paths: ['/repo/hooks/y.ts'], commit: true, outside: [] })
   })
   test('what the quotes held still resolves as before: a substitution target is unknown, a cd into one is unknown', () => {
     expect(w('echo x > "$(pwd)/a.ts"').paths).toEqual([])
