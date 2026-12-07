@@ -15,6 +15,10 @@ describe('MOD-300: budgetCount and verify records', () => {
     const { budgetCount } = await A()
     expect(budgetCount([rec(), rec({ attempt: 2, kind: 'verify' }), rec({ attempt: 3, kind: 'resume' })], 'main')).toBe(2)
   })
+  test('MOD-551: a record carrying stepUp is left out of budgetCount', async () => {
+    const { budgetCount } = await A()
+    expect(budgetCount([rec(), rec({ attempt: 2, stepUp: true, tier: 'frontier', alias: 'opus' })], 'main')).toBe(1)
+  })
   test('a failed explore still does not count', async () => {
     const { budgetCount } = await A()
     expect(budgetCount([rec({ explore: true, exploreFrom: 'sonnet/medium' })], 'main')).toBe(0)

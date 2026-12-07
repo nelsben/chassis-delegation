@@ -63,6 +63,11 @@ import {
   isRetiredVerdict,
   supersededBy,
   reviewsFor,
+  stepUpOffer,
+  stepUpLine,
+  stepUpRefusal,
+  stepUpPlanned,
+  lastCounted,
 } from './lib/attempts'
 import { briefDrift, briefNames, briefRewrittenLine, briefStaleRefusal, type BriefDrift } from './lib/crossbrief'
 import {
@@ -7774,6 +7779,18 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
     respawn = 'deny' in prepared ? (isQueuedDeny(prepared.deny) ? `respawn ${prepared.deny}` : `respawn not prepared: ${prepared.deny}`) : spawnBlock(prepared.call)
   }
 
+  // MOD-551: a stop at the budget on gate, red or sha failures is offered one attempt one tier up, once (`dispatch --step-up`); nothing steps up by itself
+  if (advice.kind === 'exhausted' && !spawn.adhoc && judged !== undefined) {
+    const lane = laneOf(spawn)
+    const held = await loadAttempts($, spawn)
+    const offerTier = stepUpOffer(held, spawn.subtask, lane)
+    if (offerTier !== undefined) {
+      const offered = patchRecord(held, spawn.subtask, spawn.attempt, { offer: 'step-up', offerTier }, lane)
+      await saveAttempts($, spawn, offered)
+      judged = attemptsFor(offered, spawn.subtask, lane).find(r => r.attempt === spawn.attempt)
+      lines = [...lines, stepUpLine(offerTier, spawn.task)]
+    }
+  }
   const shownVerdict = rateLimit ? rateLimitedVerdict(rateLimit) : blocked ? blocked : noRepo ? `${verdict} (no repo)` : verdict
   // MOD-114: this attempt's hand-back is judged now; the accept of another task, with no cards hand-back waiting, says the judgment work is over
   const wasNudged = nudgedUp.delete(await attemptKey($, spawn))
@@ -9042,6 +9059,16 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
       : `/dispatch ${id}: ${found.length} cards claim ${id} (${found.map(f => f.name).join(', ')}); fix the board first`
   }
   const { name, card } = found[0] as { name: string; card: Card }
+  // MOD-551: `--step-up` takes the offer a stop row made: refused unless one is on the task; accepted, it marks the counted attempt taken and runs as a plain dispatch
+  if (parsed.stepUp === true) {
+    const ref = { task: id, ...(target ? { repo: target.path } : {}) }
+    const records = await loadAttempts($, ref)
+    const refused = stepUpRefusal(records, 'main')
+    if (refused === 'used') return `step-up refused: ${id} was already stepped up once; raise budget= in the brief to continue`
+    if (refused === 'no-offer') return `step-up refused: ${id} has no step-up on offer; the offer rides on a stop row`
+    const last = lastCounted(records, 'main')
+    if (last !== undefined) await saveAttempts($, ref, patchRecord(records, 'main', last.attempt, { offer: 'taken' }))
+  }
   // MOD-287: a card with no issue: require refuses it while a planned task overlaps its scope; a dry run says which to pass
   const plannedHits = issueRef(card.fields.issue) === undefined ? await plannedFor($, root, card.scope, [...new Set([tasksDir, cardDirPath(root, cfg.cardDir)])]) : []
   if (cfg.issueMatch === 'require' && plannedHits.length > 0) return `/dispatch ${id}: refused — ${refusalLine(plannedHits[0] as Planned)}`
@@ -10588,11 +10615,14 @@ async function planSpawn($: Host, e: SpawnEvent): Promise<SpawnPlan> {
   const named0 = (fileHeader ?? header)?.repo
   const repo = !adhoc && named0 !== undefined && isAbsPath(named0) ? named0 : undefined
   const records = adhoc ? [] : (await loadAttempts($, { task, repo })).filter(r => (r as HereRecord).adhoc !== true)
+  // MOD-551: a taken step-up offer plans the stepped-up attempt (its tier, never an exploratory draw)
+  const stepUp = adhoc ? undefined : stepUpPlanned(records, subtask, lane)
   // MOD-12: no folder on the call, a brief /dispatch prepared: its worktree (the root for repo=here)
   const cwd = e.cwd ?? (!adhoc && named ? (await storeGet<{ cwd?: string }>($, K.handoff(named)))?.cwd : undefined)
   return {
     key,
     t,
+    ...(stepUp !== undefined ? { stepUp } : {}),
     ...(named ? { named } : {}),
     ...(briefText !== undefined ? { briefText } : {}),
     ...(header ? { header } : {}),
@@ -10618,6 +10648,12 @@ async function planSpawn($: Host, e: SpawnEvent): Promise<SpawnPlan> {
 
 /** The tier a plan spawns at, and its alias: the header's tier, one up after a refute, held after a no-report (GH-104). */
 function pickFor(p: SpawnPlan, callerModel: string | undefined, classified?: string): { pick: TierPick; tier: Tier; alias: Alias; fableRewritten: boolean } {
+  // MOD-551: the stepped-up attempt runs at the offered tier, as an escalated pick
+  if (p.stepUp !== undefined) {
+    const offered: TierPick = { tier: p.stepUp, source: 'escalated' }
+    const { alias, fableRewritten } = aliasFor(offered, p.header?.model)
+    return { pick: offered, tier: fableRewritten ? 'frontier' : offered.tier, alias, fableRewritten }
+  }
   const pick = pickTier({
     hadHeader: p.header !== undefined,
     headerTier: p.header?.tier,
@@ -10651,7 +10687,7 @@ async function gateSpawn($: Host, p: SpawnPlan, item: Omit<QueuedSpawn, 'task' |
   const step = <T>(q: Promise<T>): Promise<T> => (s ? s.race(q) : q)
   const running = await step(runningAttempt($, p))
   if (running) return { deny: runningDeny(p.label, running) }
-  if (p.counted >= p.budget) {
+  if (p.counted >= p.budget && p.stepUp === undefined) {
     const deny = budgetDenyMessage(p.label, p.counted, p.named)
     if (isFinalDeny(deny)) await dropQueued($, p.task, p.subtask)
     return { deny }
@@ -10843,6 +10879,7 @@ async function decideSpawn($: Host, e: SpawnEvent, start: (alias: string, cwd?: 
       ...(classifierTier ? { classifierTier } : {}),
       ...(e.permissionMode ? { permissionMode: e.permissionMode } : {}),
       ...(cardCls?.name ? { class: cardCls.name } : {}),
+      ...(p.stepUp !== undefined ? { stepUp: true as const } : {}),
       ...(explored ? { explore: true as const, exploreFrom: explored.from, ...(explored.effort ? { effort: explored.effort } : {}), effortSource: 'explore' as const } : {}),
       ...(wouldApply !== undefined ? { wouldApply } : {}),
       ...advisorFields,

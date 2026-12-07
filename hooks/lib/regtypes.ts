@@ -347,6 +347,8 @@ export type SpawnEvent = { tool_use_id: string; prompt: string; description: str
  */
 export type SpawnPlan = {
   key: string
+  /** MOD-551: the tier of the stepped-up attempt this spawn is (a taken offer), undefined for any other spawn. */
+  stepUp?: Tier
   t: number
   named?: string
   briefText?: string

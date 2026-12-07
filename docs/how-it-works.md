@@ -122,7 +122,7 @@ sequenceDiagram
 5. The verifier judges it against the same brief: same scope, forbid and gate.
 6. Consistent: the advice is accept.
 7. Still failing with budget left: the advice is a resume, later a respawn.
-8. The budget is spent: the attempt is still judged, but the advice is next=stop. Raise budget= in the brief and the ladder resumes from that attempt, with the brief re-read.
+8. The budget is spent: the attempt is still judged, but the advice is next=stop. Raise budget= in the brief and the ladder resumes from that attempt, with the brief re-read. A task stopped on gate, red or sha failures only is offered one attempt one tier up: `dispatch <ID> --step-up` takes it once, and nothing steps up on its own.
 9. For finished work or a missing verdict, `/dispatch <id> --verify <sha>` runs the verifier with no spawn.
 10. It re-judges the same attempt, and no attempt is spent.
 
