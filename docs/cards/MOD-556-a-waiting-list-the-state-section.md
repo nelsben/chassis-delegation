@@ -98,6 +98,19 @@ The tests:
 - The hand-back states the size of `hooks/register.ts` in bytes before and after.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/waiting.node.mjs: closingOf gives waiting for a passed task with no closing row, landed once a merged row is added, and accepted for an accept row whose how is accepted
+- Red test: failed before the change (.delegation/MOD-556/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 4 s · verify pass reused at merge
+- Gate node: pass · 2775 pass, 0 fail, 1555 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2681 pass, 0 fail, Ran 2681 tests across 148 files. [117.50s] · 2 min · verify pass reused at merge
+- Test files changed: 3 (tests/compaction.test.ts, tests/node/waiting.node.mjs, tests/waiting.test.ts); tests added: 25
+- Worker ran:
+  - the node suite on the new file alone before writing the library -> 20 fail, then 20 pass after.
+  - the three engine tests in `tests/waiting.test.ts` run inside the full engine suite -> all pass.
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line at 5e12657. hooks/lib/waiting.ts is pure and gives closingOf (landed, accepted, waiting), waitingSet, waitingList, ageText, waitingLine and waitingText as the card decided; the landing sweep takes its set from waitingSet; the snapshot sets the waiting line after the owed rows, counting only tasks the session does not already show as owed, inside a try that never fails the snapshot; /delegation waiting lists the whole set, marks owed tasks, and writes nothing; renderState prints the line between the older-owed and proposals lines and isEmptyState is false with it. The guide row and the changelog entry are word for word. One Sonnet attempt; review 24 confirmed, 1 unverifiable (the three engine tests named inside the suite total), 1 misreported (the engine run took 117.5 s, not 113 s), none refuted. Gates: validate 0, node 2775, typecheck 0, engine 2681. hooks/register.ts 702,763 to 704,372 bytes.
