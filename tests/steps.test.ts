@@ -106,6 +106,13 @@ describe('MOD-543: the verdict row records what the hook saw', () => {
     expect((await run($, w))?.seen).toEqual(SEEN)
   })
 
+  test('a background start the worker makes rides seen as background', { options: OPTIONS }, async ($, on) => {
+    const w = await setup($, on)
+    for (const input of [...SENT, { tool: 'Bash', command: 'npm test', run_in_background: true }]) await call(w, $, input)
+    await $.turn.complete(turnInput('agent-1', REPORT, usage('claude-sonnet-5-5', 500_000, 50_000)))
+    expect(verdictRow(w)?.seen).toEqual({ ...SEEN, calls: 10, shell: 6, background: 1 })
+  })
+
   test('a worker spawned in auto mode gives the same seen as the default mode', { options: OPTIONS }, async ($, on) => {
     const w = await setup($, on, 'auto')
     expect((await run($, w))?.seen).toEqual(SEEN)
