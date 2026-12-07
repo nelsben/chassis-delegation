@@ -443,6 +443,11 @@ carry that clone's worktree and remote. The issue steps run only when that clone
 attempt records, the prepared-merge record, the `.delegation/<ID>/` files and the ledger's `merged` row stay with the
 session; the row's `root` is the task's repo path. A repo with no config gets the defaults for those settings.
 
+The merged card has two cases. With the other repo's own config, the card is in that repo's card folder and the merged
+card is committed in its worktree. With no config, the card stays in `.delegation/cards/<repo folder name>/` here, is
+marked merged in place, and nothing is committed for it; the merge line says `card kept in the session's folder: <path>
+marked merged`. Finish reads the issue and parent from that card and runs no `git show` or `git clean` for it.
+
 A relative path, the session's own repo, a folder with no `.git` or unsafe characters are refused in one line.
 `--replay` is not supported here. `/delegation setup <path>` and `/delegation init <path>` (the tools' `path`) check
 and scaffold that checkout, write nothing in the session root, never overwrite, and end with

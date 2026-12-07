@@ -938,25 +938,48 @@ describe('MOD-372: the merge of a spike card', () => {
   })
 })
 
-// MOD-545: a task dispatched into another local clone is prepared there; the block names that clone's worktree and remote
+// MOD-545: a task dispatched into another local clone is prepared and finished there; the records go to the session
 describe('MOD-545: the merge tool follows a task into its own repo', () => {
   const OTHER_REPO = '/other-repo'
   const OTHER_WT = `${OTHER_REPO}-${ID}`
+  const OTHER_CARD = `${OTHER_REPO}/docs/cards/${CARD_NAME}`
+  const KEPT_DIR = `${ROOT}/.delegation/cards/other-repo`
+  const KEPT_CARD = `${KEPT_DIR}/${CARD_NAME}`
   const OTHER_PORCELAIN = [`worktree ${OTHER_REPO}`, 'HEAD 2222222222222222222222222222222222222222', 'branch refs/heads/main', '', `worktree ${OTHER_WT}`, `HEAD ${HEAD}`, `branch refs/heads/${BRANCH}`, ''].join('\n')
-  const otherHappy = (): Answers => argv => {
-    if (is(argv, 'git', '-C', OTHER_REPO, 'worktree', 'list', '--porcelain')) return { exitCode: 0, stdout: OTHER_PORCELAIN }
-    if (is(argv, 'git', '-C', OTHER_REPO, 'rev-parse', '--abbrev-ref', 'HEAD')) return { exitCode: 0, stdout: 'main\n' }
-    if (is(argv, 'git', '-C', OTHER_REPO, 'status', '--porcelain')) return { exitCode: 0, stdout: '' }
-    if (is(argv, 'git', '-C', OTHER_REPO, 'remote', 'get-url', 'origin')) return { exitCode: 0, stdout: 'git@github.com:acme/other-app.git\n' }
-    if (is(argv, 'git', '-C', OTHER_WT, 'status', '--porcelain')) return { exitCode: 0, stdout: '' }
-    if (is(argv, 'git', '-C', OTHER_WT, 'rev-parse', 'HEAD')) return { exitCode: 0, stdout: `${HEAD}\n` }
+  const TWIN = '9999999999999999999999999999999999999999'
+  const TREE = 'aaaa111122223333444455556666777788889999'
+  const OTHER_ORIGIN = 'git@github.com:acme/other-app.git'
+  const OTHER_REPO_FILE = JSON.stringify({ gateMap: GATES, domains: ['mod'], cardDir: 'docs/cards' })
+  const OTHER_WORK_FILE = JSON.stringify({ gateMap: GATES, domains: ['mod'], cardDir: 'docs/cards', baseRef: 'work' })
+  /** The other clone's answers: its worktree on the branch, its origin, and (landed) the merged card on origin. */
+  const otherRun = (o: { branch?: string; remote?: string[]; origin?: string; landed?: boolean; card?: string } = {}): Answers => argv => {
+    const branch = o.branch ?? 'main'
+    const remote = o.remote ?? ['main']
+    const origin = o.origin ?? OTHER_ORIGIN
+    const ok = (stdout: string) => ({ exitCode: 0, stdout })
+    if (is(argv, 'git', '-C', OTHER_REPO, 'worktree', 'list', '--porcelain')) return ok(OTHER_PORCELAIN)
+    if (is(argv, 'git', '-C', OTHER_REPO, 'rev-parse', '--abbrev-ref', 'HEAD')) return ok(`${branch}\n`)
+    if (is(argv, 'git', '-C', OTHER_REPO, 'status', '--porcelain')) return ok('')
+    if (is(argv, 'git', '-C', OTHER_REPO, 'remote', 'get-url', 'origin')) return ok(`${origin}\n`)
+    if (is(argv, 'git', '-C', OTHER_WT, 'status', '--porcelain')) return ok('')
+    if (is(argv, 'git', '-C', OTHER_WT, 'rev-parse', 'HEAD')) return ok(`${HEAD}\n`)
+    // the card is tracked in the other clone (not git-ignored)
+    if (is(argv, 'git', '-C', OTHER_REPO, 'check-ignore', '-q', '--', `docs/cards/${CARD_NAME}`)) return { exitCode: 1, stdout: '' }
+    const m = /^refs\/remotes\/origin\/(.+)$/.exec(argv[argv.length - 1] ?? '')
+    if (argv.includes('--verify') && m) return { exitCode: remote.includes(m[1] as string) ? 0 : 1, stdout: '' }
+    if (o.landed) {
+      if (is(argv, 'git', '-C', OTHER_WT, 'log', '-1', '--format=%T%x09%s', 'HEAD')) return ok(`${TREE}\tcards: ${ID} merged\n`)
+      if (is(argv, 'git', '-C', OTHER_REPO, 'log', '--format=%H%x09%T%x09%s', '-n', '200', 'origin/main')) return ok(`${TWIN}\t${TREE}\tcards: ${ID} merged\n`)
+      if (is(argv, 'git', '-C', OTHER_REPO, 'show', `${TWIN}:docs/cards/${CARD_NAME}`)) return ok(markMerged(o.card ?? CARD))
+    }
     return undefined
   }
+  const onlyOther = (w: { runs: { argv: string[] }[] }, from = 0) => w.runs.slice(from).map(r => r.argv).filter(a => a[0] === 'git')
+  const withOther = (over: Record<string, string> = {}) => ({ ...files(), [`${OTHER_REPO}/.chassis-delegation.json`]: OTHER_REPO_FILE, [OTHER_CARD]: CARD, ...over })
+  const otherDirs = { ...dirs, [`${OTHER_REPO}/docs/cards`]: [CARD_NAME] }
 
   test('red: a merge for a task whose worktree is in another clone prints the block with that clone\'s worktree path and remote', async ($, on) => {
-    const otherFiles = { ...files(), [`${OTHER_REPO}/.chassis-delegation.json`]: REPO_FILE, [`${OTHER_REPO}/docs/cards/${CARD_NAME}`]: CARD }
-    const otherStore = { ...store, [`delegation.taskRepo.${scopedId(ID, ROOT)}`]: OTHER_REPO }
-    const w = world(on, { files: otherFiles, dirs: { ...dirs, [`${OTHER_REPO}/docs/cards`]: [CARD_NAME] }, store: otherStore, run: otherHappy() })
+    const w = world(on, { files: withOther(), dirs: otherDirs, store: { ...store, [`delegation.taskRepo.${scopedId(ID, ROOT)}`]: OTHER_REPO }, run: otherRun() })
     await $.session.start(sessionStart)
     const out = String((await $.command.run(mergeCmd(ID))).text)
     const lines = blockOf(out)
@@ -964,5 +987,82 @@ describe('MOD-545: the merge tool follows a task into its own repo', () => {
     expect(lines).toContain(`git -C ${OTHER_WT} push -u origin ${BRANCH}`)
     expect(lines.some(l => l.startsWith('gh pr create --repo acme/other-app '))).toBe(true)
     expect(w.runs.length).toBeGreaterThan(0)
+  })
+
+  test('every git command of prepare and of finish names the other clone or its worktree, and none names the session\'s repo', async ($, on) => {
+    const w = world(on, { files: withOther(), dirs: otherDirs, store: { ...store, [`delegation.taskRepo.${scopedId(ID, ROOT)}`]: OTHER_REPO }, run: otherRun({ landed: true }) })
+    await $.session.start(sessionStart)
+    await $.command.run(mergeCmd(ID))
+    await $.command.run(mergeCmd(`${ID} --finish`))
+    const git = onlyOther(w)
+    expect(git.length).toBeGreaterThan(5)
+    for (const a of git) {
+      expect([OTHER_REPO, OTHER_WT]).toContain(a[2])
+      expect(a).not.toContain(ROOT)
+    }
+    expect(git.some(a => a.includes('pull'))).toBe(true)
+  })
+
+  test('finish writes the merged row to the session ledger with root set to the other repo, and pulls in the other clone', async ($, on) => {
+    const w = world(on, { files: withOther(), dirs: otherDirs, store: { ...store, [`delegation.taskRepo.${scopedId(ID, ROOT)}`]: OTHER_REPO }, run: otherRun({ landed: true }) })
+    await $.session.start(sessionStart)
+    await $.command.run(mergeCmd(ID))
+    await $.command.run(mergeCmd(`${ID} --finish`))
+    expect(onlyOther(w)).toContainEqual([ 'git', '-C', OTHER_REPO, 'pull', '--ff-only' ])
+    const rows = (w.files.get(LEDGER) ?? '').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>)
+    expect(rows.at(-1)).toMatchObject({ kind: 'merged', task: ID, sha: TWIN, root: OTHER_REPO })
+  })
+
+  test('card case one: the other repo has its own config, so the merged card is committed in its worktree', async ($, on) => {
+    const w = world(on, { files: withOther(), dirs: otherDirs, store: { ...store, [`delegation.taskRepo.${scopedId(ID, ROOT)}`]: OTHER_REPO }, run: otherRun() })
+    await $.session.start(sessionStart)
+    await $.command.run(mergeCmd(ID))
+    const commits = w.runs.filter(r => r.argv.includes('commit'))
+    // the merged card is committed in the other worktree; the Testing section may add a second commit to the same file
+    expect(commits.length).toBeGreaterThan(0)
+    expect(commits.every(r => r.argv[2] === OTHER_WT)).toBe(true)
+    expect(w.files.get(`${OTHER_WT}/docs/cards/${CARD_NAME}`)).toContain('status: merged')
+  })
+
+  test('card case two: no config in the other repo, so its card stays in the session folder: marked merged in place, nothing committed, the clause says so', async ($, on) => {
+    const kept = { ...files(), [`${OTHER_REPO}/package.json`]: '{"scripts":{"test":"node --test"}}', [KEPT_CARD]: CARD.replace('gate: validate, node, test', 'gate: test') }
+    const w = world(on, { files: kept, dirs: { ...dirs, [KEPT_DIR]: [CARD_NAME] }, store: { ...store, [`delegation.taskRepo.${scopedId(ID, ROOT)}`]: OTHER_REPO }, run: otherRun() })
+    await $.session.start(sessionStart)
+    const out = String((await $.command.run(mergeCmd(ID))).text)
+    expect(out).toContain(`card kept in the session's folder: ${KEPT_CARD} marked merged`)
+    expect(w.files.get(KEPT_CARD)).toContain('status: merged')
+    expect(w.runs.some(r => r.argv.includes('commit'))).toBe(false)
+  })
+
+  test('card case two at finish: no git show and no git clean for the kept card', async ($, on) => {
+    const kept = { ...files(), [`${OTHER_REPO}/package.json`]: '{"scripts":{"test":"node --test"}}', [KEPT_CARD]: CARD.replace('gate: validate, node, test', 'gate: test') }
+    const w = world(on, { files: kept, dirs: { ...dirs, [KEPT_DIR]: [CARD_NAME] }, store: { ...store, [`delegation.taskRepo.${scopedId(ID, ROOT)}`]: OTHER_REPO }, run: otherRun({ landed: true }) })
+    await $.session.start(sessionStart)
+    await $.command.run(mergeCmd(ID))
+    const from = w.runs.length
+    await $.command.run(mergeCmd(`${ID} --finish`))
+    const after = onlyOther(w, from)
+    expect(after.some(a => a.includes('show'))).toBe(false)
+    expect(after.some(a => a.includes('clean'))).toBe(false)
+  })
+
+  test('the other repo\'s config names a target branch: the block\'s --base is that branch', async ($, on) => {
+    const w = world(on, { files: { ...withOther(), [`${OTHER_REPO}/.chassis-delegation.json`]: OTHER_WORK_FILE }, dirs: otherDirs, store: { ...store, [`delegation.taskRepo.${scopedId(ID, ROOT)}`]: OTHER_REPO }, run: otherRun({ branch: 'work', remote: ['work'] }) })
+    await $.session.start(sessionStart)
+    const out = String((await $.command.run(mergeCmd(ID))).text)
+    expect(blockOf(out).find(l => l.startsWith('gh pr create'))).toContain('--base work')
+    expect(w.runs.length).toBeGreaterThan(0)
+  })
+
+  test('a different remote on the other clone: finish runs no gh command and still records the merge', async ($, on) => {
+    const issueCard = CARD.replace('status: queued', 'status: queued\nissue: 52')
+    const w = world(on, { files: { ...withOther(), [OTHER_CARD]: issueCard }, dirs: otherDirs, store: { ...store, [`delegation.taskRepo.${scopedId(ID, ROOT)}`]: OTHER_REPO }, run: otherRun({ landed: true, origin: 'git@github.com:acme/someone-else.git', card: issueCard }) })
+    await $.session.start(sessionStart)
+    await $.command.run(mergeCmd(ID))
+    const from = w.runs.length
+    await $.command.run(mergeCmd(`${ID} --finish`))
+    expect(w.runs.slice(from).some(r => r.argv[0] === 'gh')).toBe(false)
+    const rows = (w.files.get(LEDGER) ?? '').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>)
+    expect(rows.some(r => r.kind === 'merged' && r.task === ID)).toBe(true)
   })
 })

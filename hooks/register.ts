@@ -346,6 +346,9 @@ import { startedComment, statusFailure, statusFile, superseded, verdictComment }
 import {
   cardDiff,
   cardKeptLocalClause,
+  cardKeptSessionClause,
+  cardCase,
+  issueStepsRun,
   notLandedIgnoredLine,
   coAuthorTrailer,
   commitArgv,
@@ -405,6 +408,11 @@ import {
   type MergedEntry,
   type VerdictRow,
 } from './lib/mergecmd'
+
+type MergeConf = { gateMap: Record<string, string>; mergeCheckMap: Record<string, string>; mergeStyle: 'rebase' | 'merge' | 'squash'; finishSkip: string[] }
+async function originOwnerAt($: Host, dir: string): Promise<string | undefined> {
+  return ownerRepoOf(gitConfigValue((await readText($, `${dir}/.git/config`)) ?? '', 'remote "origin"', 'url') ?? '') || undefined
+}
 import { configPlan, fieldAnswer, manifestFields, rowsByField, viewFields, type CfgRow, type CfgView, type Source } from './lib/configcmd'
 import { CONFIG_TABLE } from './lib/configtable'
 import { parseUserOptions, repoFileWith, repoProjectOf, resolveOptions, userFileWith, userOptionsPath, type Resolved } from './lib/configeff'
@@ -3797,11 +3805,12 @@ async function mergeCommand($: Host, parsed: MergeArgs): Promise<string> {
   await loadRepoConfig($)
   const root = (await $.session.root()).replace(/\/+$/, '')
   const id = parsed.id
-  // MOD-545: a task dispatched into another local clone is prepared and finished there, with that clone's own config
   const named = await storeGet<string>($, K.taskRepo(id, root))
   const other = typeof named === 'string' && named.trim() !== '' && trimRepo(named) !== root ? trimRepo(named) : ''
   const repo = other || root
   const t = other ? await loadTarget($, other, hostPlatform) : undefined
+  // MOD-545: no config in the other repo: its card stays in the session folder
+  const keptDir = t && cardCase({ other: true, hasConfig: t.hasConfig }) === 'kept' ? targetCardsDir(root, t) : undefined
   const conf = t ? { gateMap: t.gateMap, mergeCheckMap: t.mergeCheckMap, mergeStyle: t.mergeStyle, finishSkip: t.finishSkip } : { gateMap: cfg.gateMap, mergeCheckMap: cfg.mergeCheckMap, mergeStyle: cfg.mergeStyle, finishSkip: cfg.finishSkip }
   if (t) await adoptRepo($, id, { repo: other } as BriefHeader)
   // MOD-118 (#186): a baseRef naming an origin branch is the target; a sha, a tag or nothing keeps the default branch
@@ -3820,13 +3829,13 @@ async function mergeCommand($: Host, parsed: MergeArgs): Promise<string> {
     }
     const refused = verdictRefusal(id, row)
     if (refused) return refused
-    const prepared = await mergePrepare($, parsed, { root, repo, conf, id, baseRef, def, cardDir, row: row as VerdictRow })
+    const prepared = await mergePrepare($, parsed, { root, repo, keptDir, conf, id, baseRef, def, cardDir, row: row as VerdictRow })
     const answer = targetNote ? `${id}: ${targetNote}\n${prepared}` : prepared
     // MOD-444 (#640): a merge prepare is a brain act in this repo; the line goes before the answer's last line
     const seat = await seatLine($, `merge ${id}`)
     return seat === undefined ? answer : beforeLastLine(answer, seat)
   }
-  return mergeFinish($, { root, repo, conf, id, def, cardDir, discard: parsed.discard === true })
+  return mergeFinish($, { root, repo, keptDir, conf, id, def, cardDir, discard: parsed.discard === true })
 }
 
 /** The task's worktree on its branch, from `git worktree list` in the session root. */
@@ -3920,8 +3929,8 @@ async function mergeTesting($: Host, o: { id: string; wt: string; baseRef: strin
   return lines
 }
 
-async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; repo: string; conf: { gateMap: Record<string, string>; mergeCheckMap: Record<string, string>; mergeStyle: 'rebase' | 'merge' | 'squash'; finishSkip: string[] }; id: string; baseRef: string; def: string; cardDir: string; row: VerdictRow }): Promise<string> {
-  const { root, repo, conf, id, baseRef, def, cardDir, row } = o
+async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; repo: string; keptDir?: string; conf: MergeConf; id: string; baseRef: string; def: string; cardDir: string; row: VerdictRow }): Promise<string> {
+  const { root, repo, keptDir, conf, id, baseRef, def, cardDir, row } = o
   // PREPARE 2: the worktree exists on its branch, with a clean tree
   const wt = await mergeWorktree($, repo, id)
   if (!wt) return noWorktreeLine(id)
@@ -3937,19 +3946,22 @@ async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; repo:
   const tracked = statusPaths(mainStatus, true)
   if (tracked.length > 0) return mainDirtyLine(id, repo, tracked)
   // the card: the root card (or the worktree's, when the root one is gone)
-  const name = (await cardNameIn($, `${repo}/${cardDir}`, id)) ?? (await cardNameIn($, `${wt.path}/${cardDir}`, id))
+  const keptName = keptDir !== undefined ? await cardNameIn($, keptDir, id) : undefined
+  if (keptDir !== undefined && !keptName) return `${id}: no card ${keptDir}/${id}-*.md; nothing to merge`
+  const name = keptDir !== undefined ? keptName : (await cardNameIn($, `${repo}/${cardDir}`, id)) ?? (await cardNameIn($, `${wt.path}/${cardDir}`, id))
   if (!name) return `${id}: no card ${cardDir}/${id}-*.md in ${root}; nothing to merge`
-  const cardRel = `${cardDir}/${name}`
-  mergeCtx = { root: repo, worktree: wt.path, branch: wt.branch, baseRef, cardRel, id }
-  const ignored = await isIgnored($, repo, cardRel)
+  const keptPath = keptDir !== undefined ? `${keptDir}/${name}` : undefined
+  const cardRel = keptPath === undefined ? `${cardDir}/${name}` : undefined
+  mergeCtx = { root: repo, worktree: wt.path, branch: wt.branch, baseRef, ...(cardRel ? { cardRel } : {}), id }
+  const ignored = cardRel !== undefined ? await isIgnored($, repo, cardRel) : false
   const origin = okOut(await run($, ['git', '-C', repo, 'remote', 'get-url', 'origin'], { cwd: repo, timeoutMs: 15000 }))
   const ownerRepo = ownerRepoOf(origin ?? '')
   if (!ownerRepo) return `${id}: origin is not a GitHub remote (${(origin ?? '').trim() || 'no url'}); the PR block needs owner/repo`
-  const rootCard = await readText($, `${repo}/${cardRel}`)
-  const wtCardPath = `${wt.path}/${cardRel}`
-  const wtCard = await readText($, wtCardPath)
-  const cardText = rootCard ?? wtCard
-  if (cardText === undefined) return `${id}: ${cardRel} could not be read`
+  const rootCard = cardRel !== undefined ? await readText($, `${repo}/${cardRel}`) : undefined
+  const wtCardPath = `${wt.path}/${cardRel ?? ''}`
+  const wtCard = cardRel !== undefined ? await readText($, wtCardPath) : undefined
+  const cardText = keptPath !== undefined ? await readText($, keptPath) : (rootCard ?? wtCard)
+  if (cardText === undefined) return `${id}: ${keptPath ?? cardRel} could not be read`
   const card = parseCard(cardText)
   if ('error' in card) return `${id}: ${cardRel}: ${card.error}`
   let review: string | undefined = parsed.review
@@ -4047,11 +4059,14 @@ async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; repo:
   const rebaseLine = unioned.length > 0 ? `rebase: kept both sides in ${unioned.join(', ')} (both only added lines)` : undefined
   // the merged card, committed once; a git-ignored card is marked merged in the root checkout and committed nowhere (MOD-86)
   let committed = false
-  if (ignored) {
+  if (keptPath !== undefined) {
+    // MOD-545: marked in place, not committed
+    if (!readsMerged(cardText)) await $.fs.write(keptPath, markMerged(cardText, review, undefined, judged))
+  } else if (ignored) {
     if (!(rootCard !== undefined && readsMerged(rootCard))) await $.fs.write(`${repo}/${cardRel}`, markMerged(rootCard ?? (wtCard as string), review, undefined, judged))
   } else if (!(wtCard !== undefined && readsMerged(wtCard))) {
     await $.fs.write(wtCardPath, markMerged(rootCard ?? (wtCard as string), review, undefined, judged))
-    const failed = await commitMergedCard($, wt.path, id, cardRel)
+    const failed = await commitMergedCard($, wt.path, id, cardRel ?? '')
     if (failed) return failed
     committed = true
   }
@@ -4160,7 +4175,7 @@ async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; repo:
   } catch {
     home = ''
   }
-  const prRepo = ownerRepoOf(gitConfigValue((await readText($, `${repo}/.git/config`)) ?? '', 'remote "origin"', 'url') ?? '') || undefined
+  const prRepo = await originOwnerAt($, repo)
   // MOD-407: the Testing section: on the merged card (a second commit with the same subject when the card is tracked, in place when it is git-ignored) and in the PR body; the root keeps the record
   let testing: string[] | undefined
   try {
@@ -4169,15 +4184,15 @@ async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; repo:
     debug($, `${id}: Testing section not built: ${String(err)}`)
   }
   if (testing && testing.length > 0) {
-    const cardPath = ignored ? `${repo}/${cardRel}` : wtCardPath
+    const cardPath = keptPath ?? (ignored ? `${repo}/${cardRel}` : wtCardPath)
     let before: string | undefined
     try {
       before = await readText($, cardPath)
       const next = before === undefined ? undefined : markMerged(before, undefined, testing)
       if (before !== undefined && next !== undefined && next !== before) {
         await $.fs.write(cardPath, next)
-        if (!ignored) {
-          const failed = await commitMergedCard($, wt.path, id, cardRel)
+        if (!ignored && keptPath === undefined) {
+          const failed = await commitMergedCard($, wt.path, id, cardRel ?? '')
           if (failed) {
             debug($, `${id}: Testing section not committed: ${failed}`)
             // MOD-499: the card file was rewritten; put the text back so the worktree is not left dirty (the PR body still carries the section)
@@ -4200,25 +4215,26 @@ async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; repo:
   return [
     ...amends.map(amendMergeLine),
     ...(rebaseLine ? [rebaseLine] : []),
-    `${id}: rebased onto ${baseRef}; ${ignored ? cardKeptLocalClause(`${repo}/${cardRel}`) : committed ? `card committed as merged (${cardRel})` : 'the worktree already carries the merged card; nothing committed again'}; gates green at ${short}${results.length > 0 ? ` (${results.map(r => r.id).join(', ')})` : ' (the card names no gate)'}${passed.map(c => `; merge check passed (${c})`).join('')}`,
+    `${id}: rebased onto ${baseRef}; ${keptPath !== undefined ? cardKeptSessionClause(keptPath) : ignored ? cardKeptLocalClause(`${repo}/${cardRel}`) : committed ? `card committed as merged (${cardRel})` : 'the worktree already carries the merged card; nothing committed again'}; gates green at ${short}${results.length > 0 ? ` (${results.map(r => r.id).join(', ')})` : ' (the card names no gate)'}${passed.map(c => `; merge check passed (${c})`).join('')}`,
     ...reusedLines,
     `pr body: ${prFile} · gate output: ${outDir}/merge-gates.txt${version ? ` · releases v${version}` : ''}`,
     remoteBlock('remote: run these lines verbatim, in order (the mod never pushes nor calls gh):', lines),
   ].join('\n')
 }
 
-async function mergeFinish($: Host, o: { root: string; repo: string; conf: { gateMap: Record<string, string>; mergeCheckMap: Record<string, string>; mergeStyle: 'rebase' | 'merge' | 'squash'; finishSkip: string[] }; id: string; def: string; cardDir: string; discard: boolean }): Promise<string> {
-  const { root, repo, conf, id, def, cardDir, discard } = o
+async function mergeFinish($: Host, o: { root: string; repo: string; keptDir?: string; conf: MergeConf; id: string; def: string; cardDir: string; discard: boolean }): Promise<string> {
+  const { root, repo, keptDir, conf, id, def, cardDir, discard } = o
   const wt = await mergeWorktree($, repo, id)
-  if (!wt) return mergeFinishGone($, { root, repo, conf, id, def, cardDir })
-  const name = await cardNameIn($, `${repo}/${cardDir}`, id)
-  const cardRel = name ? `${cardDir}/${name}` : undefined
+  if (!wt) return mergeFinishGone($, { root, repo, keptDir, conf, id, def, cardDir })
+  const name = keptDir !== undefined ? await cardNameIn($, keptDir, id) : await cardNameIn($, `${repo}/${cardDir}`, id)
+  const keptPath = keptDir !== undefined && name ? `${keptDir}/${name}` : undefined
+  const cardRel = keptDir === undefined && name ? `${cardDir}/${name}` : undefined
   mergeCtx = { root: repo, worktree: wt.path, branch: wt.branch, baseRef: `origin/${def}`, id, ...(cardRel ? { cardRel } : {}) }
   const ignored = cardRel !== undefined && (await isIgnored($, repo, cardRel))
   // MOD-189: the card's issue and parent, read before the root card goes
-  const finishCardText = cardRel ? ((await readText($, `${repo}/${cardRel}`)) ?? (await readText($, `${wt.path}/${cardRel}`))) : undefined
+  const finishCardText = keptPath !== undefined ? await readText($, keptPath) : cardRel ? ((await readText($, `${repo}/${cardRel}`)) ?? (await readText($, `${wt.path}/${cardRel}`))) : undefined
   const finishCard = finishCardText ? parseCard(finishCardText) : undefined
-  const originRepo = ownerRepoOf(gitConfigValue((await readText($, `${repo}/.git/config`)) ?? '', 'remote "origin"', 'url') ?? '') || undefined
+  const originRepo = await originOwnerAt($, repo)
   const cardIssue = finishCard && !('error' in finishCard) ? issueRef(finishCard.fields.issue, originRepo) : undefined
   const cardParent = finishCard && !('error' in finishCard) ? issueRef(finishCard.fields.parent, originRepo) : undefined
   const cardPartial = finishCard && !('error' in finishCard) ? partialOf(finishCard.fields.partial) : false
@@ -4297,8 +4313,8 @@ async function mergeFinish($: Host, o: { root: string; repo: string; conf: { gat
  * else the last main attempt's sha, else the newest consistent verdict row's sha; it must be in origin/<default> (itself or a rebased
  * twin). The recording steps are the worktree path's, minus the worktree steps.
  */
-async function mergeFinishGone($: Host, o: { root: string; repo: string; conf: { gateMap: Record<string, string>; mergeCheckMap: Record<string, string>; mergeStyle: 'rebase' | 'merge' | 'squash'; finishSkip: string[] }; id: string; def: string; cardDir: string }): Promise<string> {
-  const { root, repo, conf, id, def, cardDir } = o
+async function mergeFinishGone($: Host, o: { root: string; repo: string; keptDir?: string; conf: MergeConf; id: string; def: string; cardDir: string }): Promise<string> {
+  const { root, repo, keptDir, conf, id, def, cardDir } = o
   const keyRepo = await cardRepo($)
   const prep = await storeGet<MergePrep>($, K.mergePrep(id, keyRepo))
   const attempts = attemptsFor(await loadAttempts($, { task: id }), 'main')
@@ -4306,16 +4322,17 @@ async function mergeFinishGone($: Host, o: { root: string; repo: string; conf: {
   const row = latestVerdictRow(ledger, id)
   const cand = [prep?.head, attempts.at(-1)?.sha, row && row.verdict === 'consistent' ? row.sha : undefined].find((c): c is string => c !== undefined && isSha(c))
   if (!cand) return noWorktreeLine(id)
-  const name = await cardNameIn($, `${repo}/${cardDir}`, id)
-  const cardRel = name ? `${cardDir}/${name}` : undefined
-  const cardText = cardRel ? await readText($, `${repo}/${cardRel}`) : undefined
+  const name = keptDir !== undefined ? await cardNameIn($, keptDir, id) : await cardNameIn($, `${repo}/${cardDir}`, id)
+  const keptPath = keptDir !== undefined && name ? `${keptDir}/${name}` : undefined
+  const cardRel = keptDir === undefined && name ? `${cardDir}/${name}` : undefined
+  const cardText = keptPath !== undefined ? await readText($, keptPath) : cardRel ? await readText($, `${repo}/${cardRel}`) : undefined
   const card = cardText ? parseCard(cardText) : undefined
   const domain = card && !('error' in card) ? String(card.fields.domain ?? '').trim() : ''
   if (!/^[A-Za-z0-9_-]+$/.test(domain)) return noWorktreeLine(id)
   const branch = `agent/${domain}/${id}`
   // the worktree is the root (no other exists); spelled `<root>/.` because allow.ts treats a root equal to the worktree as the worktree and would refuse the root's pull, clean and branch -D
   mergeCtx = { root: repo, worktree: `${repo}/.`, branch, baseRef: `origin/${def}`, id, ...(cardRel ? { cardRel } : {}) }
-  const originRepo = ownerRepoOf(gitConfigValue((await readText($, `${repo}/.git/config`)) ?? '', 'remote "origin"', 'url') ?? '') || undefined
+  const originRepo = await originOwnerAt($, repo)
   const cardIssue = card && !('error' in card) ? issueRef(card.fields.issue, originRepo) : undefined
   const cardParent = card && !('error' in card) ? issueRef(card.fields.parent, originRepo) : undefined
   const cardPartial = card && !('error' in card) ? partialOf(card.fields.partial) : false
@@ -4360,7 +4377,7 @@ async function mergeFinishGone($: Host, o: { root: string; repo: string; conf: {
 }
 
 /** MOD-309: the recording half of a finish, shared by the worktree path and the worktree-gone path: the attempt record, the merged row, the owed row, the merged list, the issue closes and the printed block. */
-async function finishRecord($: Host, o: { root: string; /** MOD-545: the session's root: the records, the merged list and the issue steps' checks are its */ session: string; id: string; def: string; sha: string; branch: string; version: string | undefined; notes: string[]; cardIssue: number | undefined; cardParent: number | undefined; /** MOD-460 (#696) */ partial: boolean; header: string }): Promise<string> {
+async function finishRecord($: Host, o: { root: string; session: string; id: string; def: string; sha: string; branch: string; version: string | undefined; notes: string[]; cardIssue: number | undefined; cardParent: number | undefined; /** MOD-460 (#696) */ partial: boolean; header: string }): Promise<string> {
   const { root, session, id, def, sha, branch, version, notes, cardIssue, cardParent, partial, header } = o
   // the record, the ledger row, this session's merged list
   const t = await now($)
@@ -4396,12 +4413,12 @@ async function finishRecord($: Host, o: { root: string; /** MOD-545: the session
   // the loaded clone pulls too, when it is a git checkout other than this one
   const loaded = $.plugin.root.replace(/\/+$/, '')
   const loadedClone = version && loaded !== root && (await exists($, `${loaded}/.git`)) ? loaded : undefined
-  // MOD-545: a task in another clone closes issues only when that clone's origin is the session's repo
+  // MOD-545: issue steps only when both origins name the same repo
   let closeRepo: string | undefined
   if (cardIssue !== undefined) {
-    const originOf = async (dir: string) => ownerRepoOf(okOut(await run($, ['git', '-C', dir, 'remote', 'get-url', 'origin'], { cwd: dir, timeoutMs: 15000 })) ?? '')
-    closeRepo = await originOf(root)
-    if (session !== root && closeRepo !== (await originOf(session))) closeRepo = undefined
+    const own = ownerRepoOf(okOut(await run($, ['git', '-C', root, 'remote', 'get-url', 'origin'], { cwd: root, timeoutMs: 15000 })) ?? '')
+    const sessionRepo = await originOwnerAt($, session)
+    closeRepo = issueStepsRun(session === root, sessionRepo, own) ? own : undefined
   }
   // MOD-195: the parent's sub-issues, read with the MOD-194 shape (MOD-197: the merge allowlist passes that one view once landRepo is the origin's)
   let siblings: { number: number; state: string }[] | undefined
