@@ -96,6 +96,8 @@ export type SpawnRecord = {
   /** MOD-23: the exclusive resources the brief's `resources=` names; the worker holds them while it runs. */
   resources?: string[]
   verdictAttempt?: number
+  /** MOD-554: the turn id of the turn end a briefed background worker was judged at; unset by any other route and once the attempt is reopened. */
+  verdictTurn?: string
   verdictBlock?: string
   /** MOD-426: the reviewer's spawn block of the stored verdict, kept once (the block and line hold a slot). '' once its reviewer has started; absent: nothing packed. */
   verdictSpawn?: string

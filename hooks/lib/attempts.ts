@@ -161,6 +161,9 @@ export type AttemptRecord = {
   mergedSha?: string
   /** MOD-4: why this task's owed row is gone: its work reached the default branch (`merged`), or the brain closed it by hand (`accepted`). */
   retired?: 'merged' | 'accepted'
+  /** MOD-554: the judged worker handed back again at its judged commit: `report` with a report line, `none` without (nothing was judged again). */
+  late?: 'report' | 'none'
+  lateAt?: number
   /** MOD-4: `/delegation accept <id> [note]` — accepted by hand, with the note. */
   accepted?: { note?: string; at: number }
   /** MOD-4: when the retire check last ran (answered or not): it runs at most once per 15 minutes. */
@@ -425,10 +428,33 @@ export function ledgerRowKey(row: Record<string, unknown>): string | undefined {
   if (row.kind === 'amend') return `amend|${String(row.task ?? '')}|${String(row.subtask ?? 'main')}|${String(row.briefHash ?? '')}`
   // MOD-226: a pause row is one per (attempt, pause number)
   if (row.kind === 'pause') return `pause|${head}|${String(row.pause ?? '')}`
+  // MOD-554: a late hand-back is one row per attempt
+  if (row.kind === 'late') return `late|${head}`
   if (typeof row.verdict !== 'string') return undefined
   // a reviewer's rows are told apart by the spawn they came from; a worker's by (task, attempt, sha, verdict)
   return `verdict|${head}|${String(row.sha ?? '')}|${row.verdict}${row.kind === 'review' ? `|${String(row.toolUseId ?? '')}` : ''}`
 }
+
+/**
+ * MOD-554: is this turn end of a judged worker a late hand-back? `last` is the last record of the worker's line of attempts. It must be this
+ * attempt's, a spawn or resume with a verdict other than pending, a sha and this worker, and none of retired, blocked and late; the turn
+ * must be a new one than the one that was judged (both ids known); and it holds a report line or follows a delivery to the worker later than the verdict.
+ * Undefined: not late. `wake`: the delivery was there, so the main assistant is woken.
+ */
+export function lateHandback(i: { last: AttemptRecord | undefined; attempt: number; agentId: string; verdictTurn?: string; turnId?: string; hasReport: boolean; messagedAt?: number }): { late: 'report' | 'none'; wake: boolean } | undefined {
+  const r = i.last
+  if (!r || r.attempt !== i.attempt || (r.kind !== 'spawn' && r.kind !== 'resume') || r.verdict === 'pending' || !r.sha || r.agentId !== i.agentId || r.retired || r.blocked || r.late) return undefined
+  if (!i.verdictTurn || !i.turnId || i.verdictTurn === i.turnId) return undefined
+  const wake = i.messagedAt !== undefined && r.verdictAt !== undefined && i.messagedAt > r.verdictAt
+  return i.hasReport || wake ? { late: i.hasReport ? 'report' : 'none', wake } : undefined
+}
+
+/** MOD-554: the row a late hand-back shows (`label` is the task label, `rec` the judged record). */
+export const lateText = (name: string, label: string, rec: Pick<AttemptRecord, 'task' | 'sha'>, report: boolean): string =>
+  `${name}: ${label} handed back again at the judged commit ${rec.sha} with ${report ? 'a' : 'no'} report line: nothing was judged again. To judge it again: dispatch task=${rec.task} verify=${rec.sha} (or /dispatch ${rec.task} --verify ${rec.sha})`
+
+/** MOD-554: the ledger row of a late hand-back, from the judged record (no verdict; keyed `late|<task>|<subtask>|<attempt>`). */
+export const lateRow = (rec: AttemptRecord, late: 'report' | 'none', at: number): Record<string, unknown> => ({ kind: 'late', task: rec.task, subtask: rec.subtask, attempt: rec.attempt, sha: rec.sha, late, at, agentId: rec.agentId, ...(rec.judgedFrom ? { judgedFrom: rec.judgedFrom } : {}) })
 
 /** MOD-35: do these parsed ledger rows already hold a row under the same key as `row`? (MOD-247: the caller parses once per file change.) */
 export function ledgerHas(rows: readonly Record<string, unknown>[], row: Record<string, unknown>): boolean {
