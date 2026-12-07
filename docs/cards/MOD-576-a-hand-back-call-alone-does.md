@@ -71,6 +71,20 @@ The worker's next call ends the wait, except a hand-back call: a worker that han
 - The MOD-569 test `a SubagentHandback call counts as a call` is replaced by `a SubagentHandback call alone does not end the wait` as the card gives it
 - guide.md and the CHANGELOG MOD-569 entry carry the card's words
 
+## Testing
+
+- Planned: claude plugin test . (tests/waitstate.test.ts, the MOD-569 describe)
+- Red test: failed before the change (.delegation/MOD-576/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 5 s
+- Gate node: pass · 2824 pass, 0 fail, 1558 skipped (engine tests: claude plugin test runs them) · 30 s
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 11 s
+- Gate test: pass · 2674 pass, 0 fail, Ran 2674 tests across 150 files. [144.60s] · 4.2 min
+- Test files changed: 1 (tests/waitstate.test.ts); tests added: 1
+- Worker ran:
+  - node suite (node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs) -> 2824 pass, 0 fail, 1558 engine tests skipped (run by the engine suite)
+  - claude plugin validate on the worktree -> passed
+  - node bin/typecheck.mjs . -> exit 0
+
 ## Review
 
 Brain review (Opus 5.5): the diff matches the card. The tool.call hook skips endWait for SubagentHandback and still fills handedBackNow; nothing else in the wait code changes. The MOD-569 test is replaced by name with the seven-step test (waitStallMin 20, stalled at 20 min from the first wait). guide.md and CHANGELOG carry the card's words. Review 10 confirmed, 0 unverifiable. Hygiene scan clean.
