@@ -179,6 +179,13 @@ describe('MOD-367: the brain advisor line and the cues', () => {
     const a = run(join(dir, 'with.jsonl'))
     const b = run(join(dir, 'without.jsonl'))
     expect(a.status).toBe(0)
-    expect(JSON.parse(a.stdout)).toEqual(JSON.parse(b.stdout))
+    // MOD-531: the cue is one raise of advisorCue in the reminders block; every other figure is the same
+    const withCue = JSON.parse(a.stdout)
+    expect(withCue.scorecard.reminders).toEqual({ advisorCue: { raised: 1, followed: 0, notFollowed: 0, rate: null, note: 'raised only' } })
+    expect(JSON.parse(b.stdout).scorecard.reminders).toEqual({})
+    delete withCue.scorecard.reminders
+    const withoutCue = JSON.parse(b.stdout)
+    delete withoutCue.scorecard.reminders
+    expect(withCue).toEqual(withoutCue)
   })
 })

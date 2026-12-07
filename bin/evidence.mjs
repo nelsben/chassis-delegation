@@ -69,7 +69,7 @@ ledgers.forEach((file, i) => {
     process.stderr.write(`error: cannot read ledger at argument ${i + 1}\n`)
     process.exit(1)
   }
-  const R = (repos[label(i)] = { judged: new Map(), tasks: new Set(), accepted: new Set(), merged: new Set(), mergedRows: [], spawns: [], brain: [], judgedRows: [], amends: [] })
+  const R = (repos[label(i)] = { judged: new Map(), tasks: new Set(), accepted: new Set(), merged: new Set(), mergedRows: [], spawns: [], brain: [], judgedRows: [], amends: [], reminderRows: [] })
   for (const line of text.split('\n')) {
     if (!line.trim()) continue
     let r
@@ -79,6 +79,8 @@ ledgers.forEach((file, i) => {
     const at = num(r.at)
     if (at !== null) allDays.push(at)
     if (r.brain !== null && typeof r.brain === 'object' && num(r.brain.since) !== null) R.brain.push({ row: r, since: num(r.brain.since), usd: num(r.brain.usd), turns: num(r.brain.turns) })
+    // MOD-531: the reminder rows, read by reminderCounts below; a reminder row carries an event, an advisor-cue row has no verdict
+    if (r.kind === 'reminder' || r.kind === 'advisor-cue') { R.reminderRows.push(r); continue }
     if (r.kind === 'amend') { if (r.source !== 'worker') R.amends.push({ task, subtask: r.subtask ?? 'main' }); continue }
     if (r.kind === 'accept') { R.accepted.add(task); continue }
     if (r.kind === 'merged') { R.merged.add(task); R.mergedRows.push({ ...r, task }); continue }
@@ -450,8 +452,49 @@ const scorecardOf = repoMap => {
   return { weeks: sortKeys(weekOut), models: sortKeys(modelOut), brains: sortKeys(brainOut), contexts: contextOut }
 }
 
+// MOD-531: the reminders the scorecard counts, over every ledger given. A raise is a `reminder` row with event 'raised', or an
+// advisor-cue row (one raise of advisorCue). An outcome joins its raise by rid inside one ledger; an outcome with no raise, or a
+// second outcome for one rid, is ignored. freshSession and advisorCue have no outcome rule, so their note is 'raised only'.
+const NO_OUTCOME_RULE = ['freshSession', 'advisorCue']
+const reminderCounts = repoMap => {
+  const counts = new Map()
+  const C = name => {
+    if (!counts.has(name)) counts.set(name, { raised: 0, followed: 0, notFollowed: 0 })
+    return counts.get(name)
+  }
+  for (const R of Object.values(repoMap)) {
+    const raises = new Map() // rid -> the name of its raise, in this ledger
+    for (const r of R.reminderRows) {
+      if (r.kind === 'advisor-cue') { C('advisorCue').raised++; continue }
+      if (r.event === 'raised' && typeof r.name === 'string') {
+        C(r.name).raised++
+        if (typeof r.rid === 'string' && !raises.has(r.rid)) raises.set(r.rid, r.name)
+      }
+    }
+    const judged = new Set()
+    for (const r of R.reminderRows) {
+      if (r.event !== 'outcome' || typeof r.followed !== 'boolean' || typeof r.rid !== 'string') continue
+      if (judged.has(r.rid) || !raises.has(r.rid)) continue
+      judged.add(r.rid)
+      const c = C(raises.get(r.rid))
+      if (r.followed) c.followed++
+      else c.notFollowed++
+    }
+  }
+  const out = {}
+  for (const [name, c] of counts) {
+    const n = c.followed + c.notFollowed
+    const rate = n > 0 ? c.followed / n : null
+    const e = { raised: c.raised, followed: c.followed, notFollowed: c.notFollowed, rate }
+    if (NO_OUTCOME_RULE.includes(name)) e.note = 'raised only'
+    else if (n >= 50 && rate < 1 / 3) e.note = 'review'
+    out[name] = e
+  }
+  return sortKeys(out)
+}
+
 // The text form: one line per week oldest first, then one per model; right-aligned columns.
-const scorecardText = ({ weeks, models, brains, contexts }, byRepoRows = null) => {
+const scorecardText = ({ weeks, models, brains, contexts, reminders }, byRepoRows = null) => {
   const pct = (n, d) => (d > 0 ? `${Math.round((100 * n) / d)}%` : '-')
   const dash = (v, f) => (v === null || v === undefined ? '-' : f(v))
   const head = ['week', 'cards', '1st try', 'strict', 'rework', 'choices', 'linked', 'escaped', 'repaired', 'brain', 'usd']
@@ -525,6 +568,16 @@ const scorecardText = ({ weeks, models, brains, contexts }, byRepoRows = null) =
     const rrows = byRepoRows.map(([repo, name, e]) => [repo, name, String(e.cards), rate(e), String(e.rework), String(e.repaired), dash(e.brainUsdPerCard, v => v.toFixed(2)), dash(e.brainShare, v => `${Math.round(v * 100)}%`)])
     if (rrows.length) lines.push('', 'brain by repo', ...block(rhead, rrows))
   }
+  // MOD-531: the reminders, most raised first, ties by name; a blank note leaves no trailing spaces
+  const reminderRows = Object.entries(reminders ?? {}).sort(([a, x], [b, y]) => y.raised - x.raised || (a < b ? -1 : a > b ? 1 : 0))
+  if (reminderRows.length) {
+    const rhead = ['reminder', 'raised', 'followed', 'not', 'rate', 'note']
+    const rrows = reminderRows.map(([name, e]) => {
+      const raisedOnly = e.note === 'raised only'
+      return [name, String(e.raised), raisedOnly ? '-' : String(e.followed), raisedOnly ? '-' : String(e.notFollowed), pct(e.followed, e.followed + e.notFollowed), e.note ?? '']
+    })
+    lines.push('', ...block(rhead, rrows).map(l => l.trimEnd()))
+  }
   return lines.join('\n') + '\n'
 }
 
@@ -537,7 +590,7 @@ const byRepoRows = () => {
   return rows.sort(([ra, sa, a], [rb, sb, b]) => (ra.length - rb.length || (ra < rb ? -1 : ra > rb ? 1 : 0)) || b.cards - a.cards || (sa < sb ? -1 : sa > sb ? 1 : 0))
 }
 
-const scorecard = scorecardOf(repos)
+const scorecard = { ...scorecardOf(repos), reminders: reminderCounts(repos) }
 if (scorecardMode) {
   if (allAt >= 0) process.stdout.write(`ledgers: ${ledgers.length}\n`)
   process.stdout.write(totals.judged === 0 ? 'no judged attempts\n' : scorecardText(scorecard, byRepo ? byRepoRows() : null))
