@@ -6,6 +6,10 @@
 
 - **A review of a card dispatched into another repo marks its attempt record reviewed.** The reviewer's record carries the card's repo, so the judged review no longer leaves its attempt record `pending`, which held the task open for 24 hours, nor an empty task list under the session's own repo. (MOD-517, #739)
 
+### Removed
+
+- **The pacing bar is gone.** The `ration` and `rationDaily` options, the bar in the band and on the dashboard, and `/delegation ration` are removed: the bar was about the plan's rate limit, not about delegated work. Nothing needs changing; a value still set for either option is ignored, and the bar's day records leave the store on their own within 14 days. With `dashboardBand` off, the band above the prompt now shows only when the mod has a line for you, and the dashboard's Spend tile lists every rate-limit window the client reports. (MOD-496, #689)
+
 ## 0.9.80 — 2026-11-30
 
 ### Added
