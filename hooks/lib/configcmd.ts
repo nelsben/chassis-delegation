@@ -203,8 +203,6 @@ export function inEffect(field: string, values: Readonly<Record<string, unknown>
       return empty(v) ? 'a folder beside the repo, <repo>-<task>' : undefined
     case 'briefDir':
       return empty(v) ? '<repo>/.delegation/briefs' : undefined
-    case 'briefTemplate':
-      return empty(v) ? "the mod's own hooks/templates/brief.md" : undefined
     case 'briefLocal':
       return empty(v) ? 'none: no local rules' : undefined
     case 'ignore': {

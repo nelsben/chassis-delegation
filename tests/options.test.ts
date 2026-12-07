@@ -488,14 +488,6 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     expect(w.files.has(DEFAULT_BRIEF)).toBe(false)
   })
 
-  test('briefTemplate: a file of your own is the layout of the brief', async ($, on) => {
-    const w = dispatchWorld(on, { files: { '/tpl/brief.md': 'Our own layout: read the card, then work.\n' } })
-    await $.session.start(sessionStart)
-    await set($, 'briefTemplate', '/tpl/brief.md')
-    await dispatch($, 'BE-101 --dry-run')
-    expect(w.files.get(DEFAULT_BRIEF) ?? '').toContain('Our own layout: read the card, then work.')
-  })
-
   test('briefExtra: the lines are in every brief', async ($, on) => {
     // the engine cannot read the shipped template; the repo names one that has the {{extra}} line, as the shipped one does
     const w = dispatchWorld(on, { files: { '/tpl/brief.md': 'Rules.\n{{extra}}\n', [REPO_FILE]: '{"briefTemplate":"/tpl/brief.md"}' } })

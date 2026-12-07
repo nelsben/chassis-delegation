@@ -24,7 +24,7 @@ Shows the options in force and where each value came from; works in VS Code.
 
 | Command | What it does |
 | --- | --- |
-| `/delegation config` | Short view: `chassis-delegation: 52 options, <k> set (<a> repo, <b> yours, <c> host, <d> locked)`, then only non-default options by group. Nothing set: `all 52 at their defaults`. |
+| `/delegation config` | Short view: `chassis-delegation: 51 options, <k> set (<a> repo, <b> yours, <c> host, <d> locked)`, then only non-default options by group. Nothing set: `all 51 at their defaults`. |
 | `/delegation config all` | Every option, grouped: `<field> = <value> (<source>)`. |
 | `/delegation config <group>` | One group: `workers`, `checking`, `where`, `debriefs`, `guards`, `display`. |
 | `/delegation config <field>` | One option in full, with an `in effect:` line when the mod acts differently (`maxWorkers` 0: `in effect: 2`). |
@@ -61,7 +61,7 @@ Shows the options in force and where each value came from; works in VS Code.
 | `maxWorkersByTier` | repo | `{}` | a second, lower ceiling under `maxWorkers` for the briefed workers of one tier (`economy`, `standard`, `frontier`, `premium`), each a whole number of 1 or more; a tier not named takes the total alone, and `maxWorkers` `0` still means 2, so raise `maxWorkers` too for a tier above 2. A row whose tier is full waits (`queued: … when a frontier slot frees`) while a row of another tier starts. Example: `{frontier: 2, standard: 5}`. |
 | `worktreeRoot` | repo | `""` (siblings `<root>-<id>`) | worktrees go to `<worktreeRoot>/<repo name>-<id>`. |
 | `cardDir` | repo | `agents/tasks` | card folder relative to the root (no leading `/`, no `..`). `--replay` stays on `agents/tasks/`. |
-| `briefTemplate` | repo | `hooks/templates/brief.md` | brief template file. |
+| `briefTemplate` | repo | `hooks/templates/brief.md` | brief template file, an absolute path. Set in the repo file only: `/delegation config` does not list it. |
 | `briefExtra` | repo | `""` | lines added to every brief. |
 | `briefLocal` | repo | `""` | a gitignored rules file, relative to the repo root or absolute. Its text up to the first `### allow:` heading is copied into every brief after `briefExtra`, under `## Local rules (not for debrief)`; a missing file renders nothing; a tracked or unreadable file refuses the dispatch. The file is free text, then optional `### allow: <id>` blocks (each to the next `###` heading): a card with `allow: [<id>]` gets that block as `## Exception for this card: <id>`, and the brief header and the verdict row carry `allow=<id>`. An id with no block, or `allow:` with no `briefLocal`, refuses the dispatch. The debrief skips both sections and drops any finding that quotes them. |
 | `baseRef` | repo | `""` (`origin/main`, `main`, `origin/master`, `master`) | where the delta starts when a brief names no `base=`. A branch with no copy on origin is merged locally: the merge tool prints a fast-forward line in place of the push and PR lines, records the merge as local, and prints the line that publishes the branch. While it lasts, setup's report and the state section say `target <name> has no copy on the remote`. |
