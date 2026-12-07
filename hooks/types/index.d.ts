@@ -104,6 +104,8 @@ export type ReloadSnapshot = {
   commented: string[]
   announced: string[]
   waits: [string, { since: number; stalled?: true }][]
+  /** MOD-569: the workers whose wait was said in words (hooks/lib/reloadstate.ts). */
+  waitSaid?: string[]
 }
 
 declare module 'claude-code' {
