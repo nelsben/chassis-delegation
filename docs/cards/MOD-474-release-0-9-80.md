@@ -34,6 +34,17 @@ Everything merged since 0.9.80 reaches adopters only in a tagged version: the de
 Two defaults changed. The `review` default is now `on`: every consistent hand-back gets the read-only reviewer. Set `"review": "on-frontier"` in `.chassis-delegation.json` for the old behaviour, or `"review": "off"` for none. The `workerSpawn` default is now `mod`: on Claude Code 2.1.332 or later the mod starts a dispatched worker itself. Set `"workerSpawn": "brain"` in `.chassis-delegation.json` for the old behaviour. On an older Claude Code the brain still starts every worker, and a ready row left unclaimed now waits for the brain: the mod no longer starts it after `readyFallbackMinutes`. `autoEscalate` is gone: if you had turned it on, add `"early": ["modResume"]` to the repo file instead; the mod now resumes only for gate, red-test and sha failures and for a "prove it" verdict. A frontier card no longer gets the advisor call unless it says `advisor: once`. Epics are no longer closed automatically when their last sub-issue closes: close an epic yourself with the printed `gh issue close` line when it is done. The eval runner is removed (`autoEval`, `evalCommand`, `evalIdleMinutes`, `evalAgent`, `evalLive`, `evalLiveCommand`, `evalLiveMaxUsd`, `sessionUsdCap`): you may delete the `_evalCommand`, `evalCommand`, `autoEval` and `evalLiveCommand` lines from `.chassis-delegation.json`; if you ran an eval this way, run it from your own script or CI. The merge tool's block is now one joined line that also deletes the remote branch; permission rules that allow `git push`, `gh pr create` and `gh pr merge` one by one still match. If a repo's `baseRef` names a branch that exists only locally, merges there now finish locally; publish the branch (`git push -u origin <branch>`) to return to merging through a pull request. Three new behaviours stay off until the repo file's `early` list names them: `reportAsk`, `gitVerify` (needs `reportAsk` in the same list) and `modResume`. No action needed for the rest; reload each window once so it runs 0.9.81. Detail: [CHANGELOG 0.9.81](../CHANGELOG.md).
 ~~~
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2747 pass, 0 fail, 1547 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - node bin/typecheck.mjs . -> exit 0
+  - could not run claude plugin test (the engine suite is not in this brief's gate; not run)
+
 ## Review
 
 Brain review (Fable 5.2): version 0.9.81 in hooks/lib/version.ts, the manifest and README; the CHANGELOG heading is 0.9.81 — 2026-12-07 and no Unreleased heading remains; docs/upgrading.md has From 0.9.80 to 0.9.81 directly above From 0.9.79 to 0.9.80 with the card's paragraph word for word. Five files, all in scope. One Haiku attempt; review 13 confirmed, none refuted. Gates: validate 0, node 2747. The engine suite is not in a release card's gate; it passed at the commit before this one (2671).
