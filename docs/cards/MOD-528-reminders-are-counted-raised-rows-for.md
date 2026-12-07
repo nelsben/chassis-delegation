@@ -59,6 +59,19 @@ The card before this one added the reminder list, the raised row and the one-per
 - No existing test is deleted, weakened or inverted. The only existing test files that change are `tests/reminders.test.ts` and `tests/node/reminders.node.mjs`, and only by additions.
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 2,000 bytes; the hand-back says what the added bytes are.
 
+## Testing
+
+- Planned: tests/reminders.test.ts: a worker's spend warning writes one raised row named spendWarn with the worker's task, attempt and agent id
+- Red test: failed before the change (.delegation/MOD-528/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2552 pass, 0 fail, 1315 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2428 pass, 0 fail, Ran 2428 tests across 132 files. [91.31s] · 1.5 min · verify pass reused at merge
+- Test files changed: 1 (tests/reminders.test.ts); tests added: 15
+- Worker ran:
+  - the limited-reminder tests from the card before this one -> still pass in the full engine suite, so the one-per-turn limit is unchanged
+  - the stall row plus a driveWarn in the same turn -> both shown, two raised rows, no `reminder stall held` debug line
+
 ## Review
 
 Brain review (Fable 5.2): read the diff at 6c07651. Three files. hooks/register.ts gains one helper, `raiseReminder`, and five calls: `readyFallback` inside `readyRows` after the held early return and only for a plain ready line, `stall` only on the turn to stalled, `spendWarn` after the warn row and before the send, `parentNudge` only when a line is returned, `landNudge` where the lead line is set. No reminder shows at a different time than before. Size 667,442 to 668,473 bytes (+1,031: the helper and the five calls). The reviewer's two `misreported` rows are statements in the hand-back (the header comment was not extended; the parentNudge test with the ledger off checks the row count and not the shown line): the code is right and nothing has to change. Gates green: validate, node 2552, typecheck, engine 2428.
