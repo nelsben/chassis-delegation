@@ -21,6 +21,8 @@ export type StateSnapshot = {
   queued: { task: string; position: number; ready?: string; waits?: string }[]
   /** Advice the brain (or Ben) has not acted on: `<task>: <next>`. */
   owed: string[]
+  /** MOD-547: faults in the repo's set-up, as text; one `- fault:` line each, left out when there are none. */
+  faults?: string[]
   /** MOD-4: owed tasks checked and older than 24 hours: counted on one line, not printed. */
   owedOlder?: string[]
   debrief?: { at: number; agentId?: string; path?: string; finishedAt?: number }
@@ -88,7 +90,7 @@ export const actPending = (s: Pick<StateSnapshot, 'queued' | 'owed'>): boolean =
 
 export const emptySnapshot = (): StateSnapshot => ({ running: [], pending: [], recent: [], queued: [], owed: [], prs: [] })
 
-export const isEmptyState = (s: StateSnapshot): boolean => s.running.length === 0 && s.pending.length === 0 && s.queued.length === 0 && s.owed.length === 0 && (s.owedOlder ?? []).length === 0
+export const isEmptyState = (s: StateSnapshot): boolean => s.running.length === 0 && s.pending.length === 0 && s.queued.length === 0 && s.owed.length === 0 && (s.faults ?? []).length === 0 && (s.owedOlder ?? []).length === 0
 
 export const SECTION_ID = 'chassis-delegation:state'
 export const HEADER = 'Delegation state (chassis-delegation):'
@@ -112,6 +114,7 @@ export function renderState(s: StateSnapshot, reserve = 0): string[] {
     ...s.running.map(r => `- running: ${r.task} ${r.tier} agent ${r.agentId}${r.at !== undefined ? ` since ${stamp(r.at)}` : ''}`),
     ...s.pending.map(p => `- pending verdict: ${p.task}${p.agentId ? ` agent ${p.agentId}` : ''}`),
     ...s.queued.map(q => (q.ready ? `- ${q.ready}` : `- queued: ${q.task} (position ${q.position})${q.waits ? ` — ${q.waits}` : ''}`)),
+    ...(s.faults ?? []).map(f => `- fault: ${f}`),
     ...s.owed.map(o => `- owed: ${o}`),
   ]
   const older = s.owedOlder ?? []

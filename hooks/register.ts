@@ -3304,6 +3304,7 @@ async function snapshot($: Host, opts: { retire?: boolean } = {}): Promise<State
     }
     s.queued.push({ task: shown, position: i + 1, ...(line !== undefined ? { ready: line } : {}), ...(waiting ? { waits: waitsText(waiting) } : {}) })
   }
+  if (targetFault) s.faults = [`target ${targetFault} has no copy on the remote`]
   if (!sid) return s
   const recent = readRecent($, (await storeGet<RecentVerdict[]>($, K.recent(sid))) ?? [])
   s.recent = recent.map(r => ({ line: r.line, at: r.at }))
@@ -3351,13 +3352,26 @@ async function commitPredates($: Host, root: string, sha: string, at: number): P
 }
 
 /** MOD-533: do the two `rev-parse` probes of a baseRef value (a name, with or without `origin/`) say it is a branch on origin, or a branch only in the repo's own refs? A sha, a tag or no value probes nothing. */
-async function branchProbes($: Host, root: string, want: string): Promise<{ isBranch: boolean; isLocalOnly: boolean }> {
+async function branchProbes($: Host, root: string, want: string): Promise<{ isBranch: boolean; isLocalOnly: boolean; failed?: boolean }> {
   const name = defaultBranchOf(want)
   const probe = want && !isSha(name) ? await run($, ['git', '-C', root, 'rev-parse', '--verify', '--quiet', `refs/remotes/origin/${name}`], { cwd: root, timeoutMs: 15000 }) : undefined
   const isBranch = !!probe && probe.ok && probe.exitCode === 0
   // MOD-382 (#515): a name origin lacks but the checkout has is a local-only branch
   const localProbe = want && !isBranch && !isSha(name) ? await run($, ['git', '-C', root, 'rev-parse', '--verify', '--quiet', `refs/heads/${name}`], { cwd: root, timeoutMs: 15000 }) : undefined
-  return { isBranch, isLocalOnly: !!localProbe && localProbe.ok && localProbe.exitCode === 0 }
+  return { isBranch, isLocalOnly: !!localProbe && localProbe.ok && localProbe.exitCode === 0, failed: probe?.ok === false || localProbe?.ok === false }
+}
+
+/** MOD-547: the session repo's baseRef branch with no copy on origin; set at session start, an own-repo merge (`found`) and a setup run. */
+let targetFault: string | undefined
+async function noteTargetFault($: Host, repo: string, found?: Awaited<ReturnType<typeof branchProbes>>) {
+  const want = cfg.baseRef.trim()
+  const name = defaultBranchOf(want)
+  const origin = want && name !== 'HEAD' && !isSha(name) && gitConfigValue((await readText($, `${repo}/.git/config`)) ?? '', 'remote "origin"', 'url')
+  const p = origin ? found ?? (await branchProbes($, repo, want)) : undefined
+  if (p?.failed) return targetFault
+  const next = p && !p.isBranch && p.isLocalOnly ? name : undefined
+  if (next !== targetFault) snapChanged()
+  return (targetFault = next)
 }
 
 /** MOD-533: the ref the landing check reads in a repo and that repo's card folder, worked out once per repo while a sweep runs (a count, as sweeps may overlap). */
@@ -3819,8 +3833,9 @@ async function mergeCommand($: Host, parsed: MergeArgs): Promise<string> {
   if (t) await adoptRepo($, id, { repo: other } as BriefHeader)
   // MOD-118 (#186): a baseRef naming an origin branch is the target; a sha, a tag or nothing keeps the default branch
   const want = (t ? t.baseRef : cfg.baseRef ?? '').trim()
-  const { isBranch: onOrigin, isLocalOnly } = await branchProbes($, repo, want)
-  const { baseRef, def, note: targetNote, local } = mergeTarget(want, onOrigin, isLocalOnly)
+  const found = await branchProbes($, repo, want)
+  if (!other) await noteTargetFault($, root, found)
+  const { baseRef, def, note: targetNote, local } = mergeTarget(want, found.isBranch, found.isLocalOnly)
   const cardDir = ((t ? t.cardDir : cfg.cardDir) || DEFAULT_CARD_DIR).replace(/^\/+|\/+$/g, '')
   if (!parsed.finish) {
     // PREPARE 1: the latest verdict must be consistent with next=accept (the ledger; the task record when the ledger has no row)
@@ -9683,7 +9698,7 @@ async function runInit($: Host, pathIn?: string): Promise<string> {
 
 // ---- GH-109: /delegation setup and the setup tool ----------------------------------------
 /** Gather the probe with allowlisted git reads and `$.fs`/`$.env` only. */
-async function gatherSetup($: Host, root: string): Promise<SetupProbe> {
+async function gatherSetup($: Host, root: string, own = true): Promise<SetupProbe> {
   const git = async (...args: string[]): Promise<string | undefined> => {
     const r = await run($, ['git', '-C', root, ...args])
     return r.ok && r.exitCode === 0 ? r.stdout.trim() : undefined
@@ -9730,6 +9745,7 @@ async function gatherSetup($: Host, root: string): Promise<SetupProbe> {
     // no listing, no nested repos named
   }
   const gitignore = await readText($, `${root}/.gitignore`)
+  const targetNoCopy = own ? await noteTargetFault($, root) : undefined
   return {
     root,
     home,
@@ -9738,6 +9754,7 @@ async function gatherSetup($: Host, root: string): Promise<SetupProbe> {
     ...(branch ? { branch } : {}),
     hasCommit,
     hasOriginMain,
+    ...(targetNoCopy ? { targetNoCopy } : {}),
     dirty,
     markers,
     ...(packageJson !== undefined ? { packageJson } : {}),
@@ -9790,7 +9807,7 @@ async function runSetup($: Host, viaTool = false, pathIn?: string): Promise<stri
   if ('refused' in target) return target.refused
   const root = target.root
   await loadRepoConfig($)
-  const facts = await gatherSetup($, root)
+  const facts = await gatherSetup($, root, !target.other)
   const lines = setupChecks(facts)
   const head = `${setupText(root, lines)}\n${setupTreeText(setupTreeLines(await gatherTree($, root, facts.onPath)))}`
   if (!allRequiredHold(lines)) return head
@@ -10131,6 +10148,7 @@ async function statusReport($: Host): Promise<string> {
   const brainModel = await $.session.model().catch(() => undefined)
   const running = runningSection(await runningWorkers($), brainModel ? aliasOf(brainModel) ?? brainModel : undefined, brainModel ? glyphOf(brainModel) : undefined)
   const s = await snapshot($)
+  delete s.faults
   // MOD-75: a task merged this session is listed under merged:, and no longer as running or pending
   const sid = await sessionIdOf($)
   const merged = sid ? ((await storeGet<MergedEntry[]>($, K.merged(sid))) ?? []) : []
@@ -11856,6 +11874,7 @@ export const register: Register = (on, opts) => {
     await migrateTaskKeys($, true)
     await pruneStore($, 'start')
     await loadRepoConfig($)
+    await noteTargetFault($, (await sessionRootOf($)).replace(/\/+$/, ''))
     void sweepMergeGates($)
     lastSample = undefined
     samplePaused = false

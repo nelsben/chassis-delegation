@@ -23,6 +23,8 @@ export type SetupProbe = {
   branch?: string
   hasCommit: boolean
   hasOriginMain: boolean
+  /** MOD-547: the baseRef branch the remote has no copy of (the session's own repo, an origin remote); unset when there is no such fault. */
+  targetNoCopy?: string
   dirty: boolean
   /** ROOT_MARKERS that exist. */
   markers: readonly string[]
@@ -144,6 +146,8 @@ export function setupChecks(p: SetupProbe): SetupLine[] {
       `mode: repo=here (no origin/main); setup writes "baseRef": "${hereBaseRef(p)}" and cards dispatch with --here`,
       `or give worktree mode a remote: gh repo create ${base(p.root)} --private --source . --push (your call)`,
     )
+
+  if (p.targetNoCopy) adv(`target: ${p.targetNoCopy} has no copy on the remote; merges finish locally until it is published (git push -u origin ${p.targetNoCopy})`)
 
   const lock = (['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'requirements.txt'] as const).find(l => has(p, l))
   adv(lock ? `a lockfile for the brief's install step: ${lock}` : "no lockfile (package-lock.json, pnpm-lock.yaml, yarn.lock, requirements.txt): the worker will have no install step")
