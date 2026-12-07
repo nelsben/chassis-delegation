@@ -1,8 +1,9 @@
 // MOD-527: each of the four limited reminders writes one raised row when it is appended; two in one turn give one row and one hold.
 import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
-import { world, sessionStart, usage, ROOT, HOME, NOW } from './harness'
-import { delivered } from './hookskit'
+import { world, sessionStart, usage, ROOT, HOME, NOW, SCRATCH, spawnInput, turnInput, bandProps, type RunAnswer } from './harness'
+import { delivered, nativeRun } from './hookskit'
+import { markMerged } from '../hooks/lib/mergecmd'
 
 const FABLE = 'claude-fable-5-1'
 const MIN = 60_000
@@ -174,5 +175,240 @@ describe('MOD-527: the ledgerFile option', () => {
     expect(count(w, FRESH)).toBe(1)
     expect(w.files.has(LEDGER)).toBe(false)
     expect(delivered(w)).toContain(FRESH)
+  })
+})
+
+// ---- MOD-528: the five reminders that are not limited ---------------------------------------------
+const BRIEF = `${SCRATCH}/briefs/T-4.brief.md`
+const HEADER = '[[brief v=1 task=T-4 subtask=main purpose=build tier=standard model=sonnet scope=a/** forbid=b/** gate=prettier budget=3-attempts report=chassis.report.v1]]'
+const WAITING = 'The bench is running in the background.\n\nWaiting on the background job to finish.'
+const WAIT_OPTS = { wakeOnVerdict: true, waitStallMin: 20 }
+const gitAnswers = (argv: string[]): RunAnswer | undefined => (argv[0] === 'npx' ? { exitCode: 0, stdout: '' } : undefined)
+
+describe('MOD-528: spendWarn', () => {
+  const SONNET = 'claude-sonnet-5-5'
+  const SPEND_HEADER = HEADER.replace(' budget=', ' spend=2 budget=')
+  const spendWorld = (on: Parameters<typeof world>[0]) => {
+    const w = world(on, { files: { [BRIEF]: SPEND_HEADER + '\nbody' }, run: nativeRun(), agentId: 'agent-4' })
+    ;(on as unknown as (n: string, h: unknown) => void)('tool.call', async () => ({ result: 'ok' }))
+    return w
+  }
+
+  test('a worker\'s spend warning writes one raised row named spendWarn with the worker\'s task, attempt and agent id', { options: { gateMap: '{"prettier":"npx prettier --check {files}"}' } }, async ($, on) => {
+    const w = spendWorld(on)
+    await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
+    await $.turn.complete(turnInput('agent-4', 'working', usage(SONNET, 600_000, 100_000))) // $2.20 of a $2 ceiling
+    expect(count(w, 'spend warning') + count(w, 'wrap up')).toBeGreaterThan(0)
+    const rows = raised(w, 'spendWarn')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ kind: 'reminder', event: 'raised', name: 'spendWarn', audience: 'worker', task: 'T-4', subtask: 'main', attempt: 1, agentId: 'agent-4' })
+    // a second turn over the ceiling does not warn again: one raise per warning
+    await $.turn.complete(turnInput('agent-4', 'more', usage(SONNET, 100_000, 0), 'turn-2'))
+    expect(raised(w, 'spendWarn')).toHaveLength(1)
+    // the brain's copy of the warning is a result row, not a reminder: nothing else is raised
+    expect(raised(w)).toHaveLength(1)
+  })
+
+  test('ledgerFile off: the warning is still shown and no row is written', { options: { gateMap: '{"prettier":"npx prettier --check {files}"}', ledgerFile: false } }, async ($, on) => {
+    const w = spendWorld(on)
+    await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
+    await $.turn.complete(turnInput('agent-4', 'working', usage(SONNET, 600_000, 100_000)))
+    expect(delivered(w)).toContain('$2 ceiling')
+    expect(w.files.has(LEDGER)).toBe(false)
+  })
+})
+
+describe('MOD-528: stall', () => {
+  const stallWorld = (on: Parameters<typeof world>[0], extra: Parameters<typeof world>[1] = {}) => world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: gitAnswers, agentId: 'agent-4', ...extra })
+  const spawnWorker = ($: { agent: { spawn: (x: never) => Promise<unknown> } }) => $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }) as never)
+
+  test('the stalled row writes one raised row named stall with the worker\'s task, subtask, attempt and agent id; the earlier waiting row writes none', { options: WAIT_OPTS }, async ($, on) => {
+    const w = stallWorld(on)
+    await $.session.start(sessionStart)
+    await spawnWorker($)
+    await $.turn.complete(turnInput('agent-4', WAITING))
+    expect(count(w, 'T-4 waiting on')).toBe(1)
+    expect(raised(w, 'stall')).toHaveLength(0)
+    await w.clock.advance(20 * MIN)
+    expect(count(w, 'T-4 stalled')).toBe(1)
+    const rows = raised(w, 'stall')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ kind: 'reminder', event: 'raised', name: 'stall', audience: 'brain', task: 'T-4', subtask: 'main', attempt: 1, agentId: 'agent-4' })
+    // a repeat wait after the stall says nothing and writes nothing
+    await $.turn.complete(turnInput('agent-4', WAITING, undefined, 'turn-w2'))
+    expect(raised(w, 'stall')).toHaveLength(1)
+  })
+
+  test('a stall row and a limited reminder in one turn are both shown: two raised rows', { options: WAIT_OPTS }, async ($, on) => {
+    const w = fableWorld(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: gitAnswers, agentId: 'agent-4' })
+    await $.session.start(sessionStart)
+    await spawnWorker($)
+    await bashThrice($)
+    expect(count(w, DRIVE)).toBe(1)
+    await $.turn.complete(turnInput('agent-4', WAITING))
+    await w.clock.advance(20 * MIN)
+    expect(count(w, 'T-4 stalled')).toBe(1)
+    expect(raised(w, 'driveWarn')).toHaveLength(1)
+    expect(raised(w, 'stall')).toHaveLength(1)
+    expect(raised(w)).toHaveLength(2)
+    // the stall did not use up the turn: a second limited reminder is still held only by the first limited one
+    expect(w.debugLogs.filter(l => l.includes('reminder stall held'))).toHaveLength(0)
+  })
+
+  test('ledgerFile off: the stalled row is still shown and no row is written', { options: { ...WAIT_OPTS, ledgerFile: false } }, async ($, on) => {
+    const w = stallWorld(on)
+    await $.session.start(sessionStart)
+    await spawnWorker($)
+    await $.turn.complete(turnInput('agent-4', WAITING))
+    await w.clock.advance(20 * MIN)
+    expect(count(w, 'T-4 stalled')).toBe(1)
+    expect(w.files.has(LEDGER)).toBe(false)
+  })
+})
+
+describe('MOD-528: landNudge', () => {
+  const PROMPT = 'the merge button is broken on dark mode'
+  const mount = async ($: any) => {
+    try {
+      return await $.ui.mount({ plugin: 'chassis-delegation', surface: 'terminal', component: 'AbovePrompt', props: bandProps() } as never)
+    } catch {
+      return undefined
+    }
+  }
+
+  test('the lead line set at the end of a turn whose prompt described work writes one raised row, however often the band redraws', { options: { landAuto: true } }, async ($, on) => {
+    const w = world(on)
+    await $.session.start(sessionStart)
+    await $.prompt.submit({ text: PROMPT } as never)
+    expect(raised(w, 'landNudge')).toHaveLength(0)
+    await $.turn.complete({ turnId: 't1', answer: 'ok' } as never)
+    expect(raised(w, 'landNudge')).toHaveLength(1)
+    expect(raised(w, 'landNudge')[0]).toMatchObject({ kind: 'reminder', event: 'raised', name: 'landNudge', audience: 'brain' })
+    for (let i = 0; i < 3; i++) expect(await (await mount($))?.find({ type: 'Text', text: /lead: land this/ })).toBeDefined()
+    expect(raised(w, 'landNudge')).toHaveLength(1)
+  })
+
+  test('a prompt that did not describe work, or one followed by a land call, writes none', { options: { landAuto: true } }, async ($, on) => {
+    const w = world(on)
+    await $.session.start(sessionStart)
+    await $.prompt.submit({ text: 'thanks' } as never)
+    await $.turn.complete({ turnId: 't1', answer: 'ok' } as never)
+    expect(raised(w, 'landNudge')).toHaveLength(0)
+  })
+
+  test('ledgerFile off: the line is still set and no row is written', { options: { landAuto: true, ledgerFile: false } }, async ($, on) => {
+    const w = world(on)
+    await $.session.start(sessionStart)
+    await $.prompt.submit({ text: PROMPT } as never)
+    await $.turn.complete({ turnId: 't1', answer: 'ok' } as never)
+    expect(await (await mount($))?.find({ type: 'Text', text: /lead: land this/ })).toBeDefined()
+    expect(w.files.has(LEDGER)).toBe(false)
+  })
+})
+
+describe('MOD-528: parentNudge', () => {
+  const ID = 'MOD-1'
+  const WT = `${ROOT}-${ID}`
+  const CARD_NAME = `${ID}-a-thing.md`
+  const CARD_PATH = `${ROOT}/docs/cards/${CARD_NAME}`
+  const HEAD = 'def5678def5678def5678def5678def5678def56'
+  const TWIN = '9999999999999999999999999999999999999999'
+  const TREE = 'aaaa111122223333444455556666777788889999'
+  const CARD = ['---', `id: ${ID}`, 'title: The thing works', 'domain: mod', 'tier: standard', 'status: queued', 'issue: 52', 'parent: 50', 'scope: [hooks/register.ts]', 'gate: validate', '---', '## Why', '', 'Because.', '', '## Done when', '', '- The thing works.', ''].join('\n')
+  const REPO_FILE = JSON.stringify({ gateMap: { validate: 'claude plugin validate {worktree}' }, domains: ['mod'], cardDir: 'docs/cards' })
+  const RECORD = { task: ID, subtask: 'main', attempt: 1, kind: 'spawn', lineage: 1, tier: 'standard', alias: 'sonnet', verdict: 'consistent', at: NOW - 60_000, sha: 'abc1234', root: ROOT, sessionId: 'sess-1' }
+  const PORCELAIN = [`worktree ${ROOT}`, 'HEAD 1111111111111111111111111111111111111111', 'branch refs/heads/main', '', `worktree ${WT}`, `HEAD ${HEAD}`, `branch refs/heads/agent/mod/${ID}`, ''].join('\n')
+  const is = (argv: string[], ...want: string[]) => argv.join(' ') === want.join(' ')
+  const VIEW = ['gh', 'issue', 'view', '50', '--repo', 'acme/acme-app', '--json', 'number,title,state,labels,body,subIssues,parent']
+  const run = (siblingState: string) => (argv: string[]): RunAnswer | undefined => {
+    if (is(argv, 'git', '-C', ROOT, 'worktree', 'list', '--porcelain')) return { exitCode: 0, stdout: PORCELAIN }
+    if (is(argv, 'git', '-C', ROOT, 'check-ignore', '-q', '--', `docs/cards/${CARD_NAME}`)) return { exitCode: 1, stdout: '' }
+    if (is(argv, 'git', '-C', ROOT, 'rev-parse', '--abbrev-ref', 'HEAD')) return { exitCode: 0, stdout: 'main\n' }
+    if (is(argv, 'git', '-C', ROOT, 'status', '--porcelain')) return { exitCode: 0, stdout: `?? docs/cards/${CARD_NAME}\n` }
+    if (is(argv, 'git', '-C', ROOT, 'remote', 'get-url', 'origin')) return { exitCode: 0, stdout: 'git@github.com:acme/acme-app.git\n' }
+    if (is(argv, 'git', '-C', WT, 'rev-parse', 'HEAD')) return { exitCode: 0, stdout: `${HEAD}\n` }
+    if (is(argv, 'git', '-C', WT, 'log', '-1', '--format=%T%x09%s', 'HEAD')) return { exitCode: 0, stdout: `${TREE}\tcards: ${ID} merged\n` }
+    if (is(argv, 'git', '-C', ROOT, 'log', '--format=%H%x09%T%x09%s', '-n', '200', 'origin/main')) return { exitCode: 0, stdout: `${TWIN}\t${TREE}\tcards: ${ID} merged\n1234567123456712345671234567123456712345\tbbbb\tolder\n` }
+    if (is(argv, 'git', '-C', ROOT, 'show', `${TWIN}:docs/cards/${CARD_NAME}`)) return { exitCode: 0, stdout: markMerged(CARD) }
+    if (is(argv, ...VIEW)) return { exitCode: 0, stdout: JSON.stringify({ number: 50, title: 'F', state: 'OPEN', labels: [], body: '', subIssues: { nodes: [{ number: 51, title: 'a', state: siblingState }, { number: 52, title: 'b', state: 'OPEN' }], totalCount: 2 } }) }
+    return undefined
+  }
+  const cmd = (args: string) => ({ command: 'delegation', args: `merge ${args}`, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } }) as never
+  const ledgerRow = JSON.stringify({ task: ID, subtask: 'main', attempt: 1, kind: 'spawn', verdict: 'consistent', sha: 'abc1234', next: 'accept' }) + '\n'
+  const finish = async ($: any, on: Parameters<typeof world>[0], siblingState: string, extra: Parameters<typeof world>[1] = {}) => {
+    const w = world(on, { files: { [`${ROOT}/.chassis-delegation.json`]: REPO_FILE, [CARD_PATH]: CARD, [LEDGER]: ledgerRow }, dirs: { [`${ROOT}/docs/cards`]: [CARD_NAME] }, store: { [`delegation.tasks.${ID}`]: [RECORD] }, run: run(siblingState), ...extra })
+    await $.session.start(sessionStart)
+    await $.command.run(cmd(ID))
+    await $.command.run(cmd(`${ID} --finish`))
+    return w
+  }
+
+  test('the lead line a merge finish sets for a parent with open tasks writes one raised row named parentNudge with the finished task', async ($, on) => {
+    const w = await finish($, on, 'OPEN')
+    const rows = raised(w, 'parentNudge')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ kind: 'reminder', event: 'raised', name: 'parentNudge', audience: 'brain', task: ID })
+  })
+
+  test('a finish that leaves the parent with no open task sets no line and writes none', async ($, on) => {
+    const w = await finish($, on, 'CLOSED')
+    expect(raised(w, 'parentNudge')).toHaveLength(0)
+  })
+
+  test('ledgerFile off: no row is written', { options: { ledgerFile: false } }, async ($, on) => {
+    const w = await finish($, on, 'OPEN')
+    expect(raised(w)).toHaveLength(0)
+  })
+})
+
+describe('MOD-528: readyFallback', () => {
+  const brief = (task: string) => `[[brief v=1 task=${task} subtask=main purpose=build tier=standard]]\nDo it.`
+  const report = (task: string) => `[[report v=1 task=${task} subtask=main branch=b pr=none sha=abc1234 gate=pass files=a]]`
+  const three = async ($: any) => {
+    await $.agent.spawn(spawnInput({ prompt: brief('T-1'), tool_use_id: 'toolu_A0000001' }))
+    await $.agent.spawn(spawnInput({ prompt: brief('T-2'), tool_use_id: 'toolu_B0000002' }))
+    await $.agent.spawn(spawnInput({ prompt: brief('T-3'), tool_use_id: 'toolu_C0000003' }))
+  }
+
+  test('a plain ready line for a queued task writes one raised row named readyFallback with that task', async ($, on) => {
+    const w = world(on, { listAgents: true })
+    await $.session.start(sessionStart)
+    await three($)
+    expect(raised(w, 'readyFallback')).toHaveLength(0)
+    await $.turn.complete(turnInput('agent-1', report('T-1')))
+    expect(count(w, 'ready: T-3 — run its spawn block')).toBe(1)
+    const rows = raised(w, 'readyFallback')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ kind: 'reminder', event: 'raised', name: 'readyFallback', audience: 'brain', task: 'T-3' })
+    expect('subtask' in (rows[0] ?? {})).toBe(false)
+  })
+
+  test('the line for a task the mod starts itself writes none', { options: { maxWorkers: 1, workerSpawn: 'mod' } }, async ($, on) => {
+    on('session.version' as never, (() => ({ value: { version: '2.1.332' } })) as never)
+    const w = world(on as never, { listAgents: true })
+    await $.session.start(sessionStart)
+    await $.agent.spawn(spawnInput({ prompt: brief('T-1'), tool_use_id: 'toolu_A0000001' }))
+    await $.agent.spawn(spawnInput({ prompt: brief('T-2'), tool_use_id: 'toolu_B0000002' }))
+    await $.turn.complete(turnInput('agent-1', report('T-1')))
+    expect(count(w, 'ready: T-2 — the mod starts it now')).toBe(1)
+    expect(raised(w, 'readyFallback')).toHaveLength(0)
+  })
+
+  test('the held line during a usage limit writes none', async ($, on) => {
+    const w = world(on, { listAgents: true })
+    await $.session.start(sessionStart)
+    await three($)
+    await $.turn.complete(turnInput('agent-1', "API Error: 429 You've hit your weekly limit · resets 3pm"))
+    expect(w.appended.some(a => /held: T-3 queued/.test(a.text))).toBe(true)
+    expect(raised(w, 'readyFallback')).toHaveLength(0)
+  })
+
+  test('ledgerFile off: the line is still shown and no row is written', { options: { ledgerFile: false } }, async ($, on) => {
+    const w = world(on, { listAgents: true })
+    await $.session.start(sessionStart)
+    await three($)
+    await $.turn.complete(turnInput('agent-1', report('T-1')))
+    expect(count(w, 'ready: T-3 — run its spawn block')).toBe(1)
+    expect(w.files.has(LEDGER)).toBe(false)
   })
 })
