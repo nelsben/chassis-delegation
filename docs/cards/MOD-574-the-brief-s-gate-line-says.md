@@ -65,6 +65,16 @@ Read first: the three `- Gate:` lines of `hooks/templates/brief.md` (the `{{#wor
 - The CHANGELOG entry is under Unreleased / Changed word for word
 - tests/node/templates.node.mjs has the MOD-574 describe; the MOD-306 describe passes unchanged
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-574/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 4 s · verify pass reused at merge
+- Gate node: pass · 2824 pass, 0 fail, 1558 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2674 pass, 0 fail, Ran 2674 tests across 150 files. [158.45s] · 2.6 min · verify pass reused at merge
+- Test files changed: 1 (tests/node/templates.node.mjs); tests added: 4
+
 ## Review
 
 Brain review (Opus 5.5): the diff matches the card. Each of the three gate lines swaps the one sentence and the rest of each line is unchanged. The CHANGELOG entry is under Unreleased / Changed word for word, and the MOD-574 node describe is additions only, with MOD-306 unchanged. The hand-back carried only the report line and `choice: none`, which is thin but meets the contract. The hygiene scan is clean. Review: 8 confirmed, 0 refuted.
