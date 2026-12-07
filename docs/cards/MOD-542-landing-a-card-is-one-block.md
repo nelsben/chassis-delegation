@@ -87,6 +87,19 @@ Existing tests that pin the old lines (they change to the new form; nothing else
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It may grow by up to 500 bytes: the longer lead line and the `then:` line.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/mergestyle.node.mjs: landLine returns one line that holds the push, the pull-request create, the pull-request merge and the remote branch delete, in that order, joined with &&
+- Red test: failed before the change (.delegation/MOD-542/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2728 pass, 0 fail, 1537 skipped (engine tests: claude plugin test runs them) · 11 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2657 pass, 0 fail, Ran 2657 tests across 145 files. [110.65s] · 1.8 min · verify pass reused at merge
+- Test files changed: 5 (tests/gitguard.test.ts, tests/hooks4-store.test.ts, tests/merge.test.ts, tests/node/finishissue.node.mjs, tests/node/mergestyle.node.mjs); tests added: 11
+- Worker ran:
+  - ran `landLine` through the real `mergeTargets` and `gitWrites` code in the unit tests, with the default rebase style and with squash -> branch found once, no PR
+  - the engine suite was run once in the foreground, no re-run needed -> 2657 pass, 0 fail
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line of hooks/, docs/ and CHANGELOG.md at fe634c1. landLine joins the push, the pull-request create, the merge and the delete of the remote branch with && into one line; prepare prints it in one fence under the new lead (REMOTE_LEAD), with the finish command as a plain then: line under the fence. finishLines no longer returns the remote delete line for any target and no longer takes local. The local-target block is unchanged. The reader and the guard in hooks/lib/gitguard.ts needed no change and three new tests show the joined line read and guarded. The merge tool's description, the review-and-merge checklist (5 Land, 6 Finish, 7 Release extras), the mergeStyle row, the contracts full stop and the changelog entry are as the card gives them. register.ts imports the function as landedLine because it already holds a landLine of its own. The hand-back named the wrong MOD-236 test as changed (the review's one misreported row); the changed one is the test of a rebase that changes nothing but the card file. One Sonnet attempt; review 31 confirmed, none refuted. Gates: validate 0, node 2728, typecheck 0, engine 2657. hooks/register.ts 699,610 to 699,696 bytes.
