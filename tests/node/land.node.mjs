@@ -76,6 +76,11 @@ describe('MOD-190: open cards, parent hint, slug file', () => {
     const { doneTasks } = await lib()
     expect([...doneTasks([{ task: 'A-2', kind: 'accept', how: 'set-aside' }, { task: 'A-4', kind: 'spawn' }])]).toEqual(['A-2'])
   })
+  test('MOD-575: doneTasks(rows, false) leaves out a set-aside accept row', async () => {
+    const { doneTasks } = await lib()
+    const rows = [{ task: 'A-2', kind: 'accept', how: 'set-aside' }, { task: 'A-3', kind: 'accept', how: 'accepted' }, { task: 'A-4', how: 'merged' }, { task: 'A-5', kind: 'spawn' }]
+    expect([...doneTasks(rows, false)]).toEqual(['A-3', 'A-4'])
+  })
   test('parentHint names the parent of an open card whose scope holds a path', async () => {
     const { parentHint } = await lib()
     const cards = [{ id: 'A-1', title: 't', status: 'queued', parent: '9', scope: ['src/export/**'] }, { id: 'A-2', title: 't', status: 'queued', parent: undefined, scope: ['docs/**'] }]

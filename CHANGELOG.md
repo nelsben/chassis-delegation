@@ -9,6 +9,7 @@
 - **`accept` and `setaside` write how a card ended into the card file.** The card's status line becomes `accepted` or `set-aside`, and the command prints one `git` line that commits the changed card files; the mod does not commit. Dispatch refuses a card with either status until a person sets it back to `queued`. `statusMap` can no longer map either word. (MOD-558, #829)
 - **`/delegation waiting --pass`.** One pass over every passed card with no closing record: it records the ones the landing check finds, lists the ones matched only by a commit subject with `accept` lines ready to run, and lists the rest. It deletes nothing. Without `--confirm` it only counts. (MOD-560, #827)
 - **The verdict row's `seen` counts the worker's background starts.** `seen.background` is the number of background commands and monitors the worker started in the attempt, written only when above zero. (MOD-572, #854)
+- **`accept` releases the blocked cards that wait on the id; `setaside` names them.** An accepted card releases what waits on it, as a merge does. A set-aside card is not done: the cards that wait on it stay blocked, the command names them, and the card tool no longer drops a set-aside blocker. (MOD-575, #862)
 
 ### Fixed
 
@@ -17,7 +18,7 @@
 
 ### Changed
 
-- **Listings read a card that was accepted or set aside as closed.** A card whose status is `accepted` or `set-aside` is left out of the land overlap list, the open siblings of a scope tree and the open cards under a parent; the tree and the Work view show it as done; and it no longer blocks a card that waits on it. The Work pane's timeline says `Set aside` for a set-aside row. (MOD-559, #831)
+- **Listings read a card that was accepted or set aside as closed.** A card whose status is `accepted` or `set-aside` is left out of the land overlap list, the open siblings of a scope tree and the open cards under a parent; the tree and the Work view show it as done; and an accepted one no longer blocks a card that waits on it. The Work pane's timeline says `Set aside` for a set-aside row. (MOD-559, #831)
 - **A card or brief with no budget line gets 2 attempts, and the `defaultBudget` option is removed.** The built-in was 3. A card that needs more says so on its own line (`budget: 3-attempts`); cards written by the card tool already carry one and are not affected. A `defaultBudget` still set in the user options file is named there as `no such option` and ignored. (MOD-565, #842)
 - **A worker waiting on its own background work is held as a wait, whatever its words.** A briefed worker whose turn ends after it started a background command or a monitor, with no hand-back call and no report line, is waiting: no verdict is written and no attempt is used, and the stalled line still speaks after `waitStallMin`. Before, only a turn whose last paragraph matched the wait words was held, and the rest were judged no-report while the worker waited. (MOD-570, #853)
 - **A pause while the worker's own background work runs is not charged.** A pause in an attempt where the worker started a background command or a monitor gets the own-job allowance (twelve, or `pauseCap` when higher), whatever its reason says. Before, the allowance depended on the words of the reason. (MOD-573, #855)

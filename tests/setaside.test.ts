@@ -168,3 +168,67 @@ describe('MOD-557: /delegation setaside and the ledger path', () => {
     expect(acceptRows(w)).toHaveLength(1)
   })
 })
+
+// MOD-575: accept releases the blocked cards that wait on the id; setaside leaves them blocked and names them.
+describe('MOD-575: accept releases, setaside names the cards it leaves blocked', () => {
+  const BRIEF = `${ROOT}/.delegation/briefs/T-4.brief.md`
+  const HEADER = '[[brief v=1 task=T-4 subtask=main purpose=build tier=standard model=sonnet scope=a/** forbid=b/** gate=prettier budget=3-attempts report=chassis.report.v1]]'
+  const WT = `${ROOT}-T-4`
+  const BRANCH = 'agent/frontend/T-4'
+  const HEAD = 'abcdef1' + '2'.repeat(33)
+  const GM = { gateMap: '{"prettier":"npx prettier --check {files}"}' }
+  const PROMPT = `Your brief is the file ${BRIEF}. Read it whole, then follow it exactly.`
+  const T4 = '---\nid: T-4\ntitle: The thing\ndomain: frontend\ntier: standard\nstatus: queued\nscope: [a/**]\nforbid: [b/**]\nred_test: none\ngate: prettier\nbudget: 3-attempts\n---\n## Why\nA card for the set-aside tests.\n'
+  const T5 = '---\nid: T-5\ntitle: Waits\ndomain: frontend\ntier: standard\nstatus: blocked\nblocked_by: [T-4]\nscope: [c/**]\nforbid: [b/**]\nred_test: none\ngate: prettier\nbudget: 3-attempts\n---\n## Why\nWaits on T-4.\n'
+  const T4_PATH = `${ROOT}/agents/tasks/T-4-the-thing.md`
+  const T5_PATH = `${ROOT}/agents/tasks/T-5-waits.md`
+  const worker = (argv: string[]): RunAnswer | undefined => {
+    if (argv[0] === 'npx') return { exitCode: 1, stdout: 'a/x.ts: not formatted\n' }
+    if (argv[0] !== 'git') return undefined
+    const sub = argv.slice(3)
+    const last = sub[sub.length - 1] ?? ''
+    if (sub[0] === 'check-ignore') return { exitCode: 1, stdout: '' }
+    if (sub[0] === 'rev-parse' && sub[1] === '--abbrev-ref') return { exitCode: 0, stdout: `${BRANCH}\n` }
+    if (sub[0] === 'rev-parse' && last.endsWith('^{commit}')) return { exitCode: 0, stdout: `${HEAD}\n` }
+    if (sub[0] === 'rev-parse' && last === 'origin/main') return { exitCode: 0, stdout: `${MB}\n` }
+    if (sub[0] === 'rev-parse') return { exitCode: 0, stdout: `${HEAD}\n` }
+    if (sub[0] === 'merge-base' && sub[1] === '--is-ancestor') return { exitCode: 1, stdout: '' }
+    if (sub[0] === 'merge-base') return { exitCode: 0, stdout: `${MB}\n` }
+    if (sub[0] === 'diff') return { exitCode: 0, stdout: sub.includes('--name-status') ? 'M\ta/x.ts\n' : 'a/x.ts\n' }
+    if (sub[0] === 'log') return { exitCode: 0, stdout: ['3', '4'].map(c => c.repeat(40)).join('\n') + '\n' }
+    if (sub[0] === 'status') return { exitCode: 0, stdout: '' }
+    return undefined
+  }
+  const owedWithWaiting = async ($: any, on: any) => {
+    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody', [T4_PATH]: T4, [T5_PATH]: T5 }, dirs: { [WT]: [], [`${ROOT}/agents/tasks`]: ['T-4-the-thing.md', 'T-5-waits.md'] }, run: worker, agentId: 'agent-4' })
+    await $.agent.spawn(spawnInput({ prompt: PROMPT, cwd: WT }))
+    await $.turn.complete(turnInput('agent-4', 'All done, the gate is green.'))
+    await $.session.start(sessionStart)
+    return w
+  }
+
+  test('(12) accept releases the card waiting on the id: its line follows the id line, before the commit line', { options: { ...GM } }, async ($, on) => {
+    const w = await owedWithWaiting($, on)
+    const lines = (await run($, 'accept T-4 ok')).split('\n')
+    expect(lines[0]).toMatch(/^accepted T-4 by hand/)
+    expect(lines[1]).toBe('released: T-5 (its last blocker T-4 accepted): dispatch task=T-5')
+    expect(lines[2]).toMatch(/^commit: /)
+    const t5 = w.files.get(T5_PATH) ?? ''
+    expect(t5).toContain('\nstatus: queued\n')
+    expect(t5).not.toContain('blocked_by')
+  })
+
+  test('(13) setaside names the card it leaves blocked, and changes no card but its own', { options: { ...GM } }, async ($, on) => {
+    const w = await owedWithWaiting($, on)
+    const lines = (await run($, 'setaside T-4 superseded')).split('\n')
+    expect(lines[0]).toMatch(/^set aside T-4 /)
+    expect(lines[1]).toBe('still blocked by T-4 (set aside): T-5')
+    expect(w.files.get(T5_PATH)).toBe(T5)
+  })
+
+  test('(14) accept --owed does not release the card waiting on the id', { options: { ...GM } }, async ($, on) => {
+    const w = await owedWithWaiting($, on)
+    expect(await run($, 'accept --owed')).toBe('/delegation accept --owed: retired 1 owed row (T-4)')
+    expect(w.files.get(T5_PATH)).toBe(T5)
+  })
+})
