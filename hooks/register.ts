@@ -362,6 +362,7 @@ import {
   reviewAcceptedAttempt,
   mainBranchLine,
   mergeTarget,
+  landingRef,
   mainDirtyLine,
   markMerged,
   MERGE_TOOL,
@@ -3192,7 +3193,9 @@ async function retireSweep($: Host): Promise<void> {
     const busy = new Set([...live.workers.map(w => w.label), ...live.pending.map(p => p.task), ...queue.map(q => queuedLabel(q))])
     const t = await now($)
     const seen = new Map<string, { retired: boolean; checked: boolean }>()
-    for (const r of owedRowsFrom(recent, busy)) seen.set(r.task, await retireCheck($, r.task, t))
+    await withLandingMemo(async () => {
+      for (const r of owedRowsFrom(recent, busy)) seen.set(r.task, await retireCheck($, r.task, t))
+    })
     retireSeen = seen
     snapChanged()
   } catch (err) {
@@ -3253,11 +3256,13 @@ async function snapshot($: Host, opts: { retire?: boolean } = {}): Promise<State
   const t = await now($)
   const rows: { task: string; text: string; at: number; checked?: boolean }[] = []
   const retired = new Set<string>()
-  for (const r of owedRowsFrom(recent, busy)) {
-    const st = inline ? await retireCheck($, r.task, t) : (retireSeen.get(r.task) ?? { retired: false, checked: false })
-    if (st.retired) retired.add(r.task)
-    else rows.push({ task: r.task, text: r.owed as string, at: r.at, ...(st.checked ? { checked: true } : {}) })
-  }
+  await withLandingMemo(async () => {
+    for (const r of owedRowsFrom(recent, busy)) {
+      const st = inline ? await retireCheck($, r.task, t) : (retireSeen.get(r.task) ?? { retired: false, checked: false })
+      if (st.retired) retired.add(r.task)
+      else rows.push({ task: r.task, text: r.owed as string, at: r.at, ...(st.checked ? { checked: true } : {}) })
+    }
+  })
   const split = splitOwed(rows, t)
   s.owed = split.live
   s.owedOlder = split.older
@@ -3290,47 +3295,99 @@ async function commitPredates($: Host, root: string, sha: string, at: number): P
   return predatesSpawn(/^\d+$/.test(r.stdout.trim()) ? Number(r.stdout.trim()) : NaN, at)
 }
 
+/** MOD-533: do the two `rev-parse` probes of a baseRef value (a name, with or without `origin/`) say it is a branch on origin, or a branch only in the repo's own refs? A sha, a tag or no value probes nothing. */
+async function branchProbes($: Host, root: string, want: string): Promise<{ isBranch: boolean; isLocalOnly: boolean }> {
+  const name = defaultBranchOf(want)
+  const probe = want && !isSha(name) ? await run($, ['git', '-C', root, 'rev-parse', '--verify', '--quiet', `refs/remotes/origin/${name}`], { cwd: root, timeoutMs: 15000 }) : undefined
+  const isBranch = !!probe && probe.ok && probe.exitCode === 0
+  // MOD-382 (#515): a name origin lacks but the checkout has is a local-only branch
+  const localProbe = want && !isBranch && !isSha(name) ? await run($, ['git', '-C', root, 'rev-parse', '--verify', '--quiet', `refs/heads/${name}`], { cwd: root, timeoutMs: 15000 }) : undefined
+  return { isBranch, isLocalOnly: !!localProbe && localProbe.ok && localProbe.exitCode === 0 }
+}
+
+/** MOD-533: the ref the landing check reads in a repo and that repo's card folder, worked out once per repo while a sweep runs (a count, as sweeps may overlap). */
+const landingMemo = new Map<string, Promise<{ ref: string; dir: string }>>()
+let landingSweeps = 0
+async function withLandingMemo<T>(fn: () => Promise<T>): Promise<T> {
+  landingSweeps += 1
+  try {
+    return await fn()
+  } finally {
+    landingSweeps -= 1
+    if (landingSweeps === 0) landingMemo.clear()
+  }
+}
+function landingTarget($: Host, root: string, other: boolean): Promise<{ ref: string; dir: string }> {
+  const hit = landingMemo.get(root)
+  if (hit) return hit
+  const made = (async (): Promise<{ ref: string; dir: string }> => {
+    const t = other ? await loadTarget($, root, hostPlatform) : cfg
+    const want = (t.baseRef ?? '').trim()
+    const probes = want ? await branchProbes($, root, want) : { isBranch: false, isLocalOnly: false }
+    return { ref: landingRef(want, probes.isBranch, probes.isLocalOnly), dir: (t.cardDir || DEFAULT_CARD_DIR).replace(/^\/+|\/+$/g, '') }
+  })()
+  if (landingSweeps > 0) landingMemo.set(root, made)
+  return made
+}
+
+/** MOD-533: the card of a task on a ref in a repo's card folder, undefined when not found. Any ref but `origin/main` is read through its sha (the allowlist names only origin/main and a sha). */
+async function cardOnRef($: Host, root: string, ref: string, dir: string, task: string): Promise<string | undefined> {
+  let at = ref
+  if (ref !== 'origin/main') {
+    const r = await run($, ['git', '-C', root, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd: root, timeoutMs: 10000 })
+    const sha = r.ok && r.exitCode === 0 ? r.stdout.trim() : ''
+    if (!isSha(sha)) return undefined
+    at = sha
+  }
+  const listed = await run($, ['git', '-C', root, 'ls-tree', '--name-only', at, `${dir}/`], { cwd: root, timeoutMs: 10000 })
+  if (!listed.ok || listed.exitCode !== 0) return undefined
+  const name = cardMatches(cardNamesFromLsTree(listed.stdout), task)[0]
+  if (name === undefined) return undefined
+  const shown = await run($, ['git', '-C', root, 'show', `${at}:${dir}/${name}`], { cwd: root, timeoutMs: 10000 })
+  return shown.ok && shown.exitCode === 0 ? shown.stdout : undefined
+}
+
 /**
- * What read-only git calls say of a task's last attempt: is its sha on origin/main, is its patch already on the session's
- * current branch (MOD-101, #158: work lands on a long-lived branch by cherry-pick, so its sha never reaches origin/main),
- * does its card read merged or landed (on origin/main, else in the working tree). undefined: could not say.
+ * What read-only git calls say of a task's last attempt: is its sha on the configured target (`baseRef`, else origin/main; MOD-533), is its patch already on the session's
+ * current branch (MOD-101, #158: work lands on a long-lived branch by cherry-pick, so its sha never reaches the target),
+ * does its card read merged or landed (on the target, else in the working tree). A task for another local repo is looked for in that repo,
+ * against that repo's own target, by all three routes (MOD-533). undefined: could not say.
  */
 async function retireProbe($: Host, task: string, sha: string | undefined, repo?: string, cardOnly = false, baseSha?: string, at?: number): Promise<{ ancestor?: boolean; picked?: boolean; card?: string }> {
   const sessionHome = await $.session.root()
-  // MOD-44: a task for another local repo is looked for in that repo's origin/main; its card is not read (it sits under a folder the allowlist does not name)
   const other = repo !== undefined && repo.replace(/\/+$/, '') !== sessionHome.replace(/\/+$/, '')
   const root = other ? (repo as string).replace(/\/+$/, '') : sessionHome
+  const land = await landingTarget($, root, other)
   const out: { ancestor?: boolean; picked?: boolean; card?: string } = {}
   if (!cardOnly && sha !== undefined && isSha(sha)) {
     // MOD-324: no base recorded (an attempt spawned before 0.9.51): a commit older than the spawn is not this attempt's work
     let older = false
     if (baseSha === undefined && at !== undefined) older = await commitPredates($, root, sha, at)
-    // MOD-316: the dispatch base is an ancestor of origin/main trivially: it is no landing, so the ancestry read is skipped for it
+    // MOD-316: the dispatch base is an ancestor of the target trivially: it is no landing, so the ancestry read is skipped for it
     if (!older && landedSha(sha, baseSha)) {
-      const r = await run($, ['git', '-C', root, 'merge-base', '--is-ancestor', sha, 'origin/main'], { cwd: root, timeoutMs: 10000 })
+      const r = await run($, ['git', '-C', root, 'merge-base', '--is-ancestor', sha, land.ref], { cwd: root, timeoutMs: 10000 })
       if (r.ok && r.exitCode === 0) return { ancestor: true }
       if (r.ok && r.exitCode === 1) out.ancestor = false
     }
-    // MOD-101: git cherry's answer, spelled as a log the allowlist knows: `=` marks a commit of the sha's side with a patch-equal commit on HEAD, `>` one without.
+    // MOD-101: git cherry's answer, spelled as a log the allowlist knows: `=` marks a commit of the sha's side with a patch-equal commit on the range's left, `>` one without.
     // Landed means at least one `=` and no `>`; an empty list proves nothing (and, for a consistent verdict only, as the ancestry check is)
-    // the session's own branch only: a task for another local repo is looked for in that repo's origin/main alone (MOD-97)
-    const c = other || older ? undefined : await run($, ['git', '-C', root, 'log', '--cherry-mark', '--right-only', '--no-merges', '--format=%m%H', `HEAD...${sha}`], { cwd: root, timeoutMs: 10000 })
+    // the left side is HEAD for the session's own repo (whatever the branch), and a task for another local repo's target in that repo (MOD-533)
+    const c = older ? undefined : await run($, ['git', '-C', root, 'log', '--cherry-mark', '--right-only', '--no-merges', '--format=%m%H', `${other ? land.ref : 'HEAD'}...${sha}`], { cwd: root, timeoutMs: 10000 })
     if (c?.ok && c.exitCode === 0) {
       const marks = c.stdout.split('\n').map(l => l.trim()[0]).filter(Boolean)
       if (marks.includes('=') && !marks.includes('>')) return { ...out, picked: true }
       if (marks.length > 0) out.picked = false
     }
   }
-  if (other) return out
-  const dir = (cfg.cardDir || DEFAULT_CARD_DIR).replace(/^\/+|\/+$/g, '')
-  const listed = await run($, ['git', '-C', root, 'ls-tree', '--name-only', 'origin/main', `${dir}/`], { cwd: root, timeoutMs: 10000 })
-  if (listed.ok && listed.exitCode === 0) {
-    const name = cardMatches(cardNamesFromLsTree(listed.stdout), task)[0]
-    if (name !== undefined) {
-      const shown = await run($, ['git', '-C', root, 'show', `origin/main:${dir}/${name}`], { cwd: root, timeoutMs: 10000 })
-      if (shown.ok && shown.exitCode === 0) out.card = shown.stdout
-    }
+  if (other) {
+    // the card: that repo's target and card folder first, else the session repo's target and card folder
+    const mine = await landingTarget($, sessionHome, false)
+    const found = (await cardOnRef($, root, land.ref, land.dir, task)) ?? (await cardOnRef($, sessionHome, mine.ref, mine.dir, task))
+    return found === undefined ? out : { ...out, card: found }
   }
+  const dir = land.dir
+  const onTarget = await cardOnRef($, root, land.ref, dir, task)
+  if (onTarget !== undefined) out.card = onTarget
   if (out.card !== undefined && cardReadsMerged(out.card)) return out
   // MOD-101: the working tree's card, for a branch that carries the card commit itself
   try {
@@ -3342,7 +3399,7 @@ async function retireProbe($: Host, task: string, sha: string | undefined, repo?
       else if (out.card === undefined) out.card = text
     }
   } catch {
-    // no working-tree card: the origin/main answer stands
+    // no working-tree card: the target's answer stands
   }
   return out
 }
@@ -3648,12 +3705,8 @@ async function mergeCommand($: Host, parsed: MergeArgs): Promise<string> {
   const id = parsed.id
   // MOD-118 (#186): a baseRef naming an origin branch is the target; a sha, a tag or nothing keeps the default branch
   const want = (cfg.baseRef ?? '').trim()
-  const wantName = defaultBranchOf(want)
-  const probe = want && !isSha(wantName) ? await run($, ['git', '-C', root, 'rev-parse', '--verify', '--quiet', `refs/remotes/origin/${wantName}`], { cwd: root, timeoutMs: 15000 }) : undefined
-  const onOrigin = !!probe && probe.ok && probe.exitCode === 0
-  // MOD-382 (#515): a name origin lacks but the main checkout has is a local-only branch; merge lands through a PR, so it refuses
-  const localProbe = want && !onOrigin && !isSha(wantName) ? await run($, ['git', '-C', root, 'rev-parse', '--verify', '--quiet', `refs/heads/${wantName}`], { cwd: root, timeoutMs: 15000 }) : undefined
-  const { baseRef, def, note: targetNote, refuse: localRefusal } = mergeTarget(want, onOrigin, !!localProbe && localProbe.ok && localProbe.exitCode === 0)
+  const { isBranch: onOrigin, isLocalOnly } = await branchProbes($, root, want)
+  const { baseRef, def, note: targetNote, refuse: localRefusal } = mergeTarget(want, onOrigin, isLocalOnly)
   if (localRefusal) return `${id}: ${localRefusal}`
   const cardDir = (cfg.cardDir || DEFAULT_CARD_DIR).replace(/^\/+|\/+$/g, '')
   if (!parsed.finish) {

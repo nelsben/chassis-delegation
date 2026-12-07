@@ -62,7 +62,7 @@ Every brain prompt also carries one advisor line in that section, by the brain's
 
 | Rule | Behaviour |
 | --- | --- |
-| Owed row retires itself | The last attempt's sha is an ancestor of `origin/main`; or its patch is on `HEAD` (`git cherry`); or the card reads `status: merged` or `status: landed`. Consistent verdicts, own repo only. Checked every 15 minutes per task at most. The record keeps `retired: merged`. |
+| Owed row retires itself | The last attempt's sha is an ancestor of the configured target (`baseRef`, else `origin/main`; the local branch when the target has no copy on the remote); or its patch is on `HEAD` (`git cherry`); or the card reads `status: merged` or `status: landed`. A task for another local repo is checked in that repo, by all three routes, against that repo's own target. Consistent verdicts. Checked every 15 minutes per task at most. The record keeps `retired: merged`. |
 | `/delegation accept <id> [<id> ...] [note]` | Records each `PREFIX-N` id as `accepted` with the note and retires its row. Non-ids are the note. |
 | `/delegation accept --owed [note]` | Retires every owed row of the session and says how many. |
 | Old rows collapse | Older checked owed rows become `n older owed rows: <ids>`. |
