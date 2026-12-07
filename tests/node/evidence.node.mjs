@@ -11,6 +11,7 @@ const B = here('../fixtures/evidence/ledger-b.jsonl')
 const C = here('../fixtures/evidence/ledger-c.jsonl')
 const D = here('../fixtures/evidence/ledger-d.jsonl')
 const E = here('../fixtures/evidence/ledger-e.jsonl')
+const G = here('../fixtures/evidence/ledger-g.jsonl')
 const run = (...args) => spawnSync(process.execPath, ['--no-warnings', script, ...args], { encoding: 'utf8' })
 const out = (...args) => {
   const r = run(...args)
@@ -177,5 +178,62 @@ describe('bin/evidence.mjs', () => {
     expect(r.status).toBe(2)
     expect(r.stderr).toContain('usage: node bin/evidence.mjs [--scorecard [--by-repo]] (<ledger.jsonl>... | --all <folder>)')
     expect(r.stdout).toBe('')
+  })
+  test('MOD-531 reminders: driveWarn in ledger-g is raised 3, followed 1, not followed 1, with no note; the second outcome and the unknown rid are ignored', () => {
+    const rem = out(G).scorecard.reminders
+    expect(rem.driveWarn).toEqual({ raised: 3, followed: 1, notFollowed: 1, rate: 0.5 })
+    expect('note' in rem.driveWarn).toBe(false)
+  })
+  test('MOD-531 reminders: 50 outcomes under a third is review; 50 raises with fewer than 50 outcomes has no note', () => {
+    const rem = out(G).scorecard.reminders
+    expect(rem.landNudge).toEqual({ raised: 52, followed: 10, notFollowed: 40, rate: 0.2, note: 'review' })
+    expect(rem.parentNudge).toEqual({ raised: 50, followed: 5, notFollowed: 15, rate: 0.25 })
+    expect('note' in rem.parentNudge).toBe(false)
+  })
+  test('MOD-531 reminders: a raise with no outcome has rate null and no note; freshSession and advisorCue are raised only, and advisor-cue rows are raises of advisorCue', () => {
+    const rem = out(G).scorecard.reminders
+    expect(rem.readyFallback).toEqual({ raised: 2, followed: 0, notFollowed: 0, rate: null })
+    expect('note' in rem.readyFallback).toBe(false)
+    expect(rem.freshSession).toEqual({ raised: 1, followed: 0, notFollowed: 0, rate: null, note: 'raised only' })
+    expect(rem.advisorCue).toEqual({ raised: 2, followed: 0, notFollowed: 0, rate: null, note: 'raised only' })
+  })
+  test('MOD-531 reminders: a ledger with no reminder rows has an empty reminders object', () => {
+    expect(out(C).scorecard.reminders).toEqual({})
+    expect(out(A, B).scorecard.reminders).toEqual({})
+  })
+  test('MOD-531 reminders: --scorecard prints a reminder block after the others, most raised first, ties by name', () => {
+    const lines = run('--scorecard', G).stdout.split('\n')
+    const at = lines.findIndex(l => l.startsWith('reminder '))
+    expect(at > 0).toBe(true)
+    expect(lines[at - 1]).toBe('')
+    expect(lines.slice(at, at + 7)).toEqual([
+      'reminder       raised  followed  not  rate         note',
+      'landNudge          52        10   40   20%       review',
+      'parentNudge        50         5   15   25%',
+      'driveWarn           3         1    1   50%',
+      'advisorCue          2         -    -     -  raised only',
+      'readyFallback       2         0    0     -',
+      'freshSession        1         -    -     -  raised only',
+    ])
+  })
+  test('MOD-531 reminders: a ledger with no reminder rows prints the same text as before the block', () => {
+    expect(run('--scorecard', C).stdout).toBe([
+      'scorecard, ISO weeks in UTC',
+      '    week  cards   1st try  strict  rework  choices  linked  escaped  repaired  brain   usd',
+      '2026-W45      3   2/3 67%     33%       1     1.00     1/2        0         2    56%  4.00',
+      '2026-W46      2  2/2 100%    100%       0     4.00     2/2        2         0    33%  2.00',
+      '',
+      '   haiku      1    0/1 0%      0%       1        -       -        -         0      -  1.00',
+      '  sonnet      4  4/4 100%     75%       0     2.00       -        -         2      -  5.00',
+      '',
+    ].join('\n'))
+  })
+  test('MOD-531 reminders: the text and JSON hold no task, session or rid from the reminder rows', () => {
+    const json = run(G).stdout
+    const text = run('--scorecard', G).stdout
+    for (const id of ['T-1', 's1', 'dw-1', 'ln-1', 'pn-1', 'rf-1', 'fs-1']) {
+      expect(json.includes(id)).toBe(false)
+      expect(text.includes(id)).toBe(false)
+    }
   })
 })

@@ -1,5 +1,7 @@
 // MOD-527: the reminder list, the raised row and the one-per-turn limit. Pure.
 import { test, expect, describe } from './kit.mjs'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 const R = () => import('../../hooks/lib/reminders.ts')
 const LIMITED = ['driveWarn', 'freshSession', 'brainEdit', 'notesPrompt']
@@ -333,5 +335,17 @@ describe('MOD-530: the notes prompt', () => {
     expect(settle(list, { on: 'edit' }).outcomes).toEqual([{ name: 'brainEdit', rid: 'b', followed: false }])
     expect(settle(list, { on: 'bash', key: 'k' }).outcomes).toEqual([{ name: 'driveWarn', rid: 'a', followed: false }])
     expect(settle(list, { on: 'reach', agentId: 'ag-4' }).outcomes).toEqual([{ name: 'stall', rid: 's', followed: true }])
+  })
+})
+
+describe('MOD-531: the scorecard names with no outcome rule', () => {
+  test('the script list of names with no outcome rule is the names whose followed sentence is not decided yet', async () => {
+    const { REMINDERS } = await R()
+    const src = readFileSync(fileURLToPath(new URL('../../bin/evidence.mjs', import.meta.url)), 'utf8')
+    const m = src.match(/const NO_OUTCOME_RULE = \[([^\]]*)\]/)
+    expect(m !== null).toBe(true)
+    const listed = [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]).sort()
+    const undecided = REMINDERS.filter(r => r.followed === 'not decided yet').map(r => r.name).sort()
+    expect(listed).toEqual(undecided)
   })
 })
