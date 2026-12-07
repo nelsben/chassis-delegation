@@ -54,6 +54,21 @@ hooks/register.ts must shrink (a node test caps it at 720,000 bytes), and the tw
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. The expected fall is about 2,500 bytes.
 - There is no CHANGELOG line: nothing a user can see changes.
 
+## Testing
+
+- Planned: tests/node/hosthelp.node.mjs: storeGet returns undefined when the stand-in's store.get throws
+- Red test: failed before the change (.delegation/MOD-524/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2515 pass, 0 fail, 1290 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2403 pass, 0 fail, Ran 2403 tests across 131 files. [91.42s] · 1.5 min · verify pass reused at merge
+- Test files changed: 1 (tests/node/hosthelp.node.mjs); tests added: 12
+- Worker ran:
+  - node --import ./tests/node/register.mjs tests/node/run.mjs (full pure suite) -> 2515 pass, 0 fail.
+  - claude plugin test on the worktree (engine suite) -> 2403 pass, 0 fail, 131 files.
+  - claude plugin validate after the storeGet-only move -> passed; after the full move -> passed.
+  - node bin/typecheck.mjs . -> exit 0.
+
 ## Review
 
 Brain review (Fable 5.2): read the diff at 8b3212c. Four files. The thirteen helpers moved whole to hooks/lib/hosthelp.ts with `export`; the file imports `PLUGIN` and two types and never the main file. `claude plugin validate` accepts engine calls made in a library file that takes the interface as a parameter (the card's first step tested this before the other twelve moved). hooks/register.ts imports the thirteen in one statement and keeps `storeSet` and `storeSetOk`. docs/internals.md: the one row, as the card says. Size 680,871 to 678,428 bytes (2,443 down, as expected). One reviewer row unverifiable (which tree the first validate ran on); the final validate at the head is in the gate record. Gates green: validate, node 2515, typecheck, engine 2403.
