@@ -73,7 +73,6 @@ const ROWS_: readonly (readonly [string, ConfigGroup, string, Render, 'repo' | '
   ['waitStallMin', 'Guards and nudges for the brain', 'Minutes a worker may wait before the mod says it is stalled; 0 turns it off', 'minutes', 'user', 20],
   ['classifierSecondOpinion', 'Guards and nudges for the brain', 'In a dry run, also ask a classifier how hard a task is and show both answers', 'bool', 'user', true],
   ['dashboardBand', 'Display', 'Show a status strip above the prompt while workers are busy or waiting', 'bool', 'user', false],
-  ['modelGlyphs', 'Display', 'A glyph per model on every row: alias=glyph pairs, off, or empty for the built-in set', 'text', 'user', ''],
 ]
 
 /** The fields in table order. */

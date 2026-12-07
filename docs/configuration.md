@@ -24,7 +24,7 @@ Shows the options in force and where each value came from; works in VS Code.
 
 | Command | What it does |
 | --- | --- |
-| `/delegation config` | Short view: `chassis-delegation: 57 options, <k> set (<a> repo, <b> yours, <c> host, <d> locked)`, then only non-default options by group. Nothing set: `all 57 at their defaults`. |
+| `/delegation config` | Short view: `chassis-delegation: 56 options, <k> set (<a> repo, <b> yours, <c> host, <d> locked)`, then only non-default options by group. Nothing set: `all 56 at their defaults`. |
 | `/delegation config all` | Every option, grouped: `<field> = <value> (<source>)`. |
 | `/delegation config <group>` | One group: `workers`, `checking`, `where`, `debriefs`, `guards`, `display`. |
 | `/delegation config <field>` | One option in full, with an `in effect:` line when the mod acts differently (`maxWorkers` 0: `in effect: 2`). |
@@ -91,7 +91,6 @@ Shows the options in force and where each value came from; works in VS Code.
 | `gitGuard` | user | `true` | the git guard on Bash. |
 | `guardBranches` | user | `main,master` | branches the guard holds. |
 | `classifierSecondOpinion` | user | `true` | the card dry run prints the classifier's tier. |
-| `modelGlyphs` | user | `""` (built-in set) | `alias=glyph` pairs, or `off`. The badge leads the Agent description (the task's label and its completion notice) and the Worker cell of the Work pane. An editor's running-agent row shows the agent's live activity, not its description, so the badge does not show there; open /delegation work to see it. |
 | `dashboardBand` | user | `true` | the band above the prompt. See [Dashboard](guide.md#dashboard). |
 | `driveWarn` | user | `true` | the brain's repeat-command row. See [Spend controls](spend.md#spend-controls). |
 | `driveWarnTokens` | user | `200K` | context past which that row can appear. |

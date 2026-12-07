@@ -620,13 +620,6 @@ describe('MOD-387 (#537): the model badge on the Work pane', () => {
     expect(await ui.find({ key: 'work-detail' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: '🔵 ' })).toBeDefined()
   })
-
-  test('with modelGlyphs off the list draws the plain dot as before', { options: { modelGlyphs: 'off' } }, async ($, on) => {
-    const { ui } = await working($, on)
-    // the bug row of the fixture also draws a `● ` (its type mark), so this checks the badge is absent rather than the dot's colour
-    expect(await ui.find({ type: 'Text', text: '● ' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: '🔵 ' })).toBeUndefined()
-  })
 })
 
 // MOD-388 (#538): the steady controls, the detail status row, the loading line, the empty state, the footer and the selected marker.

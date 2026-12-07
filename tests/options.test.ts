@@ -850,14 +850,6 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     expect(await say($, 'ration off')).toContain('no option "ration"')
   })
 
-  test('modelGlyphs: off removes the glyph from a started row', async ($, on) => {
-    const w = world(on)
-    await $.agent.spawn(spawnInput({ prompt: brief('T-1') }))
-    expect(delivered(w)).toContain('T-1 started · 🔵 sonnet (standard)')
-    await set($, 'modelGlyphs', 'off')
-    await $.agent.spawn(spawnInput({ prompt: brief('T-2'), tool_use_id: 'toolu_02ABCDEFGH' }))
-    expect(delivered(w)).toContain('T-2 started · sonnet (standard)')
-  })
   const gateRunOf = (w: W) => w.runs.find(r => r.argv[0] === 'npx')
   const gateRepo = (extra: Record<string, unknown>) => JSON.stringify({ gateMap: { prettier: 'npx prettier --check {files}' }, ...extra })
 

@@ -55,6 +55,7 @@ Owner's words, and the step each one means. One row per phrase; the tool and the
   Source: the header's `tier=`, else the caller's `model`, else the classifier.
   Log: `T-7: tier=economy picked by the brief header's tier= (no classify call)`.
 - Toasts: `debrief running in the background`, `T1 63/63`, `started queued OPS-3 (waited 4 min)`.
+- A glyph per model: haiku 🟢, sonnet 🔵, opus 🟣, fable 🟠, any other ⚪. It sits before the model's name on every row, leads the Agent description (the task's label and its completion notice) and marks the Worker cell of the Work pane. An editor's running-agent row shows the agent's live activity, not its description, so the glyph does not show there; open `/delegation work` to see it.
 
 While anything runs or is owed, the system prompt carries a "Delegation state" section (at most 40 lines) that survives compaction.
 
