@@ -88,6 +88,19 @@ The engine tests (`tests/brainsteps.test.ts`, new):
 - The hand-back states the size of hooks/register.ts in bytes before and after. It grows by less than 600 bytes; the hand-back says what the added bytes are.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/brainstamp.node.mjs: brainStamp with a pending record adds its usd to usd and to the pair, and leaves turns as stored
+- Red test: failed before the change (.delegation/MOD-555/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2753 pass, 0 fail, 1552 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2676 pass, 0 fail, Ran 2676 tests across 147 files. [106.56s] · 1.8 min · verify pass reused at merge
+- Test files changed: 2 (tests/brainsteps.test.ts, tests/node/brainstamp.node.mjs); tests added: 11
+- Worker ran:
+  - `node bin/typecheck.mjs .` -> exit 0
+  - the new engine test file ran inside the full `claude plugin test` (147 files) -> all 5 pass
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line at d9320b5. brainStamp takes an optional pending record and adds its usd and its pairs' usd, steps and ctx; turns stay the stored record's; a record with no turn still gives no stamp. The step hook adds a main-loop step's usage to an in-memory pending record and returns the same result; the pending record is cleared at the main-loop turn end and at session.start; no store write per step. The docs sentence and the new Unreleased / Fixed changelog section are word for word. One Sonnet attempt; review 24 confirmed, 1 unverifiable (the per-file pass lines of the new engine file), none refuted. Gates: validate 0, node 2753, typecheck 0, engine 2676. hooks/register.ts 702,347 to 702,763 bytes.
