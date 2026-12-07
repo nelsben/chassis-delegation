@@ -146,8 +146,6 @@ export type RepoConfig = {
   reviewEffort?: Effort | ''
   /** MOD-274: the share (0 to 0.5) of eligible first attempts that run one step below the default; 0 in the repo file = never; unset = 0.2. */
   explore?: number
-  /** MOD-276: warn when the share of frontier and premium among the open cards is above this (0 to 1); 0 in the repo file = off; unset = 0. */
-  maxFrontierShare?: number
   /** MOD-275: whether the card tool's choice line suggests the cheapest pair that has passed for the card's class (off | suggest; apply is reserved). */
   adaptive?: AdaptiveMode
   /** MOD-287: whether a card with no issue is matched against the planned tasks: off, suggest or require; unset = suggest. */
@@ -164,12 +162,12 @@ export type RepoConfig = {
 export const MERGE_STYLES = ['rebase', 'merge', 'squash'] as const
 export type MergeStyle = (typeof MERGE_STYLES)[number]
 
-export const REPO_KEYS = ['gateMap', 'mergeCheckMap', 'statusMap', 'agentTypes', 'tierMap', 'briefTemplate', 'briefExtra', 'briefLocal', 'maxWorkers', 'gateTimeoutMinutes', 'maxConcurrentGates', 'maxWorkersByTier', 'domains', 'worktreeRoot', 'cardDir', 'baseRef', 'ignore', 'spendByTier', 'effortByTier', 'effortNudge', 'delegateOnly', 'issueRepo', 'mergeStyle', 'pauseCap', 'finishSkip', 'early', 'review', 'reviewTier', 'reviewSpawn', 'workerSpawn', 'reviewEffort', 'explore', 'maxFrontierShare', 'adaptive', 'scopeAmends', 'project', 'issueMatch', 'issueLink'] as const
+export const REPO_KEYS = ['gateMap', 'mergeCheckMap', 'statusMap', 'agentTypes', 'tierMap', 'briefTemplate', 'briefExtra', 'briefLocal', 'maxWorkers', 'gateTimeoutMinutes', 'maxConcurrentGates', 'maxWorkersByTier', 'domains', 'worktreeRoot', 'cardDir', 'baseRef', 'ignore', 'spendByTier', 'effortByTier', 'effortNudge', 'delegateOnly', 'issueRepo', 'mergeStyle', 'pauseCap', 'finishSkip', 'early', 'review', 'reviewTier', 'reviewSpawn', 'workerSpawn', 'reviewEffort', 'explore', 'adaptive', 'scopeAmends', 'project', 'issueMatch', 'issueLink'] as const
 /**
  * MOD-519 (#743): repo-file keys the mod no longer reads. The scaffold wrote them into config files everywhere, so the
  * strict parser skips them with no line (as it skips a `_` note key) instead of reporting "unknown key (ignored)".
  */
-export const RETIRED_REPO_KEYS = ['evalCommand', 'autoEval', 'evalLiveCommand'] as const
+export const RETIRED_REPO_KEYS = ['evalCommand', 'autoEval', 'evalLiveCommand', 'maxFrontierShare'] as const
 
 export type RepoKey = (typeof REPO_KEYS)[number]
 
@@ -215,8 +213,6 @@ export type Effective = {
   reviewEffort: Effort | ''
   /** MOD-274: 0 to 0.5. */
   explore: number
-  /** MOD-276: 0 to 1; 0 = off. */
-  maxFrontierShare: number
   /** MOD-275 */
   adaptive: AdaptiveMode
   /** MOD-287: off, suggest or require. */
@@ -560,10 +556,6 @@ function layerOf(obj: Record<string, unknown>, where: string, strict: boolean): 
         if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 0.5 && (v > 0 || strict)) config.explore = v
         else if (!(v === 0 && !strict)) errors.push(`explore${where}: needs a number from 0 to 0.5 (ignored)`)
         break
-      case 'maxFrontierShare':
-        if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1 && (v > 0 || strict)) config.maxFrontierShare = v
-        else if (!(v === 0 && !strict)) errors.push(`maxFrontierShare${where}: needs a number from 0 to 1 (ignored)`)
-        break
       case 'adaptive':
         if (typeof v === 'string' && v.trim().toLowerCase() === ADAPTIVE_RESERVED) errors.push(`adaptive${where}: ${APPLY_NOT_SHIPPED} (suggest is used)`)
         else if (typeof v !== 'string' || !(ADAPTIVE_MODES as readonly string[]).includes(v.trim().toLowerCase())) errors.push(`adaptive${where}: needs off or suggest (suggest is used)`)
@@ -730,7 +722,6 @@ export function mergeConfig(repo: RepoConfig, settings: RepoConfig, user: RepoCo
     workerSpawn: pick('workerSpawn', 'mod'),
     reviewEffort: pick('reviewEffort', DEFAULT_REVIEW_EFFORT),
     explore: pick('explore', DEFAULT_EXPLORE),
-    maxFrontierShare: pick('maxFrontierShare', 0),
     adaptive: pick('adaptive', DEFAULT_ADAPTIVE),
     issueMatch: pick('issueMatch', 'suggest'),
     issueLink: pick('issueLink', 'hint'),
