@@ -45,7 +45,6 @@ const ROWS_: readonly (readonly [string, ConfigGroup, string, Render, 'repo' | '
   ['issueLink', 'Checking the work', 'A card with no issue: off, hint (a note) or require (refused)', 'choice', 'repo', 'hint', ['off', 'hint', 'require']],
   ['ignore', 'Checking the work', 'Files and folders left out when checking a worker that shares your checkout', 'list', 'repo', ''],
   ['briefDir', 'Where things go', 'The folder where worker instructions are saved', 'text', 'user', ''],
-  ['briefTemplate', 'Where things go', 'A file to use as the layout for worker instructions', 'text', 'repo', ''],
   ['briefExtra', 'Where things go', 'Extra lines added to every worker\'s instructions, such as a test command', 'text', 'repo', ''],
   ['briefLocal', 'Where things go', 'A private, untracked file of rules copied into every worker\'s instructions', 'text', 'repo', ''],
   ['worktreeRoot', 'Where things go', 'The folder where each worker\'s separate copy of the repo is made', 'text', 'repo', ''],
