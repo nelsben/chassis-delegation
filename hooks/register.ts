@@ -250,6 +250,7 @@ import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type
 import { appendRow, sha256Hex, homeDir, homeOf, debug, logDebug, storeGet, hhmm, readText, exists, now, okOut, isEnoent } from './lib/hosthelp'
 import { HOUR_MS, K, MIN_MS, OWED_KINDS, PATH_PROP, PLUGIN, WORK_PANE } from './lib/regconst'
 import { afterBatch, checkOf, freshSweep, nextBatch, passedUnclosed, type SweepState } from './lib/landsweep'
+import { waitingLine, waitingList, waitingSet, waitingText } from './lib/waiting'
 import { fallbackLog, fallbackTail, fieldsOfRow, gateClaimsOfRow, isSpawnRow, latestSpawnRow, ledgerAttemptFloor, ledgerJudgedLine, parseLedger, reviewRowOf, spawnRow, verdictAfter, verdictAtOf, withTail, type LedgerRow, type RowQuery, type SpawnRow } from './lib/storeloss'
 import { closesTask, handedBackRow, plainTaskOf, postsRows, runningSection, startedRow, type RunningWorker, type StartKind } from './lib/rows'
 import { cardsHandedBack, nudgeDown, nudgeText, nudgeUp } from './lib/nudge'
@@ -3314,7 +3315,7 @@ let landState: SweepState = freshSweep()
  */
 async function landingSweep($: Host, t: number, owed: ReadonlySet<string>): Promise<void> {
   try {
-    const set = passedUnclosed((await ledgerAt($, (await $.session.root()).replace(/\/+$/, ''))).rows).filter(p => !owed.has(p.task))
+    const set = waitingSet((await ledgerAt($, (await $.session.root()).replace(/\/+$/, ''))).rows, owed)
     const tasks = set.map(p => p.task)
     const next = nextBatch(tasks, landState, t)
     landState = next.state
@@ -3339,6 +3340,21 @@ async function landingSweep($: Host, t: number, owed: ReadonlySet<string>): Prom
   } catch (err) {
     debug($, `landing sweep failed: ${String(err)}`)
   }
+}
+/** MOD-556 (#825): `/delegation waiting`: every passed card of this repo's ledger with no closing record, the tasks this session owes marked `owed here`; reads the owed rows' last retire results, spawns no git. */
+async function waitingAnswer($: Host): Promise<string> {
+  const root = (await $.session.root()).replace(/\/+$/, '')
+  const owed = new Set<string>()
+  const sid = await sessionIdOf($)
+  if (sid) {
+    const live = await liveState($)
+    const queue = await readQueue($)
+    const recent = readRecent($, (await storeGet<RecentVerdict[]>($, K.recent(sid))) ?? [])
+    const busy = new Set([...live.workers.map(w => w.label), ...live.pending.map(p => p.task), ...queue.map(q => queuedLabel(q))])
+    for (const r of owedRowsFrom(recent, busy)) if (!(retireSeen.get(r.task)?.retired ?? false)) owed.add(splitLabel(r.task).task)
+  }
+  const list = waitingList(passedUnclosed((await ledgerAt($, root)).rows))
+  return waitingText(list, { now: await now($), here: root, looked: landState.looked, owed })
 }
 /** MOD-238: the snapshot for prompt.compose: cached 3 s, no inline retire check. */
 async function composeSnapshot($: Host): Promise<StateSnapshot> {
@@ -3405,6 +3421,14 @@ async function snapshot($: Host, opts: { retire?: boolean } = {}): Promise<State
   const split = splitOwed(rows, t)
   s.owed = split.live
   s.owedOlder = split.older
+  // MOD-556 (#825): the passed cards with no closing record that this session does not already show as owed: the set the sweep's second part looks at
+  try {
+    const ledger = await ledgerAt($, (await $.session.root()).replace(/\/+$/, ''))
+    const line = waitingLine(waitingList(waitingSet(ledger.rows, new Set(rows.map(r => splitLabel(r.task).task)))), t)
+    if (line) s.waiting = line
+  } catch (err) {
+    debug($, `waiting line failed: ${String(err)}`)
+  }
   s.prs = prsFrom(recent)
   const ask = await storeGet<{ count: number; repo: string }>($, K.postAsk(sid))
   if (ask && ask.count > 0) s.postAsk = ask
@@ -12009,7 +12033,7 @@ export const register: Register = (on, opts) => {
       debug($, `/dispatch not registered: ${String(err)}`)
     }
     try {
-      await $.command.register({ name: 'delegation', description: 'Delegation state; "setup" checks this repo and scaffolds it; "init" is the bare scaffold', argumentHint: '[setup [path]|init [path]|update|dashboard|work [refresh|text]|land <type> <title> [--dry-run]|tree <n>|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish [--discard]]]' })
+      await $.command.register({ name: 'delegation', description: 'Delegation state; "setup" checks this repo and scaffolds it; "init" is the bare scaffold', argumentHint: '[setup [path]|init [path]|update|dashboard|work [refresh|text]|land <type> <title> [--dry-run]|tree <n>|config [<field> [<value>]]|accept <id> [note]|waiting|merge <id> [--finish [--discard]]]' })
     } catch (err) {
       debug($, `/delegation not registered: ${String(err)}`)
     }
@@ -12132,6 +12156,7 @@ export const register: Register = (on, opts) => {
     if (arg === 'tree reconcile' || arg.startsWith('tree reconcile ')) return { text: await reconcileWith($, parseReconcileArgs(arg.slice('tree reconcile'.length))) }
     if (arg === 'tree' || arg.startsWith('tree ')) return { text: await treeWith($, arg.slice('tree'.length).trim()) }
     if (arg === 'accept' || arg.startsWith('accept ')) return { text: await acceptTask($, arg.slice(6)) }
+    if (arg === 'waiting') return { text: await waitingAnswer($) }
     if (arg === 'merge' || arg.startsWith('merge ')) return { text: await runMerge($, parseMergeArgs(arg.slice('merge'.length))) }
     if (arg === 'work text') {
       const w = await workData($, false)

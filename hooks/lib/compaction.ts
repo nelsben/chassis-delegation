@@ -25,6 +25,8 @@ export type StateSnapshot = {
   faults?: string[]
   /** MOD-4: owed tasks checked and older than 24 hours: counted on one line, not printed. */
   owedOlder?: string[]
+  /** MOD-556 (#825): the one line that counts passed cards with no closing record this session does not already show as owed (`waiting: <n> passed with no closing record, oldest <age>`); left out when there are none. */
+  waiting?: string
   debrief?: { at: number; agentId?: string; path?: string; finishedAt?: number }
   /** PRs the workers' reports named. */
   prs: string[]
@@ -90,7 +92,7 @@ export const actPending = (s: Pick<StateSnapshot, 'queued' | 'owed'>): boolean =
 
 export const emptySnapshot = (): StateSnapshot => ({ running: [], pending: [], recent: [], queued: [], owed: [], prs: [] })
 
-export const isEmptyState = (s: StateSnapshot): boolean => s.running.length === 0 && s.pending.length === 0 && s.queued.length === 0 && s.owed.length === 0 && (s.faults ?? []).length === 0 && (s.owedOlder ?? []).length === 0
+export const isEmptyState = (s: StateSnapshot): boolean => s.running.length === 0 && s.pending.length === 0 && s.queued.length === 0 && s.owed.length === 0 && (s.faults ?? []).length === 0 && (s.owedOlder ?? []).length === 0 && !s.waiting
 
 export const SECTION_ID = 'chassis-delegation:state'
 export const HEADER = 'Delegation state (chassis-delegation):'
@@ -119,7 +121,7 @@ export function renderState(s: StateSnapshot, reserve = 0): string[] {
   ]
   const older = s.owedOlder ?? []
   // the count line is the last live line and is never cut for room
-  const tail = [...(older.length > 0 ? [`- ${older.length} older owed rows: ${older.join(', ')}`] : []), ...((s.proposalsOpen ?? 0) > 0 ? [`- ${s.proposalsOpen} debrief proposals open \u2014 /delegation debrief apply`] : [])]
+  const tail = [...(older.length > 0 ? [`- ${older.length} older owed rows: ${older.join(', ')}`] : []), ...(s.waiting ? [`- ${s.waiting}`] : []), ...((s.proposalsOpen ?? 0) > 0 ? [`- ${s.proposalsOpen} debrief proposals open \u2014 /delegation debrief apply`] : [])]
   const history = [
     ...s.recent.slice(-RECENT).map(r => `- verdict: ${r.line}`),
     ...(s.debrief
