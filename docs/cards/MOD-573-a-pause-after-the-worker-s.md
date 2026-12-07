@@ -76,6 +76,19 @@ a pause that waits on the worker's own job, or any pause in an attempt where the
 - hooks/register.ts bytes before and after are stated in the hand-back
 - The gates pass: validate, node, typecheck, test
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-573/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 7 s · verify pass reused at merge
+- Gate node: pass · 2819 pass, 0 fail, 1557 skipped (engine tests: claude plugin test runs them) · 29 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 10 s · verify pass reused at merge
+- Gate test: pass · 2673 pass, 0 fail, Ran 2673 tests across 150 files. [139.18s] · 4.1 min · verify pass reused at merge
+- Test files changed: 2 (tests/node/pausebackground.node.mjs, tests/waitstate.test.ts); tests added: 6
+- Worker ran:
+  - node test for the pause-cap config (`tests/node/pausecap.node.mjs`) and `tests/node/waitbackground.node.mjs` -> pass unchanged in the full node suite
+  - the engine tests in `tests/waitstate.test.ts` and `tests/configcmd.test.ts` -> pass unchanged in the full engine suite
+
 ## Review
 
 Brain review (Opus 5.5): the diff matches the card. pauseCapFor takes a third parameter background (default 0) and gives the own-job allowance when it is above zero. The one call site reads the agent's step record before the n < cap check, so a pause line and a wait-only hand-back are both covered, and so are a second and third pause in the attempt (the record lives until the verdict row). The configuration.md pauseCap row and the CHANGELOG entry carry the card's words. hooks/register.ts grew by 60 bytes. The hygiene scan is clean. Review: 16 confirmed, 0 refuted, 1 unverifiable (foreground run; the gate record holds the totals).
