@@ -189,8 +189,8 @@ describe('MOD-240: liveState and spawnByAgent reads', () => {
   })
 })
 
-// MOD-242: the spend sampler sleeps when nothing is running, redraws only when the figure moved, and the model probe backs off.
-describe('MOD-242: the spend sampler and the model probe', () => {
+// MOD-242: the spend sampler sleeps when nothing is running, and redraws only when the figure moved.
+describe('MOD-242: the spend sampler', () => {
   const MIN = 60_000
   test('an idle session makes 0 ui invalidations from the sampler between minute 1 and minute 10', async ($, on) => {
     const w = world(on)
@@ -220,28 +220,5 @@ describe('MOD-242: the spend sampler and the model probe', () => {
     // the curve keeps a point per moved tick
     const series = w.store.get('delegation.spend') as SpendPoint[] | undefined
     expect(series === undefined || series.length >= 4).toBe(true)
-  })
-
-  test('the probe stops asking a model after 3 failures, until candidateIds changes; a success clears the entry', { options: { probeModels: true, candidateIds: 'claude-next-9' } }, async ($, on) => {
-    const w = world(on, { skip: ['model.classify'] })
-    let asked = 0
-    let fail = true
-    ;(on as unknown as (n: string, h: unknown) => void)('model.classify', () => {
-      asked++
-      if (fail) throw new Error('no such model')
-      return { value: 'ok' }
-    })
-    for (let i = 0; i < 5; i++) {
-      await $.session.start(sessionStart)
-      for (let j = 0; j < 5; j++) await w.clock.advance(1)
-    }
-    expect(asked).toBe(3)
-    expect(w.store.get('delegation.models.failed')).toMatchObject({ 'claude-next-9': { n: 3 } })
-    fail = false
-    w.store.set('delegation.models.failed', { 'claude-next-9': { n: 1, idsHash: (w.store.get('delegation.models.failed') as Record<string, { idsHash: string }>)['claude-next-9']!.idsHash } })
-    await $.session.start(sessionStart)
-    for (let j = 0; j < 5; j++) await w.clock.advance(1)
-    expect(asked).toBe(4)
-    expect(w.store.get('delegation.models.failed')).toEqual({})
   })
 })

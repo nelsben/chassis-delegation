@@ -277,10 +277,10 @@ describe('MOD-73: /delegation config shows what the mod runs with', () => {
     expect(await say($, 'modelGlyphs')).not.toContain('in effect')
   })
 
-  test('nothing set: the count line, "all 75 at their defaults", the how-to line, nothing else', async ($, on) => {
+  test('nothing set: the count line, "all 73 at their defaults", the how-to line, nothing else', async ($, on) => {
     bare(on)
     await $.session.start(sessionStart)
-    expect((await say($, '')).split('\n')).toEqual(['chassis-delegation: 75 options, 0 set (0 repo, 0 yours, 0 host, 0 locked)', 'all 75 at their defaults', HOW])
+    expect((await say($, '')).split('\n')).toEqual(['chassis-delegation: 73 options, 0 set (0 repo, 0 yours, 0 host, 0 locked)', 'all 73 at their defaults', HOW])
   })
 
   test('MOD-223: a repo file project (none or owner/number) is the value in effect, source repo, over the user option', async ($, on) => {
@@ -337,7 +337,7 @@ describe('MOD-73: /delegation config shows what the mod runs with', () => {
     expect(await say($, 'maxworkers 4')).toBe('maxWorkers = 4 (yours)')
     expect(await say($, 'DEBRIEFIDLEMINUTES 45')).toBe('debriefIdleMinutes = 45 min (yours)')
     expect((await say($, '')).split('\n')).toEqual([
-      'chassis-delegation: 75 options, 3 set (1 repo, 2 yours, 0 host, 0 locked)',
+      'chassis-delegation: 73 options, 3 set (1 repo, 2 yours, 0 host, 0 locked)',
       'Workers and models',
       ' maxWorkers = 4 (yours)',
       'Checking the work',
@@ -505,7 +505,6 @@ describe('MOD-73: the pure half', () => {
     expect(inEffect('reviewTier', v({ review: 'on', reviewTier: '' }))).toBe('one tier below the worker')
     expect(inEffect('autoEval', v({ autoEval: true, evalCommand: '' }))).toBe('off (no evalCommand)')
     expect(inEffect('autoEval', v({ autoEval: true, evalCommand: 'x' }))).toBe(undefined)
-    expect(inEffect('probeModels', v({ probeModels: true, candidateIds: '' }))).toBe('off (no candidateIds)')
     expect(inEffect('postFindings', v({}), { issueRepo: '' })).toBe('off (no issue repo)')
     expect(inEffect('ignore', v({ ignore: [] }), { cardDir: 'docs/cards' })).toBe('docs/cards/**')
   })

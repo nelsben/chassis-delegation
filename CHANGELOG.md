@@ -9,6 +9,7 @@
 ### Removed
 
 - **The pacing bar is gone.** The `ration` and `rationDaily` options, the bar in the band and on the dashboard, and `/delegation ration` are removed: the bar was about the plan's rate limit, not about delegated work. Nothing needs changing; a value still set for either option is ignored, and the bar's day records leave the store on their own within 14 days. With `dashboardBand` off, the band above the prompt now shows only when the mod has a line for you, and the dashboard's Spend tile lists every rate-limit window the client reports. (MOD-496, #689)
+- **The model probe is gone.** The `probeModels` and `candidateIds` options and the daily one-token ask of each listed model are removed: nothing used the answer but a toast. Nothing needs changing; a value still set for either option is ignored. (MOD-497, #690)
 
 ## 0.9.80 — 2026-11-30
 

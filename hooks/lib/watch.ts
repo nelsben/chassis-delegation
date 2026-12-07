@@ -76,6 +76,3 @@ export function newAgentTypes(known: readonly string[] | undefined, seen: readon
   const added = unique.filter(name => !known.includes(name))
   return { added, next: [...known, ...added], seeded: false }
 }
-
-export const parseCandidateIds = (s: string | undefined): string[] =>
-  (s ?? '').split(',').map(x => x.trim()).filter(Boolean)

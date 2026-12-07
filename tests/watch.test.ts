@@ -1,6 +1,6 @@
 import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
-import { aliasLines, driftMessage, newAgentTypes, parseCandidateIds } from '../hooks/lib/watch'
+import { aliasLines, driftMessage, newAgentTypes } from '../hooks/lib/watch'
 
 describe('alias drift', () => {
   test('a changed id is news; a first sighting or the same id is not', () => {
@@ -36,9 +36,5 @@ describe('new agent types', () => {
     expect(newAgentTypes(undefined, ['Explore', 'Plan'])).toEqual({ added: [], next: ['Explore', 'Plan'], seeded: true })
     expect(newAgentTypes(['Explore'], ['Explore', 'Plan', 'Plan'])).toEqual({ added: ['Plan'], next: ['Explore', 'Plan'], seeded: false })
     expect(newAgentTypes(['Explore'], ['Explore'])).toEqual({ added: [], next: ['Explore'], seeded: false })
-  })
-  test('candidate ids', () => {
-    expect(parseCandidateIds(' claude-a , ,claude-b ')).toEqual(['claude-a', 'claude-b'])
-    expect(parseCandidateIds('')).toEqual([])
   })
 })

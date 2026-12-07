@@ -118,8 +118,6 @@ Shows the options in force and where each value came from; works in VS Code.
 | `evalLiveMaxUsd` | user | `1` | what one T2 run may spend. |
 | `sessionUsdCap` | user | `50` | T2 never starts past this session cost. |
 | `evalAgent` | user | `general-purpose` | the eval runner's subagent type. |
-| `probeModels` | user | `false` | once a day ask each `candidateIds` model one token. |
-| `candidateIds` | user | `""` | model ids to probe. |
 | `redact` | user | `""` | words the findings scrub replaces; `/config` only, never the repo file. |
 
 ### The debrief from your review note
