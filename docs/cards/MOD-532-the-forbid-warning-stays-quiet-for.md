@@ -27,6 +27,17 @@ A Done-when line may name a forbidden file only to say it is left alone. The war
 - `CHANGELOG.md` gains one line under `### Fixed` in the unreleased section, and no other line changes: `- **A forbid warning no longer fires for a Done-when line that says the forbidden file stays as it is.** Words such as "stay", "kept" and "as they are" now count as saying a path is not written. (MOD-nnn, #762)`, with this card's id in place of MOD-nnn.
 - No existing test is deleted, weakened or inverted. `hooks/register.ts` is not touched.
 
+## Testing
+
+- Planned: tests/node/forbidrun.node.mjs: forbidCollisions gives no warning for a done-when line that says a forbidden file's past steps stay as they are
+- Red test: failed before the change (.delegation/MOD-532/red-2.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2706 pass, 0 fail, 1527 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2644 pass, 0 fail, Ran 2644 tests across 145 files. [105.67s] · 1.8 min · verify pass reused at merge
+- Test files changed: 1 (tests/node/forbidrun.node.mjs); tests added: 12
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): read the whole diff at a3a38d4. hooks/lib/card.ts changes one line: NEGATION gains stay, stayed, kept, keeps, as it is, as they are, not edited, never edited, not modified, as whole words; the earlier words stay. tests/node/forbidrun.node.mjs gains twelve tests, additions only: the card's red line, one per added form on a forbidden path, and the two controls (a write mention keeps its own line, a bare mention keeps the shared line). One note: the test for stay also holds the words as it is, so stay is shown alone only by the regex itself. The changelog line is the card's. Two Haiku attempts: the first review found no test for as they are alone, the second attempt added it. Last review 8 confirmed, none refuted. Gates: validate 0, node 2706, typecheck 0, engine 2644.
