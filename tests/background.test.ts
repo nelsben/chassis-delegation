@@ -368,162 +368,45 @@ describe('2C: the clean-stop debrief', () => {
 })
 
 describe('2D: the eval trigger', () => {
+  // MOD-518 (#742): nothing starts an eval runner any more, with the old options on
   const A = 'a'.repeat(40)
-  const B = 'b'.repeat(40)
-  // 5E: autoEval is off unless asked for, and runs only with an evalCommand
   const EVAL = { autoDebrief: false, autoEval: true, evalCommand: 'npm run eval -- --ci' }
-  const NO_DEBRIEF = { options: EVAL }
   const revParse = (sha: () => string) => (argv: string[]) => (argv[3] === 'rev-parse' ? { exitCode: 0, stdout: `${sha()}\n` } : undefined)
 
-  test('origin/main moved and 10 idle minutes: one eval runner; never twice for a sha; its block is recorded and toasted', NO_DEBRIEF, async ($, on) => {
-    let sha = A
-    const w = world(on, { run: revParse(() => sha), listAgents: true })
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    expect(w.spawns).toHaveLength(1)
-    expect(w.spawns[0]).toMatchObject({ description: '🔵 eval T1', model: 'sonnet' })
-    const prompt = String(w.spawns[0]?.prompt)
-    expect(prompt).toContain(`Run \`npm run eval -- --ci\` once in ${ROOT}`)
-    expect(prompt).toContain(`[[eval v=1 tier=T1 sha=${A} total=N pass=N fail=N result=<path or none>]]`)
-    expect(argvs(w)).toContainEqual(['git', '-C', ROOT, 'rev-parse', 'origin/main'])
-    expect(w.store.get('delegation.eval.lastSha')).toBe(A)
-
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    expect(w.spawns).toHaveLength(1)
-
-    await $.turn.complete(turnInput('agent-1', `[[eval v=1 tier=T1 sha=${A} total=63 pass=61 fail=2 result=none]]\nfailing: EvalA.verbLed\nfailing: EvalB.noDiagnoses`))
-    expect(w.toasts).toContain('T1 61/63 — see transcript')
-    const evals = w.store.get('delegation.evals') as Record<string, unknown>[]
-    expect(evals.at(-1)).toMatchObject({ tier: 'T1', sha: A, total: 63, pass: 61, fail: 2, result: 'none', failing: ['failing: EvalA.verbLed', 'failing: EvalB.noDiagnoses'] })
-    expect(delivered(w)).toContain('chassis-delegation: eval T1 61/63 at aaaaaaaa — failing: EvalA.verbLed; EvalB.noDiagnoses')
-
-    sha = B
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    expect(w.spawns).toHaveLength(2)
-    expect(String(w.spawns[1]?.prompt)).toContain(`sha=${B}`)
-    // the mod itself never ran the eval, sf, npm or anything but git
-    expect(argvs(w).every(a => a[0] === 'git')).toBe(true)
-  })
-
-  test('a passing T1 toasts the count and appends nothing', NO_DEBRIEF, async ($, on) => {
+  test('with autoEval on and an evalCommand set, the idle timer firing after the main branch moved starts no agent', { options: EVAL }, async ($, on) => {
     const w = world(on, { run: revParse(() => A), listAgents: true })
     await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    await $.turn.complete(turnInput('agent-1', `[[eval v=1 tier=T1 sha=${A} total=63 pass=63 fail=0 result=none]]`))
-    expect(w.toasts).toContain('T1 63/63')
-    expect(rowsOf(w).some(r => r.includes('eval T1'))).toBe(false)
-  })
-
-  test('a two-space-indented hand-back: the counts land on the store row and the toast reads T1 63/63', NO_DEBRIEF, async ($, on) => {
-    const w = world(on, { run: revParse(() => A), listAgents: true })
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    const indented = ['Ran T1 once.', `[[eval v=1 tier=T1 sha=${A} total=63 pass=63 fail=0 result=none]]`].map(l => '  ' + l).join('\n')
-    await $.turn.complete(turnInput('agent-1', indented))
-    expect(w.toasts).toContain('T1 63/63')
-    expect((w.store.get('delegation.evals') as Record<string, unknown>[]).at(-1)).toMatchObject({ tier: 'T1', sha: A, total: 63, pass: 63, fail: 0, result: 'none', failing: [] })
-    expect(w.store.get('delegation.eval.inflight')).toBeNull()
-    expect(rowsOf(w).some(r => r.includes('eval T1'))).toBe(false)
-  })
-
-  test('the block only in the runner\'s SubagentHandback message (indented, wrapped) is read; the turn answer alone holds none', NO_DEBRIEF, async ($, on) => {
-    const w = world(on, { run: revParse(() => A), listAgents: true })
-    on('tool.call', { tool: 'SubagentHandback' as never }, () => ({ result: 'handed back' }) as never)
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    const message = ['Ran T1 once.', `[[eval v=1 tier=T1 sha=${A}`, `total=63 pass=63 fail=0 result=none]]`].map(l => '  ' + l).join('\n')
-    await $.tool.call({ tool: 'SubagentHandback', message, agentId: 'agent-1' } as never)
-    await $.turn.complete(turnInput('agent-1', ''))
-    expect(w.toasts).toContain('T1 63/63')
-    expect(w.toasts.some(t => t.includes('no [[eval]] block'))).toBe(false)
-    expect((w.store.get('delegation.evals') as Record<string, unknown>[]).at(-1)).toMatchObject({ total: 63, pass: 63, fail: 0, result: 'none' })
-    expect(rowsOf(w).some(r => r.includes('eval T1'))).toBe(false)
-  })
-
-  test('GH-2: no tool.call for the hand-back (live): the runner\'s block is read from its transcript', NO_DEBRIEF, async ($, on) => {
-    const w = world(on, { run: revParse(() => A), listAgents: true })
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    const message = ['Ran T1 once.', `[[eval v=1 tier=T1 sha=${A} total=63 pass=63 fail=0 result=none]]`].join('\n')
-    w.transcripts.set('agent-1', [
-      { role: 'user', text: String(w.spawns[0]?.prompt), toolUses: [] },
-      { role: 'assistant', text: '', toolUses: [{ tool_use_id: 'toolu_hb01', tool: 'SubagentHandback', input: { message } }] },
-    ])
-    await $.turn.complete(turnInput('agent-1', ''))
-    expect(w.toasts).toContain('T1 63/63')
-    expect((w.store.get('delegation.evals') as Record<string, unknown>[]).at(-1)).toMatchObject({ total: 63, pass: 63, fail: 0, result: 'none' })
-  })
-
-  test('a running worker holds the eval back', NO_DEBRIEF, async ($, on) => {
-    const w = world(on, { run: revParse(() => A), listAgents: true })
-    await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-1 subtask=main tier=standard]]\nDo it.' }))
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    expect(w.spawns).toHaveLength(1)
+    await w.clock.advance(30 * MIN)
+    expect(w.spawns).toHaveLength(0)
     expect(w.store.has('delegation.eval.lastSha')).toBe(false)
+    expect(w.store.has('delegation.eval.inflight')).toBe(false)
+    expect(argvs(w).some(a => a.includes('rev-parse'))).toBe(false)
   })
 
-  test('T2 behind evalLive: after a clean T1, inside the cost ceiling, once a session', { options: { ...EVAL, evalLive: true, evalLiveCommand: './scripts/eval-live.sh' } }, async ($, on) => {
-    let sha = A
-    const w = world(on, { run: revParse(() => sha), listAgents: true })
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    await $.turn.complete(turnInput('agent-1', `[[eval v=1 tier=T1 sha=${A} total=63 pass=63 fail=0 result=none]]`))
-    expect(w.spawns).toHaveLength(2)
-    expect(w.spawns[1]).toMatchObject({ description: '🔵 eval T2', model: 'sonnet' })
-    expect(String(w.spawns[1]?.prompt)).toContain('Run `./scripts/eval-live.sh` once in')
-    expect(String(w.spawns[1]?.prompt)).toContain('at most $1.00')
-    await $.turn.complete(turnInput('agent-2', `[[eval v=1 tier=T2 sha=${A} total=12 pass=12 fail=0 result=/tmp/t2.json]]`))
-    expect(w.toasts).toContain('T2 12/12')
-
-    sha = B
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    await $.turn.complete(turnInput('agent-3', `[[eval v=1 tier=T1 sha=${B} total=63 pass=63 fail=0 result=none]]`))
-    expect(w.spawns).toHaveLength(3) // T1 for B, no second T2 this session
-  })
-
-  test('T2 is held back when the session would pass its cost cap', { options: { ...EVAL, evalLive: true, evalLiveCommand: './scripts/eval-live.sh', sessionUsdCap: 2 } }, async ($, on) => {
-    const w = world(on, { run: revParse(() => A), listAgents: true })
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    await $.turn.complete(turnInput('agent-1', `[[eval v=1 tier=T1 sha=${A} total=63 pass=63 fail=0 result=none]]`))
-    expect(w.spawns).toHaveLength(1) // $1.50 + $1.00 > $2.00
-  })
-
-  test('5E: the defaults run no eval at all (autoEval off, no evalCommand)', { options: { autoDebrief: false } }, async ($, on) => {
-    const w = world(on, { run: revParse(() => A), listAgents: true })
+  test('after a consistent verdict with the options on, no eval agent is started', { options: { ...EVAL, gateMap: '{"prettier":"npx prettier --check {files}"}' } }, async ($, on) => {
+    const BRIEF = `${SCRATCH}/briefs/T-4.brief.md`
+    const HEADER = '[[brief v=1 task=T-4 subtask=main purpose=build tier=standard model=sonnet scope=a/** forbid=b/** gate=prettier budget=3-attempts report=chassis.report.v1]]'
+    const REPORT = '[[report v=1 task=T-4 subtask=main branch=agent/frontend/T-4 pr=none sha=1234abcd gate=pass files=a/x.ts]]'
+    const FULL = '1234abcd'.padEnd(40, '0')
+    const MB = 'b'.repeat(40)
+    const run = (argv: string[]): RunAnswer | undefined => {
+      if (argv[0] === 'npx') return { exitCode: 0, stdout: '' }
+      const last = argv[argv.length - 1] ?? ''
+      if (argv[3] === 'rev-parse' && (last.endsWith('^{commit}') || last === 'HEAD' || last.startsWith('refs/'))) return { exitCode: 0, stdout: `${FULL}\n` }
+      if (argv[3] === 'rev-parse' && last === 'origin/main') return { exitCode: 0, stdout: `${MB}\n` }
+      if (argv[3] === 'merge-base' && argv[4] !== '--is-ancestor') return { exitCode: 0, stdout: `${MB}\n` }
+      if (argv[3] === 'diff') return { exitCode: 0, stdout: 'A\ta/x.ts\n' }
+      return undefined
+    }
+    const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run, agentId: 'agent-4', listAgents: true })
+    await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
+    await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT))
+    expect(records(w, 'T-4')[0]).toMatchObject({ verdict: 'consistent' })
     await $.turn.complete(mainTurn())
     await w.clock.advance(30 * MIN)
-    expect(w.spawns).toHaveLength(0)
-    expect(w.runs).toHaveLength(0)
-  })
-
-  test('5E: autoEval on with no evalCommand: still nothing', { options: { autoDebrief: false, autoEval: true } }, async ($, on) => {
-    const w = world(on, { run: revParse(() => A), listAgents: true })
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(30 * MIN)
-    expect(w.spawns).toHaveLength(0)
-    expect(w.runs).toHaveLength(0)
-  })
-
-  test('5B: the repo file turns the eval on with its own command', { options: { autoDebrief: false } }, async ($, on) => {
-    const w = world(on, { files: { [`${ROOT}/.chassis-delegation.json`]: '{"autoEval":true,"evalCommand":"make eval"}' }, run: revParse(() => A), listAgents: true })
-    await $.session.start(sessionStart)
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    expect(w.spawns).toHaveLength(1)
-    expect(String(w.spawns[0]?.prompt)).toContain(`Run \`make eval\` once in ${ROOT}`)
-  })
-
-  test('autoEval off: no rev-parse, no runner', { options: { autoDebrief: false, autoEval: false, evalCommand: 'npm run eval' } }, async ($, on) => {
-    const w = world(on, { run: revParse(() => A), listAgents: true })
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(30 * MIN)
-    expect(w.spawns).toHaveLength(0)
-    expect(w.runs).toHaveLength(0)
+    expect(w.spawns).toHaveLength(1) // the worker alone
+    expect(w.spawns.some(s => String(s.description).includes('eval'))).toBe(false)
+    expect(w.store.has('delegation.eval.inflight')).toBe(false)
   })
 })
 

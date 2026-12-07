@@ -86,14 +86,6 @@ const DEFAULT_BRIEF = `${ROOT}/.delegation/briefs/BE-101.brief.md`
 const BC = `${HOME}/.claude/harness/breadcrumbs/sess-1.jsonl`
 const DONE = `${HOME}/.claude/harness/breadcrumbs/sess-1.done`
 const crumbs = (n: number) => Array.from({ length: n }, (_, i) => `{"ts":${i},"kind":"correction","detail":"x"}`).join('\n') + '\n'
-const A = 'a'.repeat(40)
-const revParse = (argv: string[]): RunAnswer | undefined => (argv[3] === 'rev-parse' ? { exitCode: 0, stdout: `${A}\n` } : undefined)
-const evalWorld = (on: unknown) => world(on as never, { run: revParse, listAgents: true })
-const evalOn = async ($: Tester, command = 'npm run eval') => {
-  await set($, 'evalCommand', command)
-  await set($, 'autoEval', 'on')
-}
-const cleanT1 = `[[eval v=1 tier=T1 sha=${A} total=63 pass=63 fail=0 result=none]]`
 
 // ---- the brain -------------------------------------------------------------------------
 const FABLE = 'claude-fable-5-1'
@@ -703,86 +695,6 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     expect(await status($)).toContain('post findings: ask → owner/mod')
     await set($, 'postFindings', 'off')
     expect(await status($)).toContain('post findings: off → owner/mod')
-  })
-
-  // ---- Evals ----
-  test('autoEval: on runs the eval command once main moves and you are idle', async ($, on) => {
-    const w = evalWorld(on)
-    await $.session.start(sessionStart)
-    await set($, 'evalCommand', 'npm run eval')
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    expect(w.spawns).toHaveLength(0)
-    await set($, 'autoEval', 'on')
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    expect(w.spawns).toHaveLength(1)
-    expect(w.spawns[0]).toMatchObject({ description: '🔵 eval T1' })
-  })
-
-  test('evalIdleMinutes: 30 waits 30 quiet minutes (the built-in 10)', async ($, on) => {
-    const w = evalWorld(on)
-    await $.session.start(sessionStart)
-    await evalOn($)
-    await set($, 'evalIdleMinutes', '30')
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    expect(w.spawns).toHaveLength(0)
-    await w.clock.advance(20 * MIN)
-    expect(w.spawns).toHaveLength(1)
-  })
-
-  test('evalCommand: the command is what the eval runner is told to run', async ($, on) => {
-    const w = evalWorld(on)
-    await $.session.start(sessionStart)
-    await evalOn($, 'make eval')
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    expect(String(w.spawns[0]?.prompt)).toContain(`Run \`make eval\` once in ${ROOT}`)
-  })
-
-  const live = async ($: Tester, w: W, extra: [string, string][] = []) => {
-    await $.session.start(sessionStart)
-    await evalOn($)
-    for (const [f, v] of extra) await set($, f, v)
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    await $.turn.complete(turnInput('agent-1', cleanT1))
-  }
-
-  test('evalLive: on runs the real-world test after a clean first check', async ($, on) => {
-    const w = evalWorld(on)
-    await live($, w, [['evalLiveCommand', './scripts/live.sh'], ['evalLive', 'on']])
-    expect(w.spawns).toHaveLength(2)
-    expect(w.spawns[1]).toMatchObject({ description: '🔵 eval T2' })
-  })
-
-  test('evalLiveCommand: the command is what the real-world runner is told to run', async ($, on) => {
-    const w = evalWorld(on)
-    await live($, w, [['evalLive', 'on'], ['evalLiveCommand', './scripts/live-run.sh --all']])
-    expect(String(w.spawns[1]?.prompt)).toContain('Run `./scripts/live-run.sh --all` once in')
-  })
-
-  test('evalLiveMaxUsd: 3 is the most the real-world runner is told it may spend', async ($, on) => {
-    const w = evalWorld(on)
-    await live($, w, [['evalLive', 'on'], ['evalLiveCommand', './scripts/live.sh'], ['evalLiveMaxUsd', '3']])
-    expect(String(w.spawns[1]?.prompt)).toContain('at most $3.00')
-  })
-
-  test('sessionUsdCap: $2 holds the real-world test back when the session would pass it', async ($, on) => {
-    const w = evalWorld(on)
-    await live($, w, [['evalLive', 'on'], ['evalLiveCommand', './scripts/live.sh'], ['sessionUsdCap', '2']])
-    expect(w.spawns).toHaveLength(1) // $1.50 so far + $1.00 > $2.00
-  })
-
-  test('evalAgent: Explore is the agent type that runs the eval', async ($, on) => {
-    const w = evalWorld(on)
-    await $.session.start(sessionStart)
-    await evalOn($)
-    await set($, 'evalAgent', 'Explore')
-    await $.turn.complete(mainTurn())
-    await w.clock.advance(10 * MIN)
-    expect(typeOf(w.spawns[0])).toBe('Explore')
   })
 
   // ---- Guards and nudges for the brain ----

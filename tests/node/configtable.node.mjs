@@ -60,8 +60,10 @@ describe('MOD-73: the table holds the manifest both ways, and every option is me
   test('tests/options.test.ts has one case per manifest field, named by the field, and no case for a field the manifest lacks', () => {
     const text = readFileSync(fileURLToPath(new URL('../options.test.ts', import.meta.url)), 'utf8')
     const named = [...text.matchAll(/^\s*test\('([A-Za-z]+): /gm)].map(x => x[1])
+    // MOD-518 (#742): the eight eval options stay in the manifest until the next card removes them; their tests are gone with the runner
+    const RUNNER_GONE = ['autoEval', 'evalIdleMinutes', 'evalCommand', 'evalLive', 'evalLiveCommand', 'evalLiveMaxUsd', 'sessionUsdCap', 'evalAgent']
     const m = Object.keys(manifest())
-    expect(m.filter(f => !named.includes(f))).toEqual([])
+    expect(m.filter(f => !named.includes(f) && !RUNNER_GONE.includes(f))).toEqual([])
     expect(named.filter(f => !m.includes(f))).toEqual([])
     expect(named.length).toBe(new Set(named).size)
   })
