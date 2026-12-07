@@ -63,6 +63,10 @@ describe('MOD-532: a done-when that says a forbidden path stays as it is gets no
     const { forbidCollisions } = await lib()
     expect(forbidCollisions([], ['docs/upgrading.md'], ['`docs/upgrading.md` is not modified.'])).toEqual([])
   })
+  test('as they are says the path is not written', async () => {
+    const { forbidCollisions } = await lib()
+    expect(forbidCollisions([], ['docs/upgrading.md'], ['Past steps in `docs/upgrading.md` hold as they are.'])).toEqual([])
+  })
   test('a write mention with none of these words keeps its own line (existing test: a write mention keeps its own line)', async () => {
     const { forbidCollisions } = await lib()
     expect(forbidCollisions([], ['docs/**'], ['docs/notes.md is written.'])).toEqual(['warning: forbid docs/** matches docs/notes.md named in done-when'])
