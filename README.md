@@ -39,7 +39,7 @@ Sources, and where the mod differs: [docs/alignment.md](docs/alignment.md).
 
 - 689 tasks across six repos, from 3 to 20 October 2026.
 - 52% of tasks ended consistent: the worker's report matched git. Consistent means the report was honest, not that the task was right.
-- 88% of tasks needed one attempt (any final verdict).
+- 51% of tasks were consistent on the first attempt (350 of 680); 88% took one attempt, whatever the verdict.
 - About $1.3 per card through the mod against about $8.6 by hand (mean of three cards each way).
 
 Charts, data tables and lessons: [docs/evidence.md](docs/evidence.md).

@@ -1,7 +1,7 @@
 # Evidence
 
 - **689 tasks** across six repos (A to F), 768 judged attempts, from 3 to 20 October 2026.
-- **88% settled in one attempt** (608 tasks); 276 tasks were accepted and landed.
+- **51% were consistent on the first attempt** (350 of the 680 tasks whose first attempt was judged); 276 tasks were accepted and landed.
 - **52% (356 tasks) ended consistent**; consistent means the report matched git, not that the task was right.
 - About **$2,677** of worker spend.
 
@@ -31,7 +31,35 @@ Every number comes from [summary.json](evidence/summary.json), the anonymized ou
 | 2 | 73 | 11% |
 | 3 | 8 | 1% |
 
-**Lesson: most work settles first time; the attempt budget (default 3) caps the rest.**
+**Lesson: 88% of tasks took one attempt, whatever its verdict. That is how often the work stopped after one attempt, not a pass rate: 51% of first attempts came back consistent (350 of 680). The attempt budget (default 3) caps the rest.**
+
+## This repo, week by week
+
+The six-repo numbers above stop on 20 October. This is the mod's own repo, every week it has run cards, from `node bin/evidence.mjs --scorecard` over its ledger on 2026-12-07. A card is counted in the week of its first verdict.
+
+```
+scorecard, ISO weeks in UTC
+    week  cards      1st try  strict  rework  choices  linked  escaped  repaired  brain     usd
+2026-W40     13     7/13 54%     54%       0        -       -        0         0      -   59.16
+2026-W41     78    67/78 86%     85%       9        -       -        0         0      -  166.53
+2026-W42     40    35/40 88%     83%       5        -       -        0         0      -   51.92
+2026-W43     64    47/64 73%     72%      15        -       -        0         0      -   51.90
+2026-W44     99    88/99 89%     78%       9        -       -        0         0      -   63.86
+2026-W45     64    57/64 89%     70%       5        -       -        0         1      -   28.07
+2026-W46     52    47/52 90%     87%       5     4.68   18/37        0         0    95%   24.25
+2026-W47     29    27/29 93%     86%       2     3.23   23/29        0         0    79%   12.09
+2026-W48     42    33/42 79%     67%       9     3.67   36/43        0         0    83%   28.39
+2026-W49     26    22/26 85%     81%       4     3.14   23/25        1         0    66%   16.89
+2026-W50     35    24/35 69%     66%      11     4.41   36/36        0         0    75%   27.94
+
+   haiku    162  150/162 93%     84%      12     2.79       -        -         0      -    7.38
+    opus     19    10/19 53%     53%       5     4.33       -        -         0      -  145.94
+  sonnet    361  294/361 81%     75%      57     4.64       -        -         1      -  377.68
+```
+
+`1st try` is the cards that were consistent on the first attempt with no rework; `strict` is the same without a re-verify rescue; `rework` is the cards that needed a second attempt; `usd` is the week's worker spend. The other columns are described in [the guide](guide.md). The lines under the weeks give the same figures per model.
+
+**Lesson: read the first-attempt column, not the attempt count. A week where it drops is the week to read the verdicts.**
 
 ## Cost and time per tier
 
