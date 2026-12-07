@@ -3,6 +3,7 @@
 // what `/delegation work` prints. No I/O, no clock: the caller reads the issues and the time.
 
 import { attemptOf } from './attempts'
+import { closedByHand } from './statusmap'
 import type { Tier } from './tier'
 import type { Scheme } from './live'
 
@@ -119,7 +120,7 @@ export function workModel(i: { issues: readonly WorkIssue[]; cards: readonly Wor
     const id = r.task.split(/[ /]/)[0] ?? ''
     if (!liveOf.has(id)) liveOf.set(id, r)
   }
-  const isDone = (c: WorkCard): boolean => c.status === 'merged' || c.status === 'landed' || i.done.has(c.id)
+  const isDone = (c: WorkCard): boolean => c.status === 'merged' || c.status === 'landed' || closedByHand(c.status) || i.done.has(c.id)
 
   // rule 3: each card is placed once; a bound card is the leaf of its issue
   const bound = new Map<number, WorkCard>()
@@ -538,7 +539,7 @@ export function workActivity(rows: readonly Record<string, unknown>[], card: str
     if (kind === 'verify' && typeof r.verdict === 'string' && num(r.verdictAt)) add(`${BY_HAND}${r.verdict}`, r.verdictAt, i)
     if (kind === 'review' && typeof r.verdict === 'string' && num(r.verdictAt)) add(`Review: ${r.verdict}`, r.verdictAt, i)
     if (kind === 'amend' && num(r.at)) add('Scope amended', r.at, i)
-    if (kind === 'accept' && num(r.at)) add('Accepted', r.at, i)
+    if (kind === 'accept' && num(r.at)) add(r.how === 'set-aside' ? 'Set aside' : 'Accepted', r.at, i)
     if (kind === 'merged' && num(r.at)) add('Merged', r.at, i)
   })
   return found

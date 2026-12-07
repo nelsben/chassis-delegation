@@ -190,6 +190,12 @@ describe('MOD-353: the card rules', () => {
     expect(find(m, '#35').state).toBe('done')
   })
 
+  test('MOD-559: a card whose status is accepted or set-aside is a done leaf', async () => {
+    const m = await model({ cards: [{ id: 'MOD-972', issue: 34, status: 'accepted' }, { id: 'MOD-973', issue: 35, status: 'set-aside' }], live: [] })
+    expect(find(m, '#34').state).toBe('done')
+    expect(find(m, '#35').state).toBe('done')
+  })
+
   test('a live row matches its card by the task cut at its first space or slash', async () => {
     const m = await model({ live: [{ task: 'MOD-902/fix', kind: 'live', model: 'sonnet', state: 'live 1m', attempt: '1/2' }] })
     expect(find(m, '#14')).toMatchObject({ state: 'working', running: '1m' })

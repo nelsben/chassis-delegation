@@ -117,6 +117,19 @@ describe('MOD-328: cardFromFields writes a blocked card', () => {
     expect(b.notes).toEqual(['note: blockedBy OPS-13 already merged; not a blocker', 'note: blockedBy OPS-12 already merged; not a blocker'])
   })
 
+  test('MOD-559: a blocker whose card is accepted or set-aside (not in done) is dropped with a note that says how it ended', async () => {
+    const { cardFromFields } = await import('../../hooks/lib/card.ts')
+    const board = [{ id: 'OPS-12', status: 'accepted' }, { id: 'OPS-13', status: 'set-aside' }]
+    const a = cardFromFields(input({ blockedBy: ['OPS-12'] }), ctx({ board }))
+    expect('error' in a).toBe(false)
+    expect(a.text).toContain('\nstatus: queued\n')
+    expect(a.text.includes('blocked_by')).toBe(false)
+    expect(a.notes).toEqual(['note: blockedBy OPS-12 already accepted; not a blocker'])
+    const b = cardFromFields(input({ blockedBy: ['OPS-13'] }), ctx({ board }))
+    expect('error' in b).toBe(false)
+    expect(b.notes).toEqual(['note: blockedBy OPS-13 already set aside; not a blocker'])
+  })
+
   test('the card tool schema describes blockedBy', async () => {
     const { CARD_TOOL } = await import('../../hooks/lib/card.ts')
     expect(CARD_TOOL.inputSchema.properties.blockedBy.description).toBe('task ids or issue numbers this card waits on; the card is written blocked, with no brief or worktree, until they merge')

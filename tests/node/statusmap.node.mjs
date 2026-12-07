@@ -116,3 +116,14 @@ describe('MOD-558: accepted and set-aside are words of the mod', () => {
     expect(unknownStatusNote(['accepted', 'set-aside'])).toBe(undefined)
   })
 })
+
+describe('MOD-559: closedByHand', () => {
+  test('closedByHand is true for accepted and set-aside and false for merged, queued and no status', async () => {
+    const { closedByHand } = await S()
+    expect(closedByHand('accepted')).toBe(true)
+    expect(closedByHand('set-aside')).toBe(true)
+    expect(closedByHand('merged')).toBe(false)
+    expect(closedByHand('queued')).toBe(false)
+    expect(closedByHand(undefined)).toBe(false)
+  })
+})

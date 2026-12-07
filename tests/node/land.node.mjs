@@ -67,6 +67,11 @@ describe('MOD-190: open cards, parent hint, slug file', () => {
     const cards = [1, 2, 3, 4].map(n => ({ id: `A-${n}`, title: `t${n}`, status: n === 1 ? 'merged' : 'queued', parent: undefined, scope: [] }))
     expect(openCards(cards, done).map(c => c.id)).toEqual(['A-4'])
   })
+  test('MOD-559: openCards leaves out a card closed by hand (accepted or set-aside), whatever the ledger says', async () => {
+    const { openCards } = await lib()
+    const cards = ['accepted', 'set-aside', 'queued', 'merged', 'parked'].map((status, n) => ({ id: `A-${n + 1}`, title: `t${n}`, status, parent: undefined, scope: [] }))
+    expect(openCards(cards, new Set()).map(c => c.id)).toEqual(['A-3'])
+  })
   test('doneTasks counts an accept row whose how is set-aside', async () => {
     const { doneTasks } = await lib()
     expect([...doneTasks([{ task: 'A-2', kind: 'accept', how: 'set-aside' }, { task: 'A-4', kind: 'spawn' }])]).toEqual(['A-2'])
