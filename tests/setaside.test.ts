@@ -116,4 +116,12 @@ describe('MOD-557: /delegation setaside and the ledger path', () => {
     expect(await run($, 'accept NOPE-9 x')).toBe('/delegation accept: no attempts recorded for NOPE-9; nothing changed')
     expect(acceptRows(w)).toHaveLength(0)
   })
+
+  test('(7) accept --owed does not read the ledger: an owed row with no store record and a passed verdict in the ledger appends no accept row', { options: { ...GM } }, async ($, on) => {
+    const w = await owedAttempt($, on)
+    w.store.delete(`delegation.tasks.T-4@${ROOT}`)
+    w.files.set(LEDGER, ledgerText([judged('T-4')]))
+    expect(await run($, 'accept --owed')).toBe('/delegation accept --owed: retired 0 owed rows')
+    expect(acceptRows(w)).toHaveLength(0)
+  })
 })

@@ -3715,12 +3715,12 @@ async function retireCheck($: Host, label: string, t: number, force = false, car
 }
 
 /** One id of `/delegation accept` (MOD-557: and of `setaside`, `how` set-aside, the note its reason): records it on the task's last attempt and retires its owed row; with no record in the store, closes a passed task from the ledger. One line; changed says whether a row was retired. */
-async function acceptOne($: Host, id: string, note: string, how: 'accepted' | 'set-aside' = 'accepted'): Promise<{ line: string; changed: boolean }> {
+async function acceptOne($: Host, id: string, note: string, how: 'accepted' | 'set-aside' = 'accepted', fromLedger = true): Promise<{ line: string; changed: boolean }> {
   const { task, subtask } = splitLabel(id)
   const cmd = how === 'accepted' ? 'accept' : 'setaside'
   const records = await loadAttempts($, task)
   const last = attemptsFor(records, subtask).at(-1)
-  const found = last ? undefined : closeFromLedger((await ledgerAt($, (await $.session.root()).replace(/\/+$/, ''))).rows, task)
+  const found = last || !fromLedger ? undefined : closeFromLedger((await ledgerAt($, (await $.session.root()).replace(/\/+$/, ''))).rows, task)
   if (!last && !(found && 'rec' in found)) return { line: found ? `/delegation ${cmd}: ${id} already closed in the ledger (${found.state}); nothing changed` : `/delegation ${cmd}: no attempts recorded for ${id}; nothing changed`, changed: false }
   if (last?.retired) return { line: `/delegation ${cmd}: ${id} already retired (${last.retired}); nothing changed`, changed: false }
   const rec = last ?? (found as { rec: Pick<AttemptRecord, 'task' | 'subtask' | 'attempt' | 'sha'> }).rec
@@ -3757,7 +3757,7 @@ async function acceptTask($: Host, rest: string): Promise<string> {
     const live = await liveState($)
     const busy = new Set([...live.workers.map(w => w.label), ...live.pending.map(p => p.task)])
     const done: string[] = []
-    for (const r of owedRowsFrom(recent, busy)) if ((await acceptOne($, r.task, note)).changed) done.push(r.task)
+    for (const r of owedRowsFrom(recent, busy)) if ((await acceptOne($, r.task, note, 'accepted', false)).changed) done.push(r.task)
     return `/delegation accept --owed: retired ${done.length} owed row${done.length === 1 ? '' : 's'}${done.length ? ` (${done.join(', ')})` : ''}${note ? `: ${note}` : ''}`
   }
   let n = 0
