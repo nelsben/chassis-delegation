@@ -53,6 +53,17 @@ Under `### Fixed` in `## Unreleased`:
 - No existing test is deleted, weakened or inverted except the one string of the `GH-20` test named above.
 - The verifier's rule is not changed: no file under `hooks/lib/` and not `hooks/register.ts`.
 
+## Testing
+
+- Planned: tests/node/redrule.node.mjs: hooks/templates/brief.md no longer says a resume or respawn writes a NEW file with the next number
+- Red test: failed before the change (.delegation/MOD-538/red-2.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2530 pass, 0 fail, 1290 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2403 pass, 0 fail, Ran 2403 tests across 131 files. [90.26s] · 1.5 min · verify pass reused at merge
+- Test files changed: 2 (tests/node/redrule.node.mjs, tests/node/templates.node.mjs); tests added: 3
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): read the diff at 865320b. Five files. The brief's red-evidence sentence and the review template's added sentence are the card's text word for word; one changelog line under Fixed; a new node test of the two sentences. Attempt 1 handed back gate=fail because an existing test (GH-20 in tests/node/templates.node.mjs) pinned the old words `NEW file`; the card had said to stop and ask in that case, the amend was granted, and attempt 2 changed that one wanted string and the test's name. The review confirmed all 12 rows. Gates green: validate, node 2530, typecheck, engine 2403. An older merged card under docs/cards still quotes the old sentence; it is a record of that card and is left as it is.
