@@ -31,9 +31,13 @@ const go = async ($: Parameters<NonNullable<Parameters<typeof test>[2]>>[0], on:
 
 describe('MOD-537: a merge run by a helper agent is recorded like the brain\'s own', () => {
   test('gh pr merge of a task\'s branch run by an agent with no spawn record writes an accept row with by agent', async ($, on) => {
-    const w = await go($, on, MERGE, 'helper-1')
+    const owedRow = { task: 'T-1', attempt: 1, verdict: 'consistent', line: 'chassis-delegation: T-1 consistent', at: NOW - 300_000, owed: 'T-1: merge it' }
+    const w = await go($, on, MERGE, 'helper-1', { 'delegation.recent.sess-1': [owedRow] })
     expect(accepts(w)).toHaveLength(1)
     expect(accepts(w)[0]).toMatchObject({ task: 'T-1', subtask: 'main', attempt: 1, how: 'merged', route: 'hand', by: 'agent', byAgent: 'helper-1' })
+    const recent = w.store.get('delegation.recent.sess-1') as Record<string, unknown>[]
+    expect(recent).toHaveLength(1)
+    expect(recent[0]).not.toHaveProperty('owed')
     const rec = (w.store.get(TASKS('T-1')) as Record<string, unknown>[])[0]
     expect(rec?.retired).toBe('merged')
   })
