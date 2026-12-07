@@ -440,7 +440,7 @@ describe('MOD-15: work keeps moving without the person', () => {
     expect(queueOf(w).map(q => q.task)).toEqual([queued])
   }
 
-  test('a consistent hand-back wakes the brain once: one prompt.submit holding the verdict row and next=accept, never asUser', { options: { ...GM, wakeOnVerdict: true } }, async ($, on) => {
+  test('a consistent hand-back wakes the brain once: one prompt.submit holding the verdict row and next=accept, never asUser', { options: { review: 'on-frontier', ...GM, wakeOnVerdict: true } }, async ($, on) => {
     const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: nativeRun({ gate: 0 }), agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
     expect(w.submitted).toEqual([])

@@ -11,7 +11,7 @@ describe('MOD-19: the verdict says what it checked (verified became consistent; 
   const delegationCmd = (args: string) => ({ command: 'delegation', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } }) as never
   const ledgerOf = (w: { files: Map<string, string> }) => (w.files.get(`${ROOT}/.delegation/ledger.jsonl`) ?? '').trim().split('\n').filter(Boolean).map(l => JSON.parse(l) as Record<string, unknown>)
 
-  test('a report whose every claim holds: the long row, the one-line row, the record and the ledger line all say consistent', { options: { verdictVerbosity: 'full', ...GM } }, async ($, on) => {
+  test('a report whose every claim holds: the long row, the one-line row, the record and the ledger line all say consistent', { options: { review: 'on-frontier', verdictVerbosity: 'full', ...GM } }, async ($, on) => {
     const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: nativeRun({ gate: 0 }), agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT('1234abcd')))
@@ -22,7 +22,7 @@ describe('MOD-19: the verdict says what it checked (verified became consistent; 
     expect(ledgerOf(w).at(-1)).toMatchObject({ task: 'T-4', attempt: 1, verdict: 'consistent', next: 'accept' })
   })
 
-  test('the one-line row reads consistent and still says next=accept; the brain is woken with it', { options: { ...GM, wakeOnVerdict: true } }, async ($, on) => {
+  test('the one-line row reads consistent and still says next=accept; the brain is woken with it', { options: { review: 'on-frontier', ...GM, wakeOnVerdict: true } }, async ($, on) => {
     const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: nativeRun({ gate: 0 }), agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT('1234abcd')))

@@ -65,7 +65,7 @@ describe('MOD-21: an optional reviewer stage after a consistent verdict', () => 
     expect(call2.prompt).not.toContain('output folder')
   })
 
-  test('review off in the repo file (MOD-166: the default is on-frontier): a consistent hand-back says next=accept and prints no spawn block', { options: FULL }, async ($, on) => {
+  test('review off in the repo file (MOD-166: the default is on): a consistent hand-back says next=accept and prints no spawn block', { options: FULL }, async ($, on) => {
     const w = await handBack($, on, { files: { [`${ROOT}/.chassis-delegation.json`]: '{"review":"off"}' } })
     expect(delivered(w)).toContain('chassis-delegation: verdict=consistent task=T-4 attempt=1/2 usd=~0.00 model=claude-sonnet-5-5 next=accept')
     expect(delivered(w)).not.toContain('spawn: Agent')

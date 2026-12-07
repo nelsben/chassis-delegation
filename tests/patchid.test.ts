@@ -62,7 +62,7 @@ describe('MOD-534: a verdict records the patch id of the judged commit', () => {
     ['the patch command fails', { patch: null }],
     ['the patch command prints nothing', { patch: { exitCode: 0, stdout: '' } }],
   ] as [string, Answers][]) {
-    test(`(a/f) ${name}: the row is written with no patchId key, the verdict and next as before`, { options: { ...GM } }, async ($, on) => {
+    test(`(a/f) ${name}: the row is written with no patchId key, the verdict and next as before`, { options: { review: 'on-frontier', ...GM } }, async ($, on) => {
       const w = await handBack($, on, a)
       const row = verdictRow(w)
       expect(row.verdict).toBe('consistent')
@@ -74,7 +74,7 @@ describe('MOD-534: a verdict records the patch id of the judged commit', () => {
     })
   }
 
-  test('(a) a command the host cuts off (the call rejects) leaves the field off and the verdict as it is', { options: { ...GM } }, async ($, on) => {
+  test('(a) a command the host cuts off (the call rejects) leaves the field off and the verdict as it is', { options: { review: 'on-frontier', ...GM } }, async ($, on) => {
     const base = runWith({})
     const w = world(on, {
       files: { [BRIEF]: HEADER + '\nbody' },

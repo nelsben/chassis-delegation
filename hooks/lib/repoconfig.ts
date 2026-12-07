@@ -134,7 +134,7 @@ export type RepoConfig = {
   finishSkip?: string[]
   /** MOD-544: names of behaviours that are shipped but on in this repo only (see early.ts). */
   early?: string[]
-  /** MOD-21: a read-only reviewer after a consistent verdict (off | on | on-frontier); default on-frontier. */
+  /** MOD-21: a read-only reviewer after a consistent verdict (off | on | on-frontier); default on. */
   review?: ReviewMode
   /** MOD-21: the tier the reviewer runs at; unset = one below the worker's. */
   reviewTier?: Tier
@@ -724,7 +724,7 @@ export function mergeConfig(repo: RepoConfig, settings: RepoConfig, user: RepoCo
     pauseCap: pick('pauseCap', 3),
     finishSkip: [...pick('finishSkip', [])],
     early: [...pick('early', [])],
-    review: pick('review', 'on-frontier'),
+    review: pick('review', 'on'),
     reviewTier: settings.reviewTier ?? user.reviewTier ?? repo.reviewTier ?? '',
     reviewSpawn: pick('reviewSpawn', 'brain'),
     workerSpawn: pick('workerSpawn', 'brain'),

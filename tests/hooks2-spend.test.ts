@@ -239,7 +239,7 @@ describe('GH-104: spend guards', () => {
     expect(records(w, 'OPS-1').at(-1)).toMatchObject({ retired: 'accepted', accepted: { note: 'landed by hand' } })
   })
 
-  test('(b) /dispatch --verify <sha> runs the verifier on the branch head with a synthetic report, no spawn; the work-present attempt takes the verdict', { options: { verdictVerbosity: 'full', ...GM } }, async ($, on) => {
+  test('(b) /dispatch --verify <sha> runs the verifier on the branch head with a synthetic report, no spawn; the work-present attempt takes the verdict', { options: { review: 'on-frontier', verdictVerbosity: 'full', ...GM } }, async ($, on) => {
     const w = world(on, { files: files(), dirs, run: worker({ gate: 0 }), agentId: 'agent-4' })
     await $.session.start(sessionStart)
     await $.agent.spawn(spawnInput({ prompt: PROMPT, cwd: WT }))
