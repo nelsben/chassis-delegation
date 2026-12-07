@@ -436,6 +436,13 @@ Give `repo` as the absolute path of another git checkout (`~` expanded) on the `
 - **The allowlist** takes the same git forms with `-C` set to that path, for that task only; the guard holds its
   `main` and `master`. Boards show the repo folder beside the task.
 
+The merge tool (`/delegation merge <ID>`, `--finish`) follows such a task into its repo. Prepare and finish run in that
+clone: its worktree is listed there, its `origin` names the PR block's owner and name, and its target branch, gate map,
+merge style, leftover paths and merge-check map are read from its own config. The block's push and `gh pr create` lines
+carry that clone's worktree and remote. The issue steps run only when that clone's `origin` is the session's repo. The
+attempt records, the prepared-merge record, the `.delegation/<ID>/` files and the ledger's `merged` row stay with the
+session; the row's `root` is the task's repo path. A repo with no config gets the defaults for those settings.
+
 A relative path, the session's own repo, a folder with no `.git` or unsafe characters are refused in one line.
 `--replay` is not supported here. `/delegation setup <path>` and `/delegation init <path>` (the tools' `path`) check
 and scaffold that checkout, write nothing in the session root, never overwrite, and end with

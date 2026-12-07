@@ -60,6 +60,8 @@ It refuses in one line, running nothing, when:
 
 The target branch is the one `baseRef` names (`work` or `origin/work`, when origin has that branch), else the default branch (`main`). A `baseRef` that is a sha or a tag is not a branch: merge targets the default branch and prints one line saying so. Below, `origin/main` and `main` mean that target.
 
+A task dispatched into another repo is prepared and finished there, with that repo's own config; see [Delegating into another repo](contracts.md#delegating-into-another-repo).
+
 Checklist, in print order:
 
 0. If the card names a [merge check](#merge-checks), it runs first, before anything is rebased.

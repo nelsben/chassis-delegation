@@ -6,6 +6,7 @@ import { test } from './harness'
 import { world, sessionStart, usage, sleepMs, ROOT, NOW, type RunAnswer } from './harness'
 import { isRemoteArgv } from '../hooks/lib/allow'
 import { cardDiff, labelIsMerged, markMerged, parseMergeArgs, prBody, readsMerged } from '../hooks/lib/mergecmd'
+import { scopedId } from '../hooks/lib/taskkeys'
 
 const ID = 'MOD-1'
 const WT = `${ROOT}-${ID}`
@@ -934,5 +935,34 @@ describe('MOD-372: the merge of a spike card', () => {
     expect(out).toContain('  - Q1 has no section')
     expect(blockOf(out)).toEqual([])
     expect(w.runs.map(r => r.argv.join(' '))).not.toContain(`claude plugin validate ${WT}`)
+  })
+})
+
+// MOD-545: a task dispatched into another local clone is prepared there; the block names that clone's worktree and remote
+describe('MOD-545: the merge tool follows a task into its own repo', () => {
+  const OTHER_REPO = '/other-repo'
+  const OTHER_WT = `${OTHER_REPO}-${ID}`
+  const OTHER_PORCELAIN = [`worktree ${OTHER_REPO}`, 'HEAD 2222222222222222222222222222222222222222', 'branch refs/heads/main', '', `worktree ${OTHER_WT}`, `HEAD ${HEAD}`, `branch refs/heads/${BRANCH}`, ''].join('\n')
+  const otherHappy = (): Answers => argv => {
+    if (is(argv, 'git', '-C', OTHER_REPO, 'worktree', 'list', '--porcelain')) return { exitCode: 0, stdout: OTHER_PORCELAIN }
+    if (is(argv, 'git', '-C', OTHER_REPO, 'rev-parse', '--abbrev-ref', 'HEAD')) return { exitCode: 0, stdout: 'main\n' }
+    if (is(argv, 'git', '-C', OTHER_REPO, 'status', '--porcelain')) return { exitCode: 0, stdout: '' }
+    if (is(argv, 'git', '-C', OTHER_REPO, 'remote', 'get-url', 'origin')) return { exitCode: 0, stdout: 'git@github.com:acme/other-app.git\n' }
+    if (is(argv, 'git', '-C', OTHER_WT, 'status', '--porcelain')) return { exitCode: 0, stdout: '' }
+    if (is(argv, 'git', '-C', OTHER_WT, 'rev-parse', 'HEAD')) return { exitCode: 0, stdout: `${HEAD}\n` }
+    return undefined
+  }
+
+  test('red: a merge for a task whose worktree is in another clone prints the block with that clone\'s worktree path and remote', async ($, on) => {
+    const otherFiles = { ...files(), [`${OTHER_REPO}/.chassis-delegation.json`]: REPO_FILE, [`${OTHER_REPO}/docs/cards/${CARD_NAME}`]: CARD }
+    const otherStore = { ...store, [`delegation.taskRepo.${scopedId(ID, ROOT)}`]: OTHER_REPO }
+    const w = world(on, { files: otherFiles, dirs: { ...dirs, [`${OTHER_REPO}/docs/cards`]: [CARD_NAME] }, store: otherStore, run: otherHappy() })
+    await $.session.start(sessionStart)
+    const out = String((await $.command.run(mergeCmd(ID))).text)
+    const lines = blockOf(out)
+    expect(out).not.toContain('no worktree')
+    expect(lines).toContain(`git -C ${OTHER_WT} push -u origin ${BRANCH}`)
+    expect(lines.some(l => l.startsWith('gh pr create --repo acme/other-app '))).toBe(true)
+    expect(w.runs.length).toBeGreaterThan(0)
   })
 })
