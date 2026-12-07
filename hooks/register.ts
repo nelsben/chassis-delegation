@@ -4303,6 +4303,7 @@ async function mergeFinish($: Host, o: { root: string; repo: string; keptDir?: s
   const dropped = await run($, ['git', '-C', repo, 'branch', '-D', wt.branch], { cwd: repo, timeoutMs: 15000 })
   if (!dropped.ok || dropped.exitCode !== 0) notes.push(`note: the branch ${wt.branch} was not deleted: ${whyOf(dropped)}`)
   return finishRecord($, {
+    cards: keptDir ?? cardDirPath(repo, cardDir),
     root: repo, session: root, id, def, sha, branch: wt.branch, version, notes, cardIssue, cardParent, partial: cardPartial,
     header: `${id}: on origin/${def} at ${short}${sha === head ? '' : squashed ? ' (squash of the worktree head)' : ' (the rebased twin of the worktree head)'}; ${ignored ? 'root card kept (git-ignored), ' : cardRel ? 'root card removed, ' : ''}main pulled, worktree and branch removed`,
   })
@@ -4371,14 +4372,15 @@ async function mergeFinishGone($: Host, o: { root: string; repo: string; keptDir
     if (!dropped.ok || dropped.exitCode !== 0) notes.push(`note: the branch ${branch} was not deleted: ${whyOf(dropped)}`)
   }
   return finishRecord($, {
+    cards: keptDir ?? cardDirPath(repo, cardDir),
     root: repo, session: root, id, def, sha, branch, version: prep && prep.head === cand ? prep.version : undefined, notes, cardIssue, cardParent, partial: cardPartial,
     header: `${id}: on origin/${def} at ${short} (worktree already gone); card recorded`,
   })
 }
 
 /** MOD-309: the recording half of a finish, shared by the worktree path and the worktree-gone path: the attempt record, the merged row, the owed row, the merged list, the issue closes and the printed block. */
-async function finishRecord($: Host, o: { root: string; session: string; id: string; def: string; sha: string; branch: string; version: string | undefined; notes: string[]; cardIssue: number | undefined; cardParent: number | undefined; /** MOD-460 (#696) */ partial: boolean; header: string }): Promise<string> {
-  const { root, session, id, def, sha, branch, version, notes, cardIssue, cardParent, partial, header } = o
+async function finishRecord($: Host, o: { root: string; session: string; cards: string; id: string; def: string; sha: string; branch: string; version: string | undefined; notes: string[]; cardIssue: number | undefined; cardParent: number | undefined; /** MOD-460 (#696) */ partial: boolean; header: string }): Promise<string> {
+  const { root, session, cards, id, def, sha, branch, version, notes, cardIssue, cardParent, partial, header } = o
   // the record, the ledger row, this session's merged list
   const t = await now($)
   const sid = await sessionIdOf($)
@@ -4477,7 +4479,7 @@ async function finishRecord($: Host, o: { root: string; session: string; id: str
       closed.ancestors.push(await closeOne(a))
     }
   }
-  const releaseLines = await releaseBlocked($, root, id)
+  const releaseLines = await releaseBlocked($, cards, session, id)
   return [
     header,
     ...notes,
@@ -4496,15 +4498,14 @@ async function finishRecord($: Host, o: { root: string; session: string; id: str
 }
 
 /** MOD-329: the blocked cards waiting on `mergedId` are released (queued) or kept blocked by what is left; one line each. Never throws. */
-async function releaseBlocked($: Host, root: string, mergedId: string): Promise<string[]> {
+async function releaseBlocked($: Host, dir: string, session: string, mergedId: string): Promise<string[]> {
   try {
-    const dir = cardDirPath(root, cfg.cardDir)
     const board = await indexedCards($, dir)
     const cards = board.map(({ card: c }) => {
       const parent = issueRef(c.fields.parent)
       return { id: c.id, status: c.status, ...(parent !== undefined ? { parent } : {}), scope: c.scope, blockedBy: c.blockedBy }
     })
-    const done = doneTasks((await ledgerAt($, root)).rows)
+    const done = doneTasks((await ledgerAt($, session)).rows)
     const lines: string[] = []
     for (const step of releasePlan(mergedId, cards, done)) {
       const name = board.find(b => b.card.id === step.id)?.name
