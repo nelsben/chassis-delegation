@@ -142,6 +142,19 @@ Read first: in `hooks/register.ts`, `landingSweep`, `waitingAnswer`, `retireProb
 - The hand-back states the size of `hooks/register.ts` in bytes before and after.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/waitpass.node.mjs: the subject filter keeps a subject that holds the id as a whole word and drops one where a letter or digit touches it
+- Red test: failed before the change (.delegation/MOD-560/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2812 pass, 0 fail, 1574 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2701 pass, 0 fail, Ran 2701 tests across 150 files. [111.78s] · 1.9 min · verify pass reused at merge
+- Test files changed: 2 (tests/node/waitpass.node.mjs, tests/waitpass.test.ts); tests added: 18
+- Worker ran:
+  - a second `--confirm` run in the same fake-clock second -> it overwrites the same report file name; the card did not ask for a unique name, and I added no suffix
+  - could not run a live pass over this machine's real ledger (the engine harness answers git from memory)
+
 ## Review
 
 Brain review (Fable 5.2): one Sonnet attempt ($1.07), review 20 confirmed, 0 refuted, 3 unverifiable; gates at a3773b2: validate 0, node 2812, typecheck 0, engine 2701; hooks/register.ts 707,170 to 710,158 bytes (+2,988, over the card's aim of 2,500, under the ceiling); the sweep's per-task check is now `landOne`, shared with the pass; known limits: a second --confirm in the same second overwrites the report file, a long pass runs inside one command, the ledger is rewritten once per recorded row.
