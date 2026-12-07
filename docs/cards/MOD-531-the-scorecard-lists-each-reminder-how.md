@@ -81,6 +81,16 @@ This card's red test is a node test: run the node suite for the red run and agai
 - `bin/evidence.mjs` still imports only Node built-ins. No file under `hooks/` changes.
 - No existing test is deleted, weakened or inverted, except one: in `tests/node/advisor.node.mjs`, the test that compared the whole scorecard value with and without an `advisor-cue` row now checks that the cue adds one `advisorCue` raise to the reminder block and that every other figure is the same. `hooks/register.ts` is not touched, so its size is unchanged; the hand-back says so.
 
+## Testing
+
+- Planned: tests/node/evidence.node.mjs: the scorecard of the reminder fixture counts driveWarn as raised 3, followed 1, not followed 1
+- Red test: failed before the change (.delegation/MOD-531/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2586 pass, 0 fail, 1346 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2459 pass, 0 fail, Ran 2459 tests across 132 files. [92.69s] · 1.5 min · verify pass reused at merge
+- Test files changed: 4 (tests/fixtures/evidence/ledger-g.jsonl, tests/node/advisor.node.mjs, tests/node/evidence.node.mjs, tests/node/reminders.node.mjs); tests added: 8
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line of bin/evidence.mjs. Reminder and advisor-cue rows are collected before the other row kinds and were skipped by the judged-row test before, so no existing figure moves; outcomes join their raise by rid inside one ledger; an unknown rid and a second outcome are ignored; the review mark needs 50 outcomes and a rate under one third. The first verdict was refuted on scope, and the fault was the card's: an existing test in tests/node/advisor.node.mjs compared the whole scorecard value with and without an advisor-cue row, and the card neither named it nor put the file in scope. The worker changed that one test and sent an amend; the amend was granted, the Done-when corrected to name the test, and the same commit judged again: consistent, review 11 confirmed, 0 refuted. hooks/register.ts unchanged at 671,859 bytes.
