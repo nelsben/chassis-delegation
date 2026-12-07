@@ -109,6 +109,20 @@ A briefed worker whose turn ends after it started a background command (`run_in_
 - hooks/register.ts bytes before and after are stated in the hand-back
 - The gates pass: validate, node, typecheck, test
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-570/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 16 s · verify pass reused at merge
+- Gate node: pass · 2817 pass, 0 fail, 1556 skipped (engine tests: claude plugin test runs them) · 30 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 11 s · verify pass reused at merge
+- Gate test: pass · 2674 pass, 0 fail, Ran 2674 tests across 150 files. [149.80s] · 3.8 min · verify pass reused at merge
+- Test files changed: 4 (tests/node/templates.node.mjs, tests/node/waitbackground.node.mjs, tests/reportask.test.ts, tests/waitstate.test.ts); tests added: 14
+- Worker ran:
+  - node suite -> 2817 pass, 0 fail
+  - the five new engine tests in `tests/waitstate.test.ts` (describe MOD-570) and the new reportask test -> all pass in the full engine run
+  - could not run the new engine tests against the old code (no separate red run for them; the card named the red test as the pure file)
+
 ## Review
 
 Brain review (Opus 5.5): the diff matches the card. isBackgroundStart and heldByBackground are pure in waitstate.ts; the StepRecord count is absent at zero; the per-turn mark handedBackNow is set in the no-matcher tool-call hook beside endWait and taken out once right after agentId is known; the turn-end test runs saysWaiting, then the background rule, then the agent-listing test; noteLate returns on the same rule. Brief line 69, guide and changelog word for word. register.ts 706,515 to 707,176 bytes. Review 20 confirmed, 1 unverifiable, 0 misreported. Hygiene scan clean.
