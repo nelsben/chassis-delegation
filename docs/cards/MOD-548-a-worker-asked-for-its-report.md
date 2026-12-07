@@ -125,6 +125,19 @@ The switch and the texts:
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It grows by less than 2,500 bytes; the hand-back says what the added bytes are.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/gitverify.test.ts: a worker asked once for its report that ends again with none, on a clean worktree one commit past the base, gets a verdict row whose first line holds judged from git, no report
+- Red test: failed before the change (.delegation/MOD-548/red-2.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2656 pass, 0 fail, 1484 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2602 pass, 0 fail, Ran 2602 tests across 141 files. [104.50s] · 1.7 min · verify pass reused at merge
+- Test files changed: 3 (tests/gitverify.test.ts, tests/node/gitverify.node.mjs, tests/verify.test.ts); tests added: 29
+- Worker ran:
+  - the full gate listed above, plus the red run on the pre-change tree.
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line of hooks/lib and hooks/register.ts at 5689943 and the test-only diff at 5cd77c2. The git-judge block in finalizeOnce runs only for a briefed build worker that was asked for its report on this attempt and stayed silent; a dirty tree, a head already judged and a head that is only a rebase of the last consistent attempt all keep today's no-report path. A verdict judged from git is always reviewed unless review is off, and the reviewer is told there is no report text. Attempt 1 was refuted by the review on one missing test (review off with a report line); attempt 2 added it and dropped an option the next card removes. Gates at 5cd77c2: validate 0, node 2656, typecheck 0, engine 2602. hooks/register.ts 690,715 to 693,092 bytes.
