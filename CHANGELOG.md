@@ -7,6 +7,7 @@
 - **A merged card names the commit that was judged.** The merge tool writes `judged` (the full sha the verdict judged) and `patch` (its patch id, when recorded) into the card's frontmatter with `status: merged`, so the record of what was verified travels with the repo. Nothing needs changing. (MOD-536, #767)
 - **`early` in the repo file.** A list of names of behaviours that are shipped but not yet on everywhere. A behaviour of that kind runs only in a repo whose file names it. The list is empty by default and no name is needed for anything the mod did before. (MOD-544, #782)
 - **A verdict records the judged commit's patch id.** The landing check uses it to find a card that landed as a rebased copy after the judged commit itself was pruned. The command allowlist gains one read-only shape for this, `git patch-id --stable`. Nothing needs changing. (MOD-534, #765)
+- **The landing check says where it found the work.** When an equal patch is found on a branch that is not the repo's target, the record names that branch. Rows retire as before. Nothing needs changing. (MOD-552, #798)
 
 ### Fixed
 

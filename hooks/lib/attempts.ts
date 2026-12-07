@@ -385,13 +385,19 @@ export function ledgerHas(rows: readonly Record<string, unknown>[], row: Record<
 
 /** MOD-35: the accept row (`how`: the branch reached the default branch, or the brain accepted it). */
 export function acceptRow(rec: Pick<AttemptRecord, 'task' | 'subtask' | 'attempt' | 'sha'>, how: 'merged' | 'accepted', at: number, via?: AcceptVia): Record<string, unknown> {
-  return { kind: 'accept', task: rec.task, subtask: rec.subtask, attempt: rec.attempt, ...(rec.sha ? { sha: rec.sha } : {}), at, how, ...(via?.route ? { route: via.route } : {}), ...(via?.landedSha ? { landedSha: via.landedSha } : {}), ...(via?.root ? { root: via.root } : {}), ...(via?.by ? { by: via.by } : {}), ...(via?.byAgent ? { byAgent: via.byAgent } : {}) }
+  return { kind: 'accept', task: rec.task, subtask: rec.subtask, attempt: rec.attempt, ...(rec.sha ? { sha: rec.sha } : {}), at, how, ...(via?.route ? { route: via.route } : {}), ...(via?.landedSha ? { landedSha: via.landedSha } : {}), ...(via?.root ? { root: via.root } : {}), ...(via?.by ? { by: via.by } : {}), ...(via?.byAgent ? { byAgent: via.byAgent } : {}), ...(via?.on ? { on: via.on } : {}) }
 }
 
 /** MOD-535: how a landing was found (`hand`: the brain ran a merge command), the sha it landed as and the repo it was found in; an accept row carries what is given. MOD-537: `by`/`byAgent`: a helper agent ran the merge command. */
-export type AcceptVia = { route?: 'ancestor' | 'patch' | 'card' | 'hand'; landedSha?: string; root?: string; by?: 'agent'; byAgent?: string }
+export type AcceptVia = { route?: 'ancestor' | 'patch' | 'card' | 'hand'; landedSha?: string; root?: string; by?: 'agent'; byAgent?: string; on?: string }
 
 /** MOD-535: the route of a landing from what retireProbe answered, read in the order retirePatch reads it: the ancestry, else the patch, else the card. */
-export function landVia(p: { ancestor?: boolean; picked?: boolean; landedSha?: string; root?: string }): AcceptVia {
-  return { route: p.ancestor === true ? 'ancestor' : p.picked === true ? 'patch' : 'card', ...(p.landedSha ? { landedSha: p.landedSha } : {}), ...(p.root ? { root: p.root } : {}) }
+export function landVia(p: { ancestor?: boolean; picked?: boolean; landedSha?: string; root?: string; on?: string }): AcceptVia {
+  return { route: p.ancestor === true ? 'ancestor' : p.picked === true ? 'patch' : 'card', ...(p.landedSha ? { landedSha: p.landedSha } : {}), ...(p.root ? { root: p.root } : {}), ...(p.on ? { on: p.on } : {}) }
+}
+
+/** MOD-552: the checked-out branch's name when it is not the target's (`ref` less a leading `origin/`), from `git rev-parse --abbrev-ref HEAD`'s output; undefined when nothing was printed or it is the target. A checkout with no branch prints `HEAD`. */
+export function onBranch(out: string | undefined, ref: string): string | undefined {
+  const name = (out ?? '').split('\n')[0]?.trim() ?? ''
+  return name !== '' && name !== ref.replace(/^origin\//, '') ? name : undefined
 }
