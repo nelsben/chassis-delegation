@@ -93,6 +93,18 @@ Existing tests that pin the old behaviour (they change; nothing else in those fi
 - The hand-back states the size of `hooks/register.ts` in bytes before and after. It may grow by up to 400 bytes: the import of `isEpicView` and the `epic` flag on each ancestor finish builds.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: tests/node/finishissue.node.mjs: walkAncestors on task, story, epic closes the story and returns epic for the top issue, and finishLines prints the two comment lines and no live close for it
+- Red test: failed before the change (.delegation/MOD-540/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2713 pass, 0 fail, 1527 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2644 pass, 0 fail, Ran 2644 tests across 145 files. [102.86s] · 1.7 min · verify pass reused at merge
+- Test files changed: 4 (tests/finishissue.test.ts, tests/merge.test.ts, tests/node/finishissue.node.mjs, tests/node/tree.node.mjs); tests added: 8
+- Worker ran:
+  - the red run before any source change -> 5 failures (the walk and `finishLines` tests, plus the three `isEpicView` tests); the two cases that already held today'
+
 ## Review
 
 Brain review (Fable 5.2): read every changed line of hooks/lib, hooks/register.ts and the docs at 5106039. isEpicView and hasEpicLabel are in hooks/lib/tree.ts: the type:epic label, or sub-issues with no parent. walkAncestors returns the epic with its comment and pushes no close for it when every sub-issue is closed; an epic with one open still returns today's stop. finishLines prints the epic line and the commented close in the slot of the still-open line. Finish sets the flag on the direct parent and on each ancestor from its own view, so nothing above an epic is read. The one named finishissue test and the shared fixture of the MOD-195 describe changed as the card allows; tests/reminders.test.ts is unchanged. One nit kept for a later docs card: the contracts table cell had no full stop before the added sentence. One Sonnet attempt; review 13 confirmed, none refuted. Gates: validate 0, node 2713, typecheck 0, engine 2644. hooks/register.ts 698,423 to 698,764 bytes.
