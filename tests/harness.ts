@@ -313,7 +313,9 @@ export function world(on: On, options: WorldOptions = {}): World {
     const unmerged = e.argv[3] === 'merge-base' && e.argv[4] === '--is-ancestor' && e.argv[e.argv.length - 1] === 'origin/main'
     // MOD-72: a `sleep` process (the mod's budget-free wait) takes its seconds on the test clock unless the test answers it
     const sleeps: (() => Promise<RunAnswer>) | undefined = e.argv[0] === 'sleep' ? async () => (await w.clock.sleep(Number(e.argv[1]) * 1000), { exitCode: 0, stdout: '' }) : undefined
-    const answering = (async () => (await options.run?.([...e.argv])) ?? (sleeps ? await sleeps() : { exitCode: unmerged ? 1 : 0, stdout: '' }))()
+    // MOD-577: an unanswered `gh repo view <repo> --json visibility,defaultBranchRef` reads as a private repo whose default branch is main
+    const repoView = e.argv.length === 6 && e.argv[0] === 'gh' && e.argv[1] === 'repo' && e.argv[2] === 'view' && e.argv[4] === '--json' && e.argv[5] === 'visibility,defaultBranchRef'
+    const answering = (async () => (await options.run?.([...e.argv])) ?? (sleeps ? await sleeps() : repoView ? { exitCode: 0, stdout: '{"defaultBranchRef":{"name":"main"},"visibility":"PRIVATE"}' } : { exitCode: unmerged ? 1 : 0, stdout: '' }))()
     // MOD-229: the host kills a run still going at its timeoutMs (600000 at most) and the call rejects
     const capMs = options.hostCap && e.init?.timeoutMs !== undefined ? Math.min(e.init.timeoutMs, 600_000) : undefined
     const answer = capMs === undefined ? await answering : await Promise.race([answering, w.clock.sleep(capMs).then(() => undefined)])
