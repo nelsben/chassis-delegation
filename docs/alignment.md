@@ -89,10 +89,6 @@ the mod doc that shows the mod's side.
 
 ## Where it differs
 
-- **The ready fallback starts workers outside the mod's hooks below Claude Code 2.1.332.** The SDK guidance says limits should not rest on prompt
-  wording ([Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents)). A worktree row left unclaimed for
-  `readyFallbackMinutes` is started by the mod itself; below 2.1.332 that worker has no git guard, no effort setting and a cost known only at its
-  end, and from 2.1.332 the mod's hooks reach it; `repo=here` and `repo=none` rows never take this path: [contracts.md](contracts.md#spawn-and-the-queue).
 - **`delegateOnly: deny` makes even a one-line edit a card.** The guidance keeps quick, small edits in the main
   conversation ([Create custom subagents](https://code.claude.com/docs/en/sub-agents)). Under `deny` the mod refuses any
   source edit outside the card, docs and changelog paths, whatever its size. It is opt-in; the default is `warn`:

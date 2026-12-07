@@ -37,7 +37,7 @@ describe('MOD-73: the table holds the manifest both ways, and every option is me
     expect([...TABLE_FIELDS].sort()).toEqual(Object.keys(m).sort())
     for (const [f, e] of Object.entries(CONFIG_TABLE)) {
       // MOD-166: these two manifest defaults stay 'off' so an untouched settings layer defers to the repo file; the resolved default is the table's
-      const resolved = { review: 'on', delegateOnly: 'warn' }
+      const resolved = { review: 'on', delegateOnly: 'warn', workerSpawn: 'mod' }
       expect([f, e.def]).toEqual([f, f in resolved ? resolved[f] : m[f].default])
       // the manifest's options, when it lists them; a repo field may name the words its repo-file parser takes
       if (m[f].options) expect([f, e.choices]).toEqual([f, m[f].options])

@@ -98,8 +98,7 @@ not ready while a running worker or an earlier queued row names it; the hand-bac
 such row only.
 
 A ready worktree row unclaimed for `readyFallbackMinutes` (default 10, `0` off) is started by the mod through the same
-tier, budget and slot decision, recorded `source: fallback`. Below Claude Code 2.1.332 that worker runs outside the mod's hooks (no git guard, no effort
-setting, cost known only at its end); from 2.1.332 the hooks reach it. With `workerSpawn: mod` on 2.1.332 or later a ready
+tier, budget and slot decision, recorded `source: fallback`. The fallback starts a row only on Claude Code 2.1.332 or later, where the mod's hooks reach the worker; on an older engine the row waits for the brain, and its ready line says how long. With `workerSpawn: mod` on 2.1.332 or later a ready
 worktree row is not left to wait: the mod starts it as soon as a slot frees, records `startedBy: mod` (no `source: fallback`)
 and posts a row naming its agent id; a refused start leaves the row queued and posts a row telling the brain to run its
 spawn block. A `repo=here` or `repo=none` row always waits for the brain.

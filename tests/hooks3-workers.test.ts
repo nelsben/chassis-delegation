@@ -440,6 +440,10 @@ describe('MOD-15: work keeps moving without the person', () => {
     expect(queueOf(w).map(q => q.task)).toEqual([queued])
   }
 
+  // MOD-470: workerSpawn defaults to mod, so the fallback is reached only at 2.1.332 or later in a repo whose file says brain
+  const BRAIN_REPO = { [`${ROOT}/.chassis-delegation.json`]: '{"workerSpawn":"brain"}' }
+  const atFloor = (on: (name: never, fn: never) => unknown) => on('session.version' as never, (() => ({ value: { version: '2.1.332' } })) as never)
+
   test('a consistent hand-back wakes the brain once: one prompt.submit holding the verdict row and next=accept, never asUser', { options: { review: 'on-frontier', ...GM, wakeOnVerdict: true } }, async ($, on) => {
     const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: nativeRun({ gate: 0 }), agentId: 'agent-4' })
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
@@ -564,8 +568,9 @@ describe('MOD-15: work keeps moving without the person', () => {
     expect(w.spawns).toHaveLength(1)
   })
 
-  test("readyFallbackMinutes 1: a ready worktree row left unclaimed is self-spawned, recorded with source fallback, and the row says it ran outside the mod's hooks", { options: { readyFallbackMinutes: 1 } }, async ($, on) => {
-    const w = world(on, { listAgents: true })
+  test("readyFallbackMinutes 1: a ready worktree row left unclaimed is self-spawned, recorded with source fallback, and the row says its hand-back wakes this session", { options: { readyFallbackMinutes: 1 } }, async ($, on) => {
+    atFloor(on)
+    const w = world(on, { listAgents: true, files: BRAIN_REPO })
     await fullHouse($, w, 'T-9')
     await $.turn.complete(turnInput('agent-1', report('T-1')))
     expect(w.spawns).toHaveLength(2)
@@ -578,10 +583,9 @@ describe('MOD-15: work keeps moving without the person', () => {
     expect(records(w, 'T-9')).toHaveLength(1)
     expect(records(w, 'T-9')[0]).toMatchObject({ task: 'T-9', attempt: 1, kind: 'spawn', source: 'fallback', agentId: 'agent-3', verdict: 'pending', tier: 'standard' })
     expect(queueOf(w)).toEqual([])
-    const row = w.appended.map(a => a.text).find(t => t.includes('T-9') && t.includes("outside the mod's hooks")) ?? ''
-    expect(row).toContain('no git guard')
-    expect(row).toContain('no effort setting')
-    expect(row).toContain('cost known only at the end')
+    const row = w.appended.map(a => a.text).find(t => t.includes('T-9') && t.includes('the mod started it itself')) ?? ''
+    expect(row.endsWith('Its hand-back wakes this session.')).toBe(true)
+    expect(row).not.toContain("outside the mod's hooks")
     expect(row).toContain('agent-3')
     expect(w.toasts.some(t => t.includes('T-9'))).toBe(true)
     // nothing more happens on later ticks
@@ -590,7 +594,8 @@ describe('MOD-15: work keeps moving without the person', () => {
   })
 
   test('the fallback spawn is the whole decision: tier, budget and slot are taken, and the worker is judged at its hand-back as before', { options: { readyFallbackMinutes: 1, verdictVerbosity: 'full', wakeOnVerdict: true } }, async ($, on) => {
-    const w = world(on, { listAgents: true })
+    atFloor(on)
+    const w = world(on, { listAgents: true, files: BRAIN_REPO })
     await fullHouse($, w, 'T-9')
     await $.turn.complete(turnInput('agent-1', report('T-1')))
     await w.clock.advance(60_000)
@@ -645,7 +650,8 @@ describe('MOD-15: work keeps moving without the person', () => {
   })
 
   test('readyFallbackMinutes defaults to 10', async ($, on) => {
-    const w = world(on, { listAgents: true })
+    atFloor(on)
+    const w = world(on, { listAgents: true, files: BRAIN_REPO })
     await fullHouse($, w, 'T-9')
     await $.turn.complete(turnInput('agent-1', report('T-1')))
     await w.clock.advance(9 * 60_000)
@@ -664,7 +670,8 @@ describe('MOD-15: work keeps moving without the person', () => {
   })
 
   test('a fallback spawn the engine refuses starts nothing: the row keeps its place, the toast says why, and it is tried again a full wait later', { options: { readyFallbackMinutes: 1 } }, async ($, on) => {
-    const w = world(on, { listAgents: true, spawnDeny: e => (String(e.prompt).includes('task=T-9') ? 'the engine is busy' : undefined) })
+    atFloor(on)
+    const w = world(on, { listAgents: true, files: BRAIN_REPO, spawnDeny: e => (String(e.prompt).includes('task=T-9') ? 'the engine is busy' : undefined) })
     await fullHouse($, w, 'T-9')
     await $.turn.complete(turnInput('agent-1', report('T-1')))
     await w.clock.advance(60_000)

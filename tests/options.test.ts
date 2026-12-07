@@ -856,8 +856,9 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     expect(w.spawns).toHaveLength(2)
   })
 
-  test('readyFallbackMinutes: 1 starts a waiting task itself after a minute (the built-in 10)', async ($, on) => {
-    const w = world(on, { listAgents: true })
+  test('readyFallbackMinutes: 1 starts a waiting task itself after a minute (the built-in 10), at 2.1.332 in a repo that says workerSpawn brain', async ($, on) => {
+    on('session.version' as never, (() => ({ value: { version: '2.1.332' } })) as never)
+    const w = world(on, { listAgents: true, files: { [REPO_FILE]: '{"workerSpawn":"brain"}' } })
     await $.session.start(sessionStart)
     await set($, 'readyFallbackMinutes', '1')
     await $.agent.spawn(spawnInput({ prompt: brief('T-1'), tool_use_id: 'toolu_A0000001' }))
