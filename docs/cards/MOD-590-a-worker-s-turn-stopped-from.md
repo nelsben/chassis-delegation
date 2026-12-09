@@ -124,6 +124,18 @@ Pinned today and not to change: `tests/node/pausecap.node.mjs` reads `pause=2/4`
 - docs/guide.md, docs/internals.md and CHANGELOG.md carry the words the card gives
 - hooks/register.ts is at most 720,000 bytes and the validate, node, typecheck and test gates pass
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-590/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2871 pass, 0 fail, 1577 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2699 pass, 0 fail, Ran 2699 tests across 151 files. [107.56s] · 1.8 min · verify pass reused at merge
+- Test files changed: 2 (tests/node/turnend.node.mjs, tests/turnend.test.ts); tests added: 14
+- Worker ran:
+  - the engine suite twice in the foreground -> 2699 pass, 0 fail both times
+
 ## Review
 
 Brain review (Fable 5.2): read the whole source diff. endedOf and the row words sit in hooks/lib/turnend.ts; register.ts grew 1,773 bytes to 710,170 (ceiling 720,000). The interrupt test is the same in the handler and the judge (aborted, no report line, no usage-limit words, no host stop), so a host-stopped or usage-limit turn keeps today's path. The interrupt's pause uses cfg.pauseCap directly, is keyed interrupt:<n> so a second empty-text interrupt is counted, drops the own-job wait text, and says next=ask the person in the long row, the short row and the last verdict. The capped interrupt is a charged no-report with advice kind none. Error and refusal are labelled only. A worker's own pause row is byte for byte unchanged when no next is given. Reviewer: 19 confirmed, 2 unverifiable (how many times the suite ran, and the order the engine tests were written), neither a defect. Known edge kept from the design: the interrupt shares the attempt's pause count, so a worker that already paused twice is charged on its first interrupt. Not covered: a foreground worker's stopped turn, and a stop made by hand in the window is taken as the same event as the session's own stop, which is the one seen live.
