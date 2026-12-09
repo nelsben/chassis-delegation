@@ -375,7 +375,7 @@ export const landedRef = (def: string, local?: boolean): string => (local ? def 
 export const localLead = (def: string, id: string): string => `local: the target ${def} has no copy on the remote; nothing is pushed and nothing is forced; run these lines verbatim, in order (if the merge line refuses, ${def} has moved: run /delegation merge ${id} again):`
 
 /** MOD-546: the lines of the local block: the fast-forward in the repo the merge runs in, then the finish line. */
-export const localLines = (o: { repo: string; branch: string; id: string }): string[] => [`git -C ${o.repo} merge --ff-only ${o.branch}`, `/delegation merge ${o.id} --finish`]
+export const localLines = (o: { repo: string; branch: string; id: string }): string[] => [`git -C ${shellWord(o.repo)} merge --ff-only ${o.branch}`, `/delegation merge ${o.id} --finish`]
 
 /** MOD-546: the last line of a finish onto a target with no copy on the remote. */
 export const publishLine = (def: string): string => `publish: git push -u origin ${def}`
@@ -647,10 +647,10 @@ export const remoteBlock = (lead: string, lines: readonly string[], after?: stri
 /** MOD-542: the one line that lands a card: the push, the pull-request create, the merge and the delete of the remote branch, joined with ` && ` so a failed step stops the rest. */
 export function landLine(o: { worktree: string; branch: string; ownerRepo: string; defaultBranch: string; title: string; prFile: string; id: string; mergeStyle?: 'rebase' | 'merge' | 'squash' }): string {
   return [
-    `git -C ${o.worktree} push -u origin ${o.branch}`,
-    `gh pr create --repo ${o.ownerRepo} --base ${o.defaultBranch} --head ${o.branch} --title ${shellWord(o.title)} --body-file ${o.prFile}`,
+    `git -C ${shellWord(o.worktree)} push -u origin ${o.branch}`,
+    `gh pr create --repo ${o.ownerRepo} --base ${o.defaultBranch} --head ${o.branch} --title ${shellWord(o.title)} --body-file ${shellWord(o.prFile)}`,
     `gh pr merge --repo ${o.ownerRepo} ${o.branch} --${o.mergeStyle ?? 'rebase'}`,
-    `git -C ${o.worktree} push origin --delete ${o.branch}`,
+    `git -C ${shellWord(o.worktree)} push origin --delete ${o.branch}`,
   ].join(' && ')
 }
 
@@ -750,7 +750,7 @@ export function finishLines(o: { branch: string; version?: string; loadedClone?:
     ...left,
     ...close,
     ...ancestorCloses,
-    ...(o.version ? [`git tag -a v${o.version} -m v${o.version}`, `git push origin v${o.version}`, ...(o.loadedClone ? [`git -C ${o.loadedClone} pull --ff-only`] : [])] : []),
+    ...(o.version ? [`git tag -a v${o.version} -m v${o.version}`, `git push origin v${o.version}`, ...(o.loadedClone ? [`git -C ${shellWord(o.loadedClone)} pull --ff-only`] : [])] : []),
     ...parent,
   ]
 }

@@ -85,6 +85,12 @@ describe('MOD-542: the one joined line that lands a card', () => {
   const BRANCH = 'agent/mod/MOD-9'
   const MSG = (verb: string, branch: string) => `chassis-delegation: no ${verb} on ${branch}; branch first (git checkout -b agent/<domain>/<id>)`
   const line = landLine({ worktree: '/r-MOD-9', branch: BRANCH, ownerRepo: 'acme/app', defaultBranch: 'main', title: 'A title with spaces', prFile: '/r/.delegation/MOD-9/pr.md', id: 'MOD-9' })
+  test('MOD-612: a spaced, quoted worktree and body file give the same merge-reader answer as a plain one', () => {
+    const spaced = landLine({ worktree: '/w/Acme Project-MOD-9', branch: BRANCH, ownerRepo: 'acme/app', defaultBranch: 'main', title: 'A title with spaces', prFile: '/w/Acme Project/.delegation/MOD-9/pr.md', id: 'MOD-9' })
+    expect(spaced).toContain("git -C '/w/Acme Project-MOD-9' push -u origin")
+    expect(mergeTargets(spaced)).toEqual(mergeTargets(line))
+    expect(mergeTargets(spaced)).toEqual({ branches: [BRANCH], prs: [], current: false })
+  })
   test('the merge reader finds the task branch in the joined line, once, and no PR number or current branch', () => {
     expect(mergeTargets(line)).toEqual({ branches: [BRANCH], prs: [], current: false })
     expect(mergeTargets(line.replace(`${BRANCH} --rebase`, `${BRANCH} --squash`))).toEqual({ branches: [BRANCH], prs: [], current: false })
