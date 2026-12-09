@@ -69,6 +69,18 @@ Nothing by design. If you had to make a choice the card did not make, list it in
 - `hooks/lib/allow.ts`, `hooks/lib/gates.ts` and `hooks/lib/paths.ts` are not edited. `hooks/register.ts` stays under the size ceiling and the hand-back gives its size in bytes (`wc -c`).
 - The four gates pass: validate, node, typecheck, test.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-613/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2931 pass, 0 fail, 1582 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2690 pass, 0 fail, Ran 2690 tests across 152 files. [113.47s] · 1.9 min · verify pass reused at merge
+- Test files changed: 2 (tests/background.test.ts, tests/node/debriefpath.node.mjs); tests added: 9
+- Worker ran:
+  - `wc -c hooks/register.ts` -> 674016
+
 ## Review
 
 Brain review (Fable 5.2): 5 files, 83 lines added and 5 removed, all inside scope. debriefPathOf takes the root, finds the exact text of the root's debrief folder with a plain search and accepts only a file name with no space or slash after it; anything else falls through to the old pattern, which is unchanged. The toast and onRunnerComplete pass the session root. Eight new node cases and one engine case from a spaced root; no existing assertion changed. The changelog entries match the card word for word. hooks/register.ts is 674,016 bytes. First attempt, nothing sent back.
