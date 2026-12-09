@@ -11,6 +11,10 @@
 5. **Read your step** below for what to do.
 6. **From this version on, the mod reads your step to the session.** The first prompt after a repo's session loads a newer version, the brain is shown the step for each version since the one that repo last ran (the newest twelve), and tells you what is owed. The last version a repo ran is kept in `.delegation/seen-version`.
 
+### From 0.9.84 to 0.9.85
+
+Nothing to set. A worker whose turn is stopped from outside now gets a row that says so, with `next=ask the person`, where it got a no-report row; a session that reads rows by hand sees the new wording. One option is new, `lessonProposals`, off by default: with it on, a reviewer may propose one lesson after a refuted attempt, and no brief carries it until you approve it with `/delegation lesson <domain> --approve <n>`. Reload each window once so it runs 0.9.85. Detail: [CHANGELOG 0.9.85](../CHANGELOG.md).
+
 ### From 0.9.83 to 0.9.84
 
 A repo is now strict or loose; one that sets nothing is loose, which is how every repo ran before. If a repo file sets `"issueLink": "require"`, run `/delegation setup --strict` in that repo, or put `"rules": "strict"` in the file; until you do, the repo is loose: a card with no issue gets a note and is not refused, and the mod says so in one line each time it reads the file. A strict repo will gain more rules in later releases; each is named in the changelog when it arrives. If a repo file sets `issueLink` to `hint` or `off`, or sets `issueMatch`, the key is ignored with no line; delete it when you next edit the file (`off` has no replacement: the note is printed). If your options file (`~/.claude/chassis-delegation/options.json`) or `/config` sets `issueLink`, `issueMatch`, `landAuto` or `landNudge`, delete the line; until you do the mod prints `<name>: no such option (ignored)`. If you had `landAuto` on, land now shows the issue first and files on `confirm`. If you had `landNudge` off, the two land reminders are shown again; a later release replaces them with one. Reload each window once so it runs 0.9.84. Detail: [CHANGELOG 0.9.84](../CHANGELOG.md).
