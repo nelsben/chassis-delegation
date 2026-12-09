@@ -6143,7 +6143,8 @@ async function onRunnerComplete($: Host, agentId: string, said: () => Promise<st
   if (debrief?.agentId === agentId && debrief.finishedAt === undefined) {
     const answer = await said()
     handbacks.delete(agentId)
-    const path = debriefPathOf(answer)
+    const root = await $.session.root()
+    const path = debriefPathOf(answer, root)
     const written = path ? await writeFindings($, path, debrief.window) : { moved: true, clean: false }
     const moved = written.moved
     if (moved) {
@@ -6156,7 +6157,7 @@ async function onRunnerComplete($: Host, agentId: string, said: () => Promise<st
       const count = before && before.watermark === debrief.watermark ? before.count + 1 : 1
       await storeSet($, K.debrief(sid), { ...base, lastAttemptAt: debrief.lastAttemptAt ?? debrief.lastAt, failedChecks: { watermark: debrief.watermark, count } })
     }
-    $.ui.toast(moved ? debriefToast(answer) : 'debrief check failed: the debrief record was not moved')
+    $.ui.toast(moved ? debriefToast(answer, root) : 'debrief check failed: the debrief record was not moved')
     // MOD-32: the check prints after the agent handed back, so it is told, as the mod's own resume tells a worker, to mark its watermark
     if (written.clean) {
       try {
