@@ -30,9 +30,9 @@ const LESSON = '[[lesson v=1 task=T-4 class=scope cites=T-9#1 confidence=medium 
 const REVIEW_TEXT = ['confirmed: a/x.ts gains the parser — a/x.ts:12', LESSON, '[[review v=1 task=T-4 confirmed=1 refuted=0 unverifiable=0]]'].join('\n')
 
 /** The attempt-2 review: the worker hands back, the brain starts the reviewer (its prompt is returned), the reviewer answers `text`. */
-const reviewed = async ($: Tester, on: On, text: string) => {
+const reviewed = async ($: Tester, on: On, text: string, briefText: string = BRIEF_TEXT) => {
   const w = world(on as never, {
-    files: { [BRIEF]: BRIEF_TEXT, [LEDGER]: SEED.map(r => JSON.stringify(r)).join('\n') + '\n' },
+    files: { [BRIEF]: briefText, [LEDGER]: SEED.map(r => JSON.stringify(r)).join('\n') + '\n' },
     store: { 'delegation.tasks.T-4': [FIRST_ATTEMPT] },
     run: nativeRun({ gate: 0 }),
     agentId: 'agent-4',
@@ -65,6 +65,14 @@ describe('MOD-453: lesson proposals in the engine', () => {
     expect(pending).toContain('List every touched file in the scope line before handing back. (cue: when the brief names a file outside scope; class scope; evidence T-9#1; confidence medium; from T-4)')
     expect(ledgerRows(w).some(r => r.kind === 'lesson' && r.lesson === 'pending')).toBe(true)
     expect([...w.store.values()].map(v => JSON.stringify(v)).join('\n')).toContain('note: lesson proposed: ')
+  })
+
+  test('with lessonProposals on and no Domain line in the brief: no pending file, and a refused lesson row with the reason', { options: OPTIONS('on') }, async ($: Tester, on: On) => {
+    const { w } = await reviewed($, on, REVIEW_TEXT, `${HEADER}\nbody`)
+    expect(fileEnding(w, '.pending.md')).toBeUndefined()
+    const row = ledgerRows(w).find(r => r.kind === 'lesson')
+    expect(row?.lesson).toBe('refused')
+    expect(row?.reason).toBe('no Domain line in the brief')
   })
 
   test('--approve 1 moves the pending line into the lessons file', { options: OPTIONS('on') }, async ($: Tester, on: On) => {
