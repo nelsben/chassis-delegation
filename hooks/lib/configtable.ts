@@ -34,6 +34,7 @@ const ROWS_: readonly (readonly [string, ConfigGroup, string, Render, 'repo' | '
   ['scopeAmends', 'Checking the work', 'When a worker\'s scope widening applies: apply, new-files, ask or within-parent', 'choice', 'repo', 'apply', ['apply', 'new-files', 'ask', 'within-parent']],
   ['review', 'Checking the work', 'Have a second, read-only agent check what a worker says it did', 'choice', 'repo', 'on', ['off', 'on', 'on-frontier']],
   ['reviewSpawn', 'Checking the work', 'Who starts the second checker: brain (default) or mod (Claude Code 2.1.332 or later)', 'choice', 'repo', 'brain', ['brain', 'mod']],
+  ['lessonProposals', 'Checking the work', 'Whether a reviewer may propose a lesson after a refuted attempt: off (default) or on', 'choice', 'repo', 'off', ['off', 'on']],
   ['workerSpawn', 'Checking the work', 'Who starts a dispatched worker: mod (default, on Claude Code 2.1.332 or later) or brain', 'choice', 'repo', 'mod', ['brain', 'mod']],
   ['verdictVerbosity', 'Checking the work', 'How much detail shows when a worker\'s result is judged', 'choice', 'user', 'line', ['line', 'full', 'silent']],
   ['ledgerFile', 'Checking the work', 'Keep a log of every spawn and judged attempt inside the repo', 'bool', 'user', true],

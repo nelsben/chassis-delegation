@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **Lesson proposals, off by default.** With `lessonProposals` on, a reviewer of a card that passed after a refuted attempt may propose one lesson; the mod checks that it cites the same failure on at least two cards, holds it in `lessons/<domain>.pending.md`, and `/delegation lesson <domain> --approve <n>` moves it into the lessons file. (MOD-453, #663)
+
 ### Changed
 
 - **A worker stopped from outside is labelled so, and is not asked for its report.** When a worker's turn is interrupted, its row says the turn was stopped from outside and tells the brain to ask the person before resuming; the mod no longer asks that worker for its report line or holds it as a wait. A turn that ended on an API error, the context limit or a refusal is labelled too. The ledger row carries `ended`. (MOD-590, #894)

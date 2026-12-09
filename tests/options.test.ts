@@ -238,6 +238,13 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     expect(await say($, 'mergeCheckMap')).toContain('smoke')
   })
 
+  test('lessonProposals: off or on is read from the repo file; any other value gives the needs off or on line and is ignored', async () => {
+    expect(parseRepoConfig('{"lessonProposals":"on"}').config.lessonProposals).toBe('on')
+    const bad = parseRepoConfig('{"lessonProposals":"maybe"}')
+    expect(bad.config.lessonProposals).toBeUndefined()
+    expect(bad.errors).toEqual(['lessonProposals: needs off or on (ignored)'])
+  })
+
   test('statusMap: in the repo file it is read; a bad entry gives its error line and the good entry beside it is kept', async () => {
     const r = parseRepoConfig('{"statusMap":{"done":"merged","merged":"parked"}}')
     expect(r.config.statusMap).toEqual({ done: 'merged' })

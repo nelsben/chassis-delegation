@@ -7,7 +7,7 @@ import type { AttemptRecord, Lane } from './attempts'
 import type { BriefHeader, ScopeAmends } from './brief'
 import type { CardKind } from './explore'
 import type { DebriefWindow } from './debriefcheck'
-import type { Effective, MergeStyle, ReviewMode, ReviewSpawnMode, WorkerSpawnMode } from './repoconfig'
+import type { Effective, LessonProposalsMode, MergeStyle, ReviewMode, ReviewSpawnMode, WorkerSpawnMode } from './repoconfig'
 import type { EngineInterface } from 'claude-code'
 import type { Fallback, LedgerRow } from './storeloss'
 import type { FrictionEvent, ProposalStatus, parseProposals } from './cleanstop'
@@ -209,6 +209,8 @@ export type Config = {
   review: ReviewMode
   /** MOD-431: who starts the reviewer: the brain (default) or the mod (Claude Code 2.1.332 or later). */
   reviewSpawn: ReviewSpawnMode
+  /** MOD-453: off or on; the session's value applies to every card it reviews. */
+  lessonProposals: LessonProposalsMode
   /** MOD-439: who starts a dispatched worker: the brain or the mod (default, Claude Code 2.1.332 or later). */
   workerSpawn: WorkerSpawnMode
   /** MOD-275 */

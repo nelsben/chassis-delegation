@@ -41,5 +41,5 @@ unverifiable: <the claim> — <what you could not read, and what would decide it
 ## The hand-back
 {{handback}}
 
-## End (the last line of your hand-back, exactly; N is how many rows carry that label)
+{{lessonask}}## End (the last line of your hand-back, exactly; N is how many rows carry that label)
 [[review v=1 task={{id}} confirmed=N refuted=N unverifiable=N misreported=N]]

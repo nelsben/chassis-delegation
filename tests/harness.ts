@@ -176,7 +176,7 @@ export const REVIEW_TEMPLATE = [
   'Hand-back:',
   '{{handback}}',
   'Stay in {{readable}}.{{outdirrule}}',
-  'Edit nothing. End with [[review v=1 task={{id}} confirmed=N refuted=N unverifiable=N]]',
+  '{{lessonask}}Edit nothing. End with [[review v=1 task={{id}} confirmed=N refuted=N unverifiable=N]]',
 ].join('\n')
 
 /** MOD-28: the debrief instructions the mod loads from hooks/templates/debrief.md (a stand-in, as the two above). */

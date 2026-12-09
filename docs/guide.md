@@ -237,6 +237,9 @@ One committed file per domain, `<cardDir>/lessons/<domain>.md`, appended to ever
 
 - `/delegation lesson <domain> <text>` appends `- <YYYY-MM-DD> <text>`; a domain not in `domains` is refused.
 - `/delegation lesson <domain>` prints the file.
+- `/delegation lesson <domain> --pending` prints the pending file, `lessons/<domain>.pending.md`, with its lines numbered from 1.
+- `/delegation lesson <domain> --approve <n>` moves pending line n into the lessons file, as `- <date> <lesson> (from <TASK>; evidence …)`; `--reject <n>` drops it. Both are noted in the ledger.
+- With `lessonProposals` on, a reviewer of a card that passed after a refuted attempt may propose one lesson. The mod checks the evidence in code: the same failure class on at least two cards. A single sighting is recorded, never proposed. Nothing reads the pending file but these commands, so no brief carries a pending line until it is approved.
 - Dry run and dispatch print `lessons: n lines from <path>`.
 
 ## Is the mod working?

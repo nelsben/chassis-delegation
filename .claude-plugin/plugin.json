@@ -312,6 +312,16 @@
       ],
       "default": "brain"
     },
+    "lessonProposals": {
+      "type": "string",
+      "title": "Lesson proposals (off | on)",
+      "description": "Whether a reviewer may propose one lesson from a card that passed after a refuted attempt. off (the default): no lesson is asked for and nothing is written. on: the reviewer may propose a lesson, the mod checks that at least two cards failed the same way, and the proposal waits in lessons/<domain>.pending.md until /delegation lesson <domain> --approve <n> moves it into the lessons file. A value here wins over the repo file (.chassis-delegation.json)",
+      "options": [
+        "off",
+        "on"
+      ],
+      "default": "off"
+    },
     "workerSpawn": {
       "type": "string",
       "title": "Worker start (brain | mod)",
