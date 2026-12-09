@@ -53,7 +53,6 @@ import {
   retirePatch,
   parsePatchIdLine,
   cardReadsMerged,
-  verifyTarget,
   taskLabel,
   type AttemptRecord,
   type Lane,
@@ -203,7 +202,6 @@ import {
   showCardArgv,
   spawnBlock,
   spawnCall,
-  spawnDescription,
   spawnPrompt,
   TEMPLATE_FILES,
   templatePath,
@@ -251,6 +249,7 @@ import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type
 import { runCardBody as runCardBodyIn, type CardDeps } from './lib/cardrun'
 import { appendRow, sha256Hex, homeDir, homeOf, debug, logDebug, storeGet, hhmm, readText, exists, now, okOut, isEnoent } from './lib/hosthelp'
 import { finalizeReview as finalizeReviewIn, type FinalizeDeps } from './lib/finalizereview'
+import { runVerifyDispatch as runVerifyDispatchIn, type VerifyDeps } from './lib/verifydispatch'
 import { DEFAULT_BUDGET, HOUR_MS, K, MIN_MS, OWED_KINDS, PATH_PROP, PLUGIN, WORK_PANE } from './lib/regconst'
 import { afterBatch, checkOf, freshSweep, nextBatch, passedUnclosed, type SweepState } from './lib/landsweep'
 import { PASS_USAGE, passLines, passReport, passWords, reportName, subjectHits, subjectLog, type PassResult } from './lib/waitpass'
@@ -6707,6 +6706,8 @@ const postDeps = ($: Host): PostDeps => ({ run: (argv, init) => run($, argv, ini
 // MOD-609: the helpers hooks/lib/finalizereview.ts calls, bound to the engine interface for each call
 const finalizeDeps = ($: Host): FinalizeDeps => ({ sessionUsd: () => sessionUsd($), workerCost: (a, n) => workerCost($, a, n), loadAttempts: r => loadAttempts($, r), saveAttempts: (r, x) => saveAttempts($, r, x), spawnByAgent: a => spawnByAgent($, a), raiseAdvisorCue: (c, s) => raiseAdvisorCue($, c, s), owedUnlessRetired: (s, o) => owedUnlessRetired($, s, o), noteRecent: e => noteRecent($, e), noteFriction: e => noteFriction($, e), appendLedger: r => appendLedger($, r), setLastVerdict: v => setLastVerdict($, v), sessionIdOf: () => sessionIdOf($), storeSet: (k, v) => storeSet($, k, v), ledgerOf: () => ledgerOf($), laneOf, glyphOf, hasVerdictText, renderedOf, cfg: () => cfg })
 const retireDeps = ($: Host): RetireDeps => ({ run: (argv, init) => run($, argv, init), landingTarget: (root, other) => landingTarget($, root, other) })
+// MOD-610: the helpers hooks/lib/verifydispatch.ts calls, bound to this call's engine interface; `cfg` is read when called, never copied
+const verifyDeps = ($: Host): VerifyDeps => ({ run: (argv, init) => run($, argv, init), loadRepoConfig: () => loadRepoConfig($), locateTask: (id, repoArg, root, replay) => locateTask($, id, repoArg, root, replay), existingBrief: (root, fileName) => existingBrief($, root, fileName), adoptRepo: (task, header) => adoptRepo($, task, header), registerTaskRepo, workerRepo: (spawn, headerRepo, root) => workerRepo($, spawn, headerRepo, root), loadAttempts: r => loadAttempts($, r), saveAttempts: (r, x) => saveAttempts($, r, x), agentList: () => agentList($), gitReportFor: o => gitReportFor($, o), ownerFields: repo => ownerFields($, repo), finalize: (spawn, text) => finalize($, spawn, text), storedSpawnByAgent: a => storedSpawnByAgent($, a), dropSpawnCache: id => void spawnCache.delete(id), attemptKey: s => attemptKey($, s), storeSet: (k, v) => storeSet($, k, v), cfg: () => cfg })
 
 /** What is at an artefact path: missing, or its size (a folder: its entry count). */
 async function statArtefact($: Host, path: string): Promise<ArtefactStat> {
@@ -7223,22 +7224,6 @@ async function attemptOfSpawn($: Host, spawn: SpawnRecord): Promise<AttemptRecor
 const renderedOf = (s: SpawnRecord): Rendered => {
   const full = unpackSpawn(s.verdictBlock ?? s.verdictSummary ?? '', s.verdictSpawn)
   return { full, line: unpackSpawn(s.verdictLine ?? full.split('\n')[0] ?? '', s.verdictSpawn) }
-}
-/**
- * MOD-435: a verify's verdict row that holds the reviewer's spawn block (reviewSpawn mod) is kept on the worker's own record too, and is the
- * worker's posted row for that attempt: the verdict tool reads the worker's record, not the verify's, and would otherwise answer with the
- * attempt's earlier row and never start the reviewer.
- */
-async function mirrorVerifyReview($: Host, verify: SpawnRecord, rendered: Rendered): Promise<void> {
-  const mine = await storeGet<SpawnRecord>($, K.spawn(verify.key))
-  const held = mine?.verdictSpawn
-  if (!mine || typeof held !== 'string' || held === '' || !verify.agentId) return
-  const worker = await storedSpawnByAgent($, verify.agentId)
-  if (!worker || worker.key === verify.key || worker.attempt !== verify.attempt || worker.task !== verify.task || worker.subtask !== verify.subtask) return
-  const { verdictTurn: _vt, ...rest } = worker
-  await storeSet($, K.spawn(worker.key), { ...rest, verdictAttempt: worker.attempt, ...(mine.verdictBlock !== undefined ? { verdictBlock: mine.verdictBlock } : {}), ...(mine.verdictLine !== undefined ? { verdictLine: mine.verdictLine } : {}), verdictSpawn: held })
-  spawnCache.delete(verify.agentId)
-  await storeSet($, K.postedRow(await attemptKey($, worker)), packSpawn(deliveryFor(cfg.verbosity, rendered).row ?? rendered.line, held))
 }
 /** MOD-426: the spawn block the stored spawn record holds now (non-empty only; read fresh from the store). */
 async function heldSpawn($: Host, spawn: SpawnRecord): Promise<string | undefined> {
@@ -9449,144 +9434,9 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
   return out.join('\n')
 }
 
-/**
- * GH-104: `/dispatch <ID> --verify <sha>` (the tool's `verify`): no spawn. The
- * native verifier runs on the task's own tree (its worktree, or the root for
- * repo=here) at the sha, against the task's existing brief, with a synthetic
- * report naming the delta (merge-base(base, sha)..sha), gate=pass and the
- * newest red file when the brief asks for one. The verdict lands on the
- * work-present attempt when that is the last one, else on a new `verify`
- * attempt, and the advice follows as for any hand-back.
- */
+/** GH-104, MOD-610: `/dispatch <ID> --verify <sha>`; the code is in hooks/lib/verifydispatch.ts. */
 async function runVerifyDispatch($: Host, id: string, sha: string): Promise<string> {
-  await loadRepoConfig($)
-  const head = `/dispatch ${id} --verify ${sha}`
-  const root = await $.session.root()
-  // MOD-44: a task for another local repo: its card, its domains, its worktree
-  const located = await locateTask($, id, undefined, root, false)
-  if (typeof located === 'string') return located
-  const { tasksDir, found } = located
-  if (typeof found === 'string') return found
-  if (found.length !== 1) {
-    return found.length === 0
-      ? `${head}: no card under ${tasksDir} (looked for ${id}-*.md with id: ${id})`
-      : `${head}: ${found.length} cards claim ${id} (${found.map(f => f.name).join(', ')}); fix the board first`
-  }
-  const { card } = found[0] as { name: string; card: Card }
-  const refusal = checkDomain(card, located.target ? located.target.domains : cfg.domains)
-  if (refusal) return `${head}: ${refusal}`
-  const briefPath = await existingBrief($, root, briefFileName(id))
-  if (!briefPath) return `${head}: no brief for ${id} under ${briefDirFor(root, cfg.briefDir)} (dispatch it first; --verify judges a dispatched task's work)`
-  const briefText = (await readText($, briefPath)) ?? ''
-  const header = parseHeader(briefText)
-  if (header?.repo === 'none') return `${head}: the brief ${briefPath} says repo=none; there is no branch to verify`
-  const here = header?.repo === 'here'
-  const subtask = header?.subtask ?? 'main'
-  const label = taskLabel(id, subtask)
-  const other = located.target ?? (await adoptRepo($, id, header))
-  if (other) registerTaskRepo(id, other, (header?.gate ?? '').split(',').map(g => g.trim()).filter(Boolean))
-  const repo = here ? root : other ? await workerRepo($, { task: id }, other.path, root) : header?.repo || worktreePath(root, id, false, cfg.worktreeRoot)
-  if (!here && !(await exists($, repo))) return `${head}: no worktree at ${repo}`
-  let branch = branchName(card.domain, id)
-  if (here) {
-    const current = await run($, currentBranchArgv(root), { cwd: root, timeoutMs: 10000 })
-    branch = current.ok && current.exitCode === 0 && current.stdout.trim() ? current.stdout.trim() : branch
-  }
-  // MOD-97: that repo's attempts
-  const ref: TaskRef = { task: id, repo: other?.path }
-  const all = await loadAttempts($, ref)
-  const ladder = all.filter(r => (r as HereRecord).adhoc !== true)
-  const last = attemptsFor(ladder, subtask).at(-1)
-  // a worker still running owns the tree; a pending attempt whose agent is gone is not waited on
-  const running = last?.verdict === 'pending' && last.agentId !== undefined && (await agentList($)).some(a => a.id === last.agentId && a.status === 'running')
-  if (running) return `${head}: attempt ${last?.attempt} of ${label} is still running (agent ${last?.agentId}); --verify judges finished work`
-
-  // the synthetic report: the delta the verifier will take, and the newest red file when the brief asks for one
-  const contract = briefContract(briefText)
-  const base = (contract.ok ? contract.base : undefined) || (other ? other.baseRef : cfg.baseRef) || undefined
-  // MOD-1: --verify at the last attempt's own sha re-judges that attempt instead of opening another
-  const target = verifyTarget(ladder, subtask, sha)
-  let red: string | undefined
-  let redNote: string | undefined
-  if (target.rejudge && last?.red) {
-    red = last.red
-    // a re-judge looks again: a newer red file in the folder is the evidence it reads
-    if (contract.ok && briefWantsRed(contract.redTest)) {
-      try {
-        const entries = await $.fs.list(`${repo}/.delegation/${id}`)
-        const name = newestRed(entries.map(e => e.name))
-        const recorded = /(?:^|\/)red-(\d+)\.txt$/.exec(last.red)
-        let newer = false
-        if (name && recorded) newer = Number(/^red-(\d+)\.txt$/.exec(name)?.[1]) > Number(recorded[1])
-        else if (name) {
-          const mtime = (n: string) => entries.find(e => e.name === n)?.mtimeMs
-          const at = (await $.fs.stat(`${repo}/${last.red}`)).mtimeMs
-          const theirs = mtime(name)
-          newer = typeof at === 'number' && typeof theirs === 'number' && theirs > at
-        }
-        if (name && newer && `.delegation/${id}/${name}` !== last.red) {
-          red = `.delegation/${id}/${name}`
-          redNote = `red: ${red} (newer than the attempt's ${last.red})`
-        }
-      } catch {
-        // an unreadable folder or file keeps the recorded red
-      }
-    }
-  }
-  const made = await gitReportFor($, { repo, task: id, subtask, branch, sha, base, briefText, red })
-  if ('why' in made) return `${head}: ${made.why}`
-  const report = made.report
-
-  // the attempt it judges: the work-present one when it is last, else a new verify attempt
-  const t = await now($)
-  const briefTier: Tier = tierOf(header?.tier) ?? 'standard'
-  const attempt = target.attempt
-  if (!target.rejudge && last?.verdict !== 'work-present') {
-    const rec: HereRecord = {
-      ...(await ownerFields($, other?.path)),
-      task: id,
-      subtask,
-      attempt,
-      kind: 'verify',
-      lineage: last?.lineage ?? attempt,
-      tier: last?.tier ?? briefTier,
-      alias: last?.alias ?? cfg.tierMap[briefTier],
-      verdict: 'pending',
-      sha,
-      at: t,
-      ...(last?.agentId ? { agentId: last.agentId } : {}),
-      briefPath,
-      purpose: header?.purpose ?? 'build',
-      ...(here ? { here: root } : {}),
-    }
-    await saveAttempts($, ref, [...all, rec])
-  }
-  const rec = attemptsFor(await loadAttempts($, ref), subtask).find(r => r.attempt === attempt && (r as HereRecord).adhoc !== true)
-  const spawn: SpawnRecord = {
-    key: `verify-${id}-${subtask}-${attempt}${target.rejudge ? `-rejudge-${t}` : ''}`,
-    task: id,
-    subtask,
-    adhoc: false,
-    attempt,
-    lineage: rec?.lineage ?? attempt,
-    tier: rec?.tier ?? briefTier,
-    alias: rec?.alias ?? cfg.tierMap[briefTier],
-    budget: parseBudget(header?.budget, DEFAULT_BUDGET),
-    purpose: header?.purpose ?? 'build',
-    briefPath,
-    prompt: spawnPrompt(briefPath),
-    description: spawnDescription(id, card.title),
-    subagentType: agentTypeFor(card.domain, cfg.agentTypes, (await storeGet<string[]>($, K.agentTypes)) ?? []),
-    cwd: repo,
-    ...(rec?.agentId ? { agentId: rec.agentId } : {}),
-    at: t,
-    ...(here ? { here: root } : {}),
-    ...(other ? { repo: other.path } : {}),
-  }
-  const rendered = await finalize($, spawn, report)
-  await mirrorVerifyReview($, spawn, rendered)
-  const rejudged = target.rejudge ? [`re-judging attempt ${attemptOf(attempt, spawn.budget)} at ${sha}`] : []
-  return [...rejudged, ...(redNote ? [redNote] : []), `${head}: no spawn — the verifier ran on ${here ? `the shared checkout ${root}` : `worktree ${repo}`} at ${sha.slice(0, 7)} (base ${made.base})`, `synthetic report: ${report}`, rendered.full].join('\n')
+  return runVerifyDispatchIn($, verifyDeps($), id, sha)
 }
 
 // ---- part 5B: the scaffold: /delegation setup --scaffold ----------------------------------------
