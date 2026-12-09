@@ -350,9 +350,34 @@ export function reviewerPick(workerTier: Tier, tierMap: Readonly<Record<Tier, st
   return { tier: fableRewritten ? 'frontier' : tier, alias }
 }
 
-/** MOD-224: the closing line also names the hand-back read, so the mod can match the review without its spawn record (after a compaction). */
-const reviewKeys = (m: ReviewMarker): string =>
-  m.sha ? `\n\nIn that last line, write attempt=${m.attempt} sha=${m.sha} after the task, so the mod can match your review to this hand-back: [[review v=1 task=${m.task} attempt=${m.attempt} sha=${m.sha} confirmed=N refuted=N unverifiable=N misreported=N]]` : ''
+/** MOD-224, MOD-596: the paragraph that asks for attempt= (and sha=, when there is one) in the last line, for a template whose end line lacks `attempt=`. */
+const reviewKeys = (m: ReviewMarker): string => {
+  const keys = `attempt=${m.attempt}${m.sha ? ` sha=${m.sha}` : ''}`
+  return `\n\nIn that last line, write ${keys} after the task, so the mod can match your review to this hand-back: [[review v=1 task=${m.task} ${keys} confirmed=N refuted=N unverifiable=N misreported=N]]`
+}
+
+const END_LINE = /^\[\[review v=1 [^\n]*\]\]\s*$/
+
+/** MOD-596: the last `[[review …]]` line of a template, split from the text above it. */
+function splitEnd(template: string): { head: string; end: string } | undefined {
+  const lines = template.trimEnd().split('\n')
+  const last = lines.at(-1) ?? ''
+  return END_LINE.test(last) ? { head: lines.slice(0, -1).join('\n'), end: last } : undefined
+}
+
+/**
+ * MOD-596: the prompt's text for a template and a marker. A template whose end line carries `attempt=` gives that one
+ * form; with no sha the line drops ` sha={{sha}}`. Any other template gets the appended paragraph, so the mod can
+ * still match the review to its hand-back.
+ */
+function reviewText(template: string, m: ReviewMarker, vars: Readonly<Record<string, string>>): string {
+  const split = splitEnd(template)
+  if (split?.end.includes(' attempt=')) {
+    const end = m.sha ? split.end : split.end.replace(' sha={{sha}}', '')
+    return renderReview(`${split.head}\n${end}`, vars)
+  }
+  return `${renderReview(template, vars)}${reviewKeys(m)}`
+}
 
 /** What a reviewer's spawn block ends with: the brain makes the call; the reviewer edits nothing. */
 export const REVIEW_STARTS =
@@ -367,7 +392,7 @@ export function reviewPlan(i: ReviewPlanInput): ReviewPlan {
     subagent_type: 'general-purpose',
     model: alias,
     description: `${i.label} review ${tier} ${alias}`,
-    prompt: `${reviewMarker(i.marker)}\n${renderReview(i.template, { lessonask: '', ...i.vars })}${reviewKeys(i.marker)}`,
+    prompt: `${reviewMarker(i.marker)}\n${reviewText(i.template, i.marker, { lessonask: '', ...i.vars })}`,
   }
   return { tier, alias, call, block: ['spawn: Agent', '```json', JSON.stringify(call, null, 2), '```', REVIEW_STARTS].join('\n') }
 }

@@ -156,7 +156,7 @@ describe('MOD-21: hooks/templates/review.md, the reviewer prompt', () => {
 
   test('it ends with the review block the mod parses, and no line of it starts as a brief, report or amend block', () => {
     const t = read('hooks/templates/review.md').trimEnd()
-    expect(t.split('\n').at(-1)).toBe('[[review v=1 task={{id}} confirmed=N refuted=N unverifiable=N misreported=N]]')
+    expect(t.split('\n').at(-1)).toBe('[[review v=1 task={{id}} attempt={{attempt}} sha={{sha}} confirmed=N refuted=N unverifiable=N misreported=N]]')
     for (const line of t.split('\n')) {
       expect(line.trim().startsWith('[[brief')).toBe(false)
       expect(line.trim().startsWith('[[report')).toBe(false)
@@ -227,14 +227,23 @@ describe('MOD-120 (#199 item 1): the brief shows the gate as the command it is j
   })
 })
 
+describe('MOD-596: the review template reads one form of its end line', () => {
+  test('the read-only rule lists merge-base, which step 3 runs', () => {
+    const t = read('hooks/templates/review.md')
+    expect(t.includes('- Run only read-only commands: git diff, show, log, status and merge-base, cat, grep, ls.\n')).toBe(true)
+    expect(t.includes('merge-base {{base}}')).toBe(true)
+  })
+})
+
 describe('MOD-253: the review template reads the verifier\'s gate record', () => {
   test('it carries the record, tells the reviewer not to re-run the suite, and keeps the report instruction last', () => {
     const t = read('hooks/templates/review.md')
     expect(t.includes('{{gaterecord}}')).toBe(true)
     expect(t.includes('do not re-run the suite')).toBe(true)
     expect(t.includes('run the suite')).toBe(true)
+    expect(t.includes('(about 2 minutes under a lock)')).toBe(false) // MOD-596: one repo's suite timing
     expect(t.includes('a test run only if it writes nothing')).toBe(false)
-    expect(t.trimEnd().endsWith('[[review v=1 task={{id}} confirmed=N refuted=N unverifiable=N misreported=N]]')).toBe(true)
+    expect(t.trimEnd().endsWith('[[review v=1 task={{id}} attempt={{attempt}} sha={{sha}} confirmed=N refuted=N unverifiable=N misreported=N]]')).toBe(true)
   })
 })
 

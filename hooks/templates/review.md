@@ -22,8 +22,8 @@ Read, in this order:
 
 ## Rules
 - Edit nothing, and never fix anything: no Edit, Write, MultiEdit or NotebookEdit, no Bash command that writes a file outside the temporary folder (`$TMPDIR` or `/tmp`), no commit, no push. The mod refuses them and a refused call is not a finding. If the worker got something wrong, say it in a refuted row; the worker is sent that row and fixes it. A misreported row is shown to the lead and sends nothing back.
-- Run only read-only commands: git diff, show, log and status, cat, grep, ls.
-- The mod already ran the gate at the sha; read its record below and do not re-run the suite (about 2 minutes under a lock). Run the suite yourself only if a finding depends on an output the record does not show, and then only if it writes nothing outside a temporary folder.
+- Run only read-only commands: git diff, show, log, status and merge-base, cat, grep, ls.
+- The mod already ran the gate at the sha; read its record below and do not re-run the suite. Run the suite yourself only if a finding depends on an output the record does not show, and then only if it writes nothing outside a temporary folder.
 - Do not stray out of {{readable}}.
 - Keep any single foreground wait under 5 minutes; kill anything hung and say so.
 
@@ -42,4 +42,4 @@ unverifiable: <the claim> — <what you could not read, and what would decide it
 {{handback}}
 
 {{lessonask}}## End (the last line of your hand-back, exactly; N is how many rows carry that label)
-[[review v=1 task={{id}} confirmed=N refuted=N unverifiable=N misreported=N]]
+[[review v=1 task={{id}} attempt={{attempt}} sha={{sha}} confirmed=N refuted=N unverifiable=N misreported=N]]
