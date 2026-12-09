@@ -16,7 +16,6 @@ import {
   extractAmendBlocks,
   appendAmends,
   amendNeedsApproval,
-  scopeInsideForbid,
   inlineHeaderMissing,
   noBriefLine,
   lacksLine,
@@ -167,17 +166,6 @@ describe('amend blocks a hand-back carries', () => {
     expect(amendNeedsApproval(one('[[amend v=1 scope-=a/** reason=r]]'))).toBe(true)
     expect(amendNeedsApproval(one('[[amend v=1 scope+=a.sh forbid-=b/** reason=r]]'))).toBe(true)
   })
-  test('scopeInsideForbid names the scope entries a forbid glob entirely covers (GH-17)', () => {
-    expect(scopeInsideForbid(['shell/NOTES.md', 'a/x.ts'], ['shell/**'])).toEqual(['shell/NOTES.md'])
-    expect(scopeInsideForbid(['shell/x/**', 'shell/y/*.ts'], ['shell/**'])).toEqual(['shell/x/**', 'shell/y/*.ts'])
-    expect(scopeInsideForbid(['docs/a.md'], ['docs/'])).toEqual(['docs/a.md'])
-    expect(scopeInsideForbid(['a/**'], ['a/**'])).toEqual(['a/**'])
-    // conservative: partial overlap, a leading wildcard or a forbid that is narrower is not a warning
-    expect(scopeInsideForbid(['shell*', '**/x.ts', '*'], ['shell/**'])).toEqual([])
-    expect(scopeInsideForbid(['src/y*'], ['src/*x'])).toEqual([])
-    expect(scopeInsideForbid(['src/**'], ['src/a/**'])).toEqual([])
-    expect(scopeInsideForbid(['a/x.ts'], [])).toEqual([])
-  })
   test('a scope+= inside a forbid needs approval once the effective forbid is given (GH-17)', () => {
     const one = (block: string) => extractAmendBlocks(block).amends[0]!
     const a = one('[[amend v=1 scope+=shell/NOTES.md reason=r]]')
@@ -244,7 +232,7 @@ describe('GH-16: repo=here header fields, ignore+= and scope overlap', () => {
     // ignore-= is not part of the grammar
     expect(parseAmends('[[amend v=1 ignore-=x reason=r]]').malformed).toContain("unrecognized token 'ignore-=x'")
   })
-  test("two scopes overlap when one glob's literal prefix matches the other (scopeInsideForbid's rule, both ways)", () => {
+  test("two scopes overlap when one glob's literal prefix matches the other (forbidCovering's rule, both ways)", () => {
     expect(scopeOverlap(['src/**'], ['src/lib/**'])).toEqual({ mine: 'src/**', theirs: 'src/lib/**' })
     expect(scopeOverlap(['docs/a.md', 'src/lib/x.ts'], ['src/**'])).toEqual({ mine: 'src/lib/x.ts', theirs: 'src/**' })
     expect(scopeOverlap(['README.md'], ['README.md'])).toEqual({ mine: 'README.md', theirs: 'README.md' })

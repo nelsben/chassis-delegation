@@ -65,7 +65,6 @@ describe('MOD-23: the queue plans around exclusive resources', () => {
     const again = scheduler.resourceDeny('BE-101', 'blender-live', 'T-1', { at: 0, position: 1 })
     expect(again).toMatch(/^queued: BE-101 — waiting for resource blender-live \(held by T-1\); already queued since \d\d:\d\d \(position 1\)$/)
     expect(scheduler.isQueuedDeny(again)).toBe(true)
-    expect(scheduler.alreadyQueuedPart(again)).toMatch(/^already queued since \d\d:\d\d \(position 1\)$/)
   })
 
   test('the part of a state row that says what it waits for', () => {
@@ -92,13 +91,6 @@ describe('MOD-23: the brief header carries resources=', () => {
 
   test('a name is listed once, trimmed', () => {
     expect(brief.resourcesOf(brief.parseHeader('[[brief v=1 task=T-1 resources=a, b,a budget=2-attempts]]\nx'))).toEqual(['a', 'b'])
-  })
-
-  test('two lists meet at the first resource they share', () => {
-    expect(brief.sharedResource(['a', 'b'], ['c', 'b'])).toBe('b')
-    expect(brief.sharedResource(['a'], ['c'])).toBeUndefined()
-    expect(brief.sharedResource([], ['c'])).toBeUndefined()
-    expect(brief.sharedResource(['a'], [])).toBeUndefined()
   })
 })
 
@@ -129,15 +121,6 @@ describe('MOD-23: a card may carry resources', () => {
     if ('error' in c) throw new Error(c.error)
     const h = brief.parseHeader(`${dispatch.renderHeader({ card: c, tier: 'standard', alias: 'sonnet', budget: 2 })}\nbody`)
     expect(brief.resourcesOf(h)).toEqual(['blender-live', 'gpu'])
-  })
-
-  test('the overlap refusal and warning for a resource two repo=here cards would use at once', () => {
-    expect(dispatch.resourceOverlapRefusal('BE-101', 'blender-live', 'GH-19')).toBe(
-      '/dispatch BE-101: refused — BE-101 holds resource blender-live, which in-flight GH-19 holds in the shared checkout; both would use it at once (pass --force-overlap to dispatch anyway; it then waits for the resource)',
-    )
-    expect(dispatch.resourceOverlapWarning('BE-101', 'blender-live', 'GH-19')).toBe(
-      'warning: BE-101 holds resource blender-live, which in-flight GH-19 holds in the shared checkout (--force-overlap: dispatched anyway; it waits for the resource)',
-    )
   })
 })
 

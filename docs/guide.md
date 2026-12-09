@@ -446,7 +446,7 @@ The record outlives the worktree: the merge writes the section to `.delegation/<
 | --- | --- | --- |
 | `/delegation` | you | shows the delegation state and where the config came from |
 | `/delegation setup [--strict\|--loose] [path]` | you | checks, scaffolds, asks for your first task; offers one GitHub Project per repo and says when the target branch is not the remote's default, or the remote's default looks like a worker's branch (advice lines); `--strict` or `--loose` writes the repo's rules setting (see [Setup](install.md#setup)) |
-| `/delegation setup --scaffold [path]` | you | the scaffold, the sample card among it, even where a required check fails; `/delegation init` now only points here |
+| `/delegation setup --scaffold [path]` | you | the scaffold, the sample card among it, even where a required check fails |
 | `/delegation update` | you | fast-forwards the mod to origin/main and migrates config (see [Upgrading](upgrading.md#upgrading)) |
 | `/delegation debrief` | you | runs the debrief on demand (see [The debrief now](configuration.md#the-debrief-now)) |
 | `/delegation debrief ingest <note.md>` | you | turns the bullets under the `## For the mod owner` heading of your review note (one bullet per finding) into findings that `debrief post` lists (see [The debrief from your review note](configuration.md#the-debrief-from-your-review-note)) |

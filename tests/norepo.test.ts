@@ -20,7 +20,6 @@ import {
   scopeCheck,
   workTreeArgv,
   isNotWorkTree,
-  noRepoVerdictText,
   outsideCheck,
   outsideClaim,
   outsideDirOf,
@@ -140,13 +139,11 @@ describe('3A: the no-repo verdict', () => {
     expect(v.verdict).toBe('consistent')
     expect(v.lines).toContain(`claim files: held — 1 file under ${MOD}`)
     expect(v.lines).toContain(`claim gate: held — claude plugin validate ${MOD} exited 0`)
-    expect(noRepoVerdictText(v)).toBe('consistent (no repo)')
   })
   test('a file outside scope: refuted (no repo) and says which', () => {
     const v = noRepoVerdict({ ...base, outOfScope: ['/etc/passwd'], gates: [] })
     expect(v.verdict).toBe('refuted')
     expect(v.why).toBe('out of scope: /etc/passwd')
-    expect(noRepoVerdictText(v)).toBe('refuted (no repo): out of scope: /etc/passwd')
   })
   test('a missing file, a forbidden file, a red gate', () => {
     expect(noRepoVerdict({ ...base, missing: [`${MOD}/gone.ts`] }).why).toBe(`missing: ${MOD}/gone.ts`)

@@ -202,7 +202,6 @@ export const brainTileText = (s: Pick<BrainSummary, 'brain' | 'workers'>): strin
 // ---- delegate-only -------------------------------------------------------------------
 
 export type DelegateMode = 'off' | 'warn' | 'deny'
-export const DELEGATE_MODES: readonly DelegateMode[] = ['off', 'warn', 'deny']
 
 export const DELEGATE_DENY = 'chassis-delegation: delegateOnly is on: the brain does not edit source. Describe the task and call the card tool, or set delegateOnly off.'
 

@@ -130,8 +130,6 @@ export const MODEL_COLORS: Record<Exclude<Family, 'other'>, Record<Scheme, strin
 export const FABLE_COLOR: Record<Scheme, string> = { light: '#7c4dcc', dark: '#9a73e0' }
 export const modelColor = (family: Family, scheme: Scheme): string | undefined => (family === 'other' ? undefined : MODEL_COLORS[family][scheme])
 
-export const SURFACE: Record<Scheme, string> = { light: '#fcfcfb', dark: '#1a1a19' }
-
 export type Mark = { icon: string; color: string; word: string }
 
 /** Verdict status: an icon, a colour and the word, never a colour alone. Undefined for a state that is no verdict. */

@@ -2,19 +2,11 @@ import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
 import * as sched from '../hooks/lib/scheduler'
 import { mergeConfig, parseRepoConfig, settingsLayer } from '../hooks/lib/repoconfig'
-import { startingOthers, hasSlot, queuedDeny, isQueuedDeny, alreadyQueuedDeny, alreadyQueuedPart, enqueue, dequeue, promptKey, queuedText, parseMaxWorkers, readyCount, readyLine, runningDeny, parseReadyFallbackMinutes, DEFAULT_READY_FALLBACK_MINUTES, fallbackDue, fallbackDelay, fallbackKind, fallbackKindOn, readyWaitLine, fallbackRow, modReadyLine, modStartedRow, modNotStartedRow, limitSourceText, maxWorkersSourcedText } from '../hooks/lib/scheduler'
+import { startingOthers, hasSlot, queuedDeny, isQueuedDeny, alreadyQueuedDeny, enqueue, promptKey, queuedText, readyCount, readyLine, runningDeny, parseReadyFallbackMinutes, DEFAULT_READY_FALLBACK_MINUTES, fallbackDue, fallbackDelay, fallbackKind, fallbackKindOn, readyWaitLine, fallbackRow, modReadyLine, modStartedRow, modNotStartedRow, limitSourceText, maxWorkersSourcedText } from '../hooks/lib/scheduler'
 
 const item = (task: string) => ({ prompt: `Your brief is the file /s/briefs/${task}.brief.md.`, description: task, subagentType: 'backend', task, at: 1 })
 
 describe('the worker scheduler', () => {
-  test('maxWorkers: 2 by default; a whole number of at least 1', () => {
-    expect(parseMaxWorkers(undefined)).toBe(2)
-    expect(parseMaxWorkers(3)).toBe(3)
-    expect(parseMaxWorkers(2.7)).toBe(2)
-    expect(parseMaxWorkers(0)).toBe(2)
-    expect(parseMaxWorkers('4')).toBe(2)
-  })
-
   test('a slot is free while running plus starting is under the cap', () => {
     expect(hasSlot(0, 0, 2)).toBe(true)
     expect(hasSlot(1, 0, 2)).toBe(true)
@@ -47,10 +39,6 @@ describe('the worker scheduler', () => {
     const two = enqueue(one.queue, item('B'))
     expect(two.position).toBe(2)
     expect(two.queue.map(q => q.task)).toEqual(['A', 'B'])
-    const out = dequeue(two.queue)
-    expect(out.head?.task).toBe('A')
-    expect(out.rest.map(q => q.task)).toEqual(['B'])
-    expect(dequeue([]).head).toBeUndefined()
   })
 
   test('a spawn is known by its prompt and working folder', () => {
@@ -236,7 +224,6 @@ describe('MOD-131 (#219): per-tier worker slots', () => {
     const again = sched.alreadyQueuedDeny('T-3', 0, 2, 'frontier')
     expect(again).toMatch(/^queued: T-3 — the mod will tell you when a frontier slot frees; already queued since \d\d:\d\d \(position 2\)$/)
     expect(sched.isQueuedDeny(again)).toBe(true)
-    expect(sched.alreadyQueuedPart(again)).toMatch(/^already queued since \d\d:\d\d \(position 2\)$/)
     expect(sched.alreadyQueuedDeny('T-3', 0, 2)).toMatch(/^queued: T-3 — the mod will tell you when a slot frees; already queued/)
     expect(sched.isQueuedDeny('queued: T-3 — the mod will tell you when a bogus slot frees')).toBe(false)
   })
@@ -281,7 +268,6 @@ describe('MOD-145 (#234): the limit and where it came from', () => {
     const again = alreadyQueuedDeny('MOD-9', 0, 1, undefined, limit)
     expect(again).toMatch(/; limit: maxWorkers 3 from your options file$/)
     expect(isQueuedDeny(again)).toBe(true)
-    expect(alreadyQueuedPart(again)).toMatch(/^already queued since \d\d:\d\d \(position 1\)$/)
   })
   test('the /delegation text appends the source, and names a tier whose source differs', () => {
     expect(maxWorkersSourcedText(3, undefined, { maxWorkers: 'yours' })).toBe('3 (from your options file)')

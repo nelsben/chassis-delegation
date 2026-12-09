@@ -417,10 +417,6 @@ export function forbidCovering(entry: string, forbid: readonly string[]): string
   return forbid.find(f => f !== '' && globMatches(prefix, f) && (wild < 0 || /[*/]$/.test(f)))
 }
 
-/** The scope entries a forbid glob entirely covers (see forbidCovering). */
-export const scopeInsideForbid = (scope: readonly string[], forbid: readonly string[]): string[] =>
-  scope.filter(e => forbidCovering(e, forbid) !== undefined)
-
 /**
  * GH-16: the first pair of scope globs, one from each card, that overlap: one
  * glob's literal prefix matches the other glob (forbidCovering's conservative
@@ -449,9 +445,6 @@ export function resourcesOf(h: Pick<BriefHeader, 'fields'> | undefined): string[
   }
   return out
 }
-
-/** MOD-23: the first resource two lists share, or undefined. Two attempts that share one cannot run at once. */
-export const sharedResource = (mine: readonly string[], theirs: readonly string[]): string | undefined => mine.find(r => theirs.includes(r))
 
 /** Each `scope+=` path of the block that lies inside a forbid glob, with that glob. */
 export function amendScopeInsideForbid(a: Amend, forbid: readonly string[]): { path: string; forbid: string }[] {

@@ -226,9 +226,6 @@ export const verifyAdvice = (w: Pick<WorkPresent, 'sha'>): Advice => ({ kind: 'v
 export const workPresentDeny = (label: string, task: string, w: Pick<WorkPresent, 'sha' | 'branch'>): string =>
   `chassis-delegation: ${label} not spawned — ${workPresentLine(w)}; /dispatch ${task} --verify ${w.sha} runs the verifier on it (no spawn)`
 
-/** True for that deny (the scheduler's drain posts it as a row). */
-export const isWorkPresentDeny = (deny: string): boolean => / not spawned — work present at [0-9a-f]+ on /.test(deny)
-
 /** The delta's base: `preferred` (a replay's base, the brief's base=, the config's baseRef), else the first of BASE_REFS that resolves. */
 async function resolveBase(out: (...args: string[]) => Promise<string | undefined>, preferred?: string): Promise<string | undefined> {
   if (preferred && preferred.trim()) return preferred.trim()

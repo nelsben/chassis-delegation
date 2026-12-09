@@ -6,16 +6,13 @@
 // sentinel ('', 0, false, and the 'off' settingsLayer reads as unset), for any field its
 // manifest default, because the host fills every unlisted value with its default. A locked
 // host row always counts. Maps merge per key across the layers (mergeConfig).
-import { mergeConfig, parseRepoConfig, REPO_KEYS, settingsLayer, type Effective, type RepoConfig } from './repoconfig'
+import { mergeConfig, parseRepoConfig, settingsLayer, type Effective, type RepoConfig } from './repoconfig'
 import { CONFIG_TABLE, type Source } from './configtable'
 
 export type { Source }
 
 /** The user options file, under HOME: `{ "<field>": <value> }` for any manifest field. */
 export const userOptionsPath = (home: string): string => `${home.replace(/\/+$/, '')}/.claude/chassis-delegation/options.json`
-
-/** The fields the repo file may carry: the repo keys the manifest declares. */
-export const isRepoField = (field: string): boolean => (REPO_KEYS as readonly string[]).includes(field) && CONFIG_TABLE[field]?.scope === 'repo'
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)

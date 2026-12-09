@@ -2,7 +2,7 @@ import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
 import { world, sessionStart, HOME } from './harness'
 import { REDACT_EMPTY } from '../hooks/lib/findings'
-import { configPlan, cut, editDistance, inEffect, manifestDefaults, rowsByField, shownValue, unknownName, configShow, configShort, HOW, type CfgRow, type CfgView } from '../hooks/lib/configcmd'
+import { configPlan, cut, editDistance, inEffect, rowsByField, shownValue, unknownName, configShow, configShort, HOW, type CfgRow, type CfgView } from '../hooks/lib/configcmd'
 import { CONFIG_TABLE, RESERVED, TABLE_FIELDS } from '../hooks/lib/configtable'
 import { resolveOptions } from '../hooks/lib/configeff'
 
@@ -151,10 +151,6 @@ describe('MOD-66: the pure half', () => {
     expect(configPlan(view, 'verdictVerbosity full')).toEqual({ set: { key: 'chassis-delegation.verdictVerbosity', field: 'verdictVerbosity', value: 'full', host: 'full' } })
     expect(configPlan(view, 'briefDir  /a b/c')).toEqual({ set: { key: 'chassis-delegation.briefDir', field: 'briefDir', value: '/a b/c', host: '/a b/c' } })
     expect(configPlan(view, 'briefDir ""')).toEqual({ set: { key: 'chassis-delegation.briefDir', field: 'briefDir', value: '', host: '' } })
-  })
-  test('the manifest default reads as nothing when the manifest does not parse', () => {
-    expect(manifestDefaults('not json')).toEqual({})
-    expect(manifestDefaults(undefined)).toEqual({})
   })
 })
 

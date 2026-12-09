@@ -2,7 +2,6 @@
 // Pure; imports nothing. (`layerOf`'s own `strict` parameter means "this layer is the repo file": a different thing.)
 
 export type Rules = 'strict' | 'loose'
-export const RULES_WORDS: readonly Rules[] = ['strict', 'loose']
 
 /** The `rules` value → its word, or undefined when it is not exactly strict or loose. */
 export const parseRules = (v: unknown): Rules | undefined => (v === 'strict' || v === 'loose' ? v : undefined)

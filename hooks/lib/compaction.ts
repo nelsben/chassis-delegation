@@ -50,10 +50,6 @@ export function owedRowsFrom(recent: readonly RecentVerdict[], busy: ReadonlySet
   return [...latest.values()].filter(r => r.owed !== undefined && !busy.has(r.task) && !retired.has(r.task))
 }
 
-export function owedFrom(recent: readonly RecentVerdict[], busy: ReadonlySet<string>, retired: ReadonlySet<string> = new Set()): string[] {
-  return owedRowsFrom(recent, busy, retired).map(r => r.owed as string)
-}
-
 /** MOD-4: an owed row's age past which, once it has been checked, it is only counted. */
 export const OWED_LIVE_MS = 24 * 60 * 60 * 1000
 

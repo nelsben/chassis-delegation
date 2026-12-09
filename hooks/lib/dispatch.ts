@@ -411,14 +411,6 @@ export const overlapRefusal = (id: string, mine: string, card: string, theirs: s
 export const overlapWarning = (id: string, mine: string, card: string, theirs: string): string =>
   `warning: ${id} scope ${mine} overlaps in-flight ${card} scope ${theirs} in the shared checkout (--force-overlap: dispatched anyway)`
 
-/** MOD-23: the refusal when this repo=here card names a resource an in-flight repo=here card holds: both would use it at once. */
-export const resourceOverlapRefusal = (id: string, resource: string, card: string): string =>
-  `/dispatch ${id}: refused — ${id} holds resource ${resource}, which in-flight ${card} holds in the shared checkout; both would use it at once (pass --force-overlap to dispatch anyway; it then waits for the resource)`
-
-/** MOD-23: the same overlap, let through by --force-overlap. */
-export const resourceOverlapWarning = (id: string, resource: string, card: string): string =>
-  `warning: ${id} holds resource ${resource}, which in-flight ${card} holds in the shared checkout (--force-overlap: dispatched anyway; it waits for the resource)`
-
 /** The values a brief is rendered with (the card and where its worker runs, plus the optional parts). */
 export type BriefVars = {
   card: Card

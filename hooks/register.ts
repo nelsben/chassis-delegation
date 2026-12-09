@@ -5917,11 +5917,6 @@ async function viewIssueForTree($: Host, root: string, ownerRepo: string, n: num
   }
 }
 
-/** MOD-204: true when `gh issue view` reads the issue and says it is OPEN; unreadable or closed is false. */
-async function issueIsOpen($: Host, root: string, ownerRepo: string, n: number): Promise<boolean> {
-  return (await viewIssue($, root, ownerRepo, n))?.state === 'OPEN'
-}
-
 /**
  * MOD-214: closes a filed issue with `done before filing: <evidence>` (the evidence already redacted) through the allowlisted
  * `gh issue close` shape, and adds `closed: <ISO time>` to its landed file. The one result line; a failed close is not retried.
@@ -12275,7 +12270,6 @@ export const register: Register = (on, opts) => {
   // ---- /delegation setup [--scaffold] and the setup tool: one function (5B) ----------------------
   on('command.run', { command: 'delegation' }, async ($, e) => {
     const arg = e.args.trim()
-    if (arg === 'init' || arg.startsWith('init ')) return { text: 'init has folded into setup: /delegation setup --scaffold [path] writes the same files' }
     if (arg === 'setup' || arg.startsWith('setup ')) {
       const a = parseSetupArgs(arg.slice(5))
       if (!a.both) return { text: await runSetup($, false, a.path, a.scaffold, a.rules) }

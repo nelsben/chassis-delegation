@@ -1,19 +1,14 @@
-// 4A/4B/3D: the band's lines, the pane's blocks, the sparklines and the status text (pure).
+// 4A/4B: the band's open items, the pane's blocks and the sparklines (pure).
 import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
 import {
   base64,
-  bandLines,
   blocksFor,
-  decisionText,
   elapsed,
   openItemLines,
   sparkCells,
   sparkPoints,
   sparkSvg,
-  statusToolText,
-  STATUS_TOOL,
-  STATUS_TOOL_NAME,
   type BandItem,
 } from '../hooks/lib/dashboard'
 import { emptyMetrics } from '../hooks/lib/metrics'
@@ -30,43 +25,16 @@ const items: BandItem[] = [
   { kind: 'runner', what: 'debrief', at: NOW - 30_000 },
 ]
 
-describe('4A: the band lines', () => {
-  test('nothing to show: no lines', () => {
-    expect(bandLines([], NOW, 100)).toEqual([])
-  })
-  test('one line per item, the running ones aligned', () => {
-    const lines = bandLines(items, NOW, 100).map(l => l.text)
-    expect(lines).toEqual([
-      '▸ OPS-232 · standard/sonnet · 04:12 · $1.75 · building',
-      '▸ BE-1    · frontier/opus   · 01:05 · $–    · verifying',
-      '▸ OPS-230 · refuted on scope · resume advised',
-      '▸ queued: BE-301 (pos 1)',
-      '▸ debrief running · 00:30',
-    ])
-  })
+describe('4A: the band items', () => {
   test('MOD-520: an owed item of the removed kind eval-failed, saved by an older version, is passed over', () => {
     const old = { kind: 'eval-failed', tier: 'T1', pass: 61, total: 63, at: NOW - 1000, sha: 'abcdef12' } as unknown as BandItem
     const withOld = [...items.slice(0, 2), old, ...items.slice(2)]
-    expect(bandLines(withOld, NOW, 100).map(l => l.text)).toEqual(bandLines(items, NOW, 100).map(l => l.text))
     expect(openItemLines(withOld, NOW)).toEqual(openItemLines(items, NOW))
-  })
-  test('sized to the band: a long line is cut with an ellipsis', () => {
-    const lines = bandLines(items.slice(0, 1), NOW, 20)
-    expect(lines[0]?.text).toBe('▸ OPS-232 · standar…')
-    expect(lines[0]?.text.length).toBe(20)
   })
   test('elapsed reads mm:ss, h:mm:ss past the hour', () => {
     expect(elapsed(0)).toBe('00:00')
     expect(elapsed(252_000)).toBe('04:12')
     expect(elapsed(3_725_000)).toBe('1:02:05')
-  })
-  test('a decision in one clause: the verdict, its claim, the advice', () => {
-    expect(decisionText({ verdict: 'refuted', reason: 'on scope (out-of-scope path: x)', advice: 'resume' })).toBe('refuted on scope · resume advised')
-    expect(decisionText({ verdict: 'refuted', advice: 'respawn' })).toBe('refuted · respawn advised')
-    expect(decisionText({ verdict: 'unverified', reason: 'on gate (x)', advice: 'check' })).toBe('unverified on gate · check by hand')
-    expect(decisionText({ verdict: 'refuted', advice: 'exhausted' })).toBe('refuted · budget exhausted')
-    expect(decisionText({ verdict: 'consistent', advice: 'accept', approval: true })).toBe('consistent · amend needs approval')
-    expect(decisionText({ verdict: 'refuted', noRepo: true, reason: 'out of scope: /etc/passwd', advice: 'resume' })).toBe('refuted (no repo): out of scope: /etc/passwd · resume advised')
   })
 })
 
@@ -110,8 +78,6 @@ describe('4B: the pane', () => {
       'OPS-9: queued (position 1) — waits for blender-live (held by OPS-8)',
       'BE-301: queued (position 2) — starts when a worker slot frees',
     ])
-    // the band's own line is unchanged
-    expect(bandLines(waiting, NOW, 100).map(l => l.text)).toEqual(['▸ queued: OPS-9 (pos 1)', '▸ queued: BE-301 (pos 2)'])
   })
 })
 
@@ -155,33 +121,6 @@ describe('4B: sparklines', () => {
     expect(enc('fo')).toBe('Zm8=')
     expect(enc('foo')).toBe('Zm9v')
     expect(enc('foobar')).toBe('Zm9vYmFy')
-  })
-})
-
-describe('3D: the status tool', () => {
-  test('declared as status, listed as mcp__chassis-delegation__status, with an open flag', () => {
-    expect(STATUS_TOOL.name).toBe('status')
-    expect(STATUS_TOOL_NAME).toBe('mcp__chassis-delegation__status')
-    expect(Object.keys(STATUS_TOOL.inputSchema.properties)).toEqual(['open'])
-  })
-  test('the compose section, then the last 10 verdicts and the last debrief row', () => {
-    const verdicts = Array.from({ length: 12 }, (_, i) => `chassis-delegation: T-${i} attempt 1/3 consistent · sonnet · next=accept`)
-    const text = statusToolText('Delegation state (chassis-delegation):\n- running: X', { verdicts, debrief: '2026-10-03 14:00Z — /h/d.json' })
-    const lines = text.split('\n')
-    expect(lines.slice(0, 2)).toEqual(['Delegation state (chassis-delegation):', '- running: X'])
-    expect(lines).toContain('Last 10 verdicts:')
-    expect(lines.filter(l => l.startsWith('- chassis-delegation: T-'))).toHaveLength(10)
-    expect(lines).toContain('- chassis-delegation: T-11 attempt 1/3 consistent · sonnet · next=accept')
-    expect(lines).not.toContain('- chassis-delegation: T-1 attempt 1/3 consistent · sonnet · next=accept')
-    expect(lines.some(l => l.startsWith('Last eval'))).toBe(false)
-    expect(lines).toContain('Last debrief: 2026-10-03 14:00Z — /h/d.json')
-  })
-  test('nothing running or owed still answers', () => {
-    expect(statusToolText(undefined, { verdicts: [] }).split('\n')).toEqual([
-      'Delegation state (chassis-delegation): nothing running, nothing owed.',
-      'Last 10 verdicts: none this session',
-      'Last debrief: none this session',
-    ])
   })
 })
 

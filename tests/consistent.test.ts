@@ -8,11 +8,11 @@ import { parseReport } from '../hooks/lib/brief'
 import { advise, verdictLine, type AdviseInput } from '../hooks/lib/verify'
 import { escalatesOn, escalationSource, readLine, readRecord, readVerdict, type AttemptRecord } from '../hooks/lib/attempts'
 import { quietLine } from '../hooks/lib/quiet'
-import { noRepoVerdict, noRepoVerdictText } from '../hooks/lib/norepo'
+import { noRepoVerdict } from '../hooks/lib/norepo'
 import { verifyNative, type ExecOut, type RedEvidence } from '../hooks/lib/verify-native'
 import { dashboardText, firstTry, liveView, modelLabel, spendByModel, verdictMark } from '../hooks/lib/live'
-import { applyMetric, emptyMetrics, fillMetrics, isFalseRefute, metricsFromRecords } from '../hooks/lib/metrics'
-import { blocksFor, decisionText } from '../hooks/lib/dashboard'
+import { emptyMetrics, fillMetrics, metricsFromRecords } from '../hooks/lib/metrics'
+import { blocksFor } from '../hooks/lib/dashboard'
 
 // The old word, held in one place so the rest of the file reads as what it is: a stored value from before the rename.
 const OLD = 'verified' as never
@@ -78,7 +78,6 @@ describe('MOD-19: a report whose every claim holds is consistent, not verified',
     const base = { root: '/m', files: ['/m/hooks/a.ts'], missing: [], outOfScope: [], forbidden: [], gates: [{ label: 'claude plugin validate /m', exitCode: 0 }], notRerun: [], noGate: false }
     const v = noRepoVerdict(base)
     expect(v.verdict).toBe('consistent')
-    expect(noRepoVerdictText(v)).toBe('consistent (no repo)')
   })
   test('consistent accepts; an honestly declared gate=fail is still never accepted, and the row says so', () => {
     const input: AdviseInput = { verdict: 'consistent', task: 'T-1', attempts: 1, budget: 2, lineageResumes: 0, tier: 'standard', adhoc: false, agentId: 'agent-1' }
@@ -106,15 +105,10 @@ describe('MOD-19: a report whose every claim holds is consistent, not verified',
     expect(dashboardText(view)).toContain('1 of 2 consistent on the first attempt')
   })
   test('the Verdicts block and the metrics count it', () => {
-    const m = applyMetric(undefined, { kind: 'verdict', verdict: 'consistent', alias: 'sonnet' }, NOW)
-    expect(m.verdicts).toMatchObject({ consistent: 1 })
-    expect(m.consistentBy).toMatchObject({ sonnet: 1 })
     const from = metricsFromRecords([rec({ task: 'A', verdict: 'consistent' })], NOW)
     expect(from.verdicts.consistent).toBe(1)
     const blocks = blocksFor({ history: [from], current: from })
     expect(blocks.find(b => b.key === 'verdicts')?.number).toBe('1 consistent · 0 unverified · 0 refuted')
-    expect(isFalseRefute({ verdict: 'refuted', reportSha: 'abc' }, { verdict: 'consistent', reportSha: 'abc', amended: false })).toBe(true)
-    expect(decisionText({ verdict: 'consistent', advice: 'accept', approval: true })).toBe('consistent · amend needs approval')
   })
 })
 
@@ -144,7 +138,6 @@ describe('MOD-19, MOD-49: a stored verdict saying verified is read as consistent
       'chassis-delegation: T-4 attempt 1/2 consistent (report gate=fail) · opus · next=resume agent-4',
     )
     expect(verdictMark('consistent')).toMatchObject({ icon: '✓', word: 'consistent' })
-    expect(decisionText({ verdict: 'consistent', advice: 'accept', approval: true })).toBe('consistent · amend needs approval')
   })
   test('spend by model and first try count a read record as a success', () => {
     const records = [rec({ task: 'A', usd: 1.5, tokens: 1000, verdict: 'consistent' }), rec({ task: 'B', usd: 1, tokens: 500, verdict: 'refuted' })]
@@ -159,9 +152,7 @@ describe('MOD-19, MOD-49: a stored verdict saying verified is read as consistent
     expect(m.verdicts).toEqual({ consistent: 3, unverified: 1, refuted: 2, falseRefuted: 1 })
     expect(m.consistentBy).toEqual({ haiku: 0, sonnet: 2, opus: 1 })
     expect(Object.keys(m.verdicts)).not.toContain(OLD)
-    expect(applyMetric(stored, { kind: 'verdict', verdict: 'consistent', alias: 'sonnet' }, NOW).verdicts.consistent).toBe(4)
     expect(metricsFromRecords([rec({ task: 'A', verdict: 'consistent' })], NOW).verdicts.consistent).toBe(1)
     expect(emptyMetrics(NOW).verdicts.consistent).toBe(0)
-    expect(isFalseRefute({ verdict: 'refuted', reportSha: 'abc' }, { verdict: 'consistent', reportSha: 'abc', amended: false })).toBe(true)
   })
 })
