@@ -34,6 +34,18 @@ Nothing to set. The changes are to text the mod sends. The review prompt now giv
 - No other file changes.
 - The validate and node gates are green.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2892 pass, 0 fail, 1581 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - claude plugin validate <worktree> -> Validation passed, with one warning: README has no marketplace install line (text I did not touch; not checked whether it p
+  - node bin/typecheck.mjs . -> exit 0
+  - node tests/node/run.mjs (pure suite) -> 2892 pass, 0 fail, 1581 skipped (engine tests not run here; claude plugin test not run)
+
 ## Review
 
 Brain review (Fable 5.2): release 0.9.86 as carded: version in the three places, Unreleased dated 0.9.86 — 2026-12-09, and the 0.9.85 to 0.9.86 upgrading section word for word above 0.9.84 to 0.9.85. Carries MOD-596 (review prompt end line) and MOD-597 (four shipped text corrections). One economy attempt; review 9 confirmed, 1 unverifiable (a typecheck run outside this card's gate), 1 misreported (validate's README advice was called a warning).
