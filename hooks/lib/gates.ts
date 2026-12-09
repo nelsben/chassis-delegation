@@ -91,9 +91,9 @@ export function gateTemplatesOf(map: Readonly<Record<string, string>>): string[]
   return out
 }
 
-/** MOD-615: under a trusted prefix: the prefix as exact text, then only plain characters. */
+/** MOD-615: under a trusted prefix: the prefix as exact text, then nothing, or `/` or `-` and only plain characters. */
 export const underTrusted = (path: string, trusted: readonly string[] = []): boolean =>
-  trusted.some(p => p.startsWith('/') && !/[\x00-\x1f\x7f]/.test(p) && path.startsWith(p) && /^[A-Za-z0-9._@%+=:,/-]*$/.test(path.slice(p.length)))
+  trusted.some(p => p.startsWith('/') && !/[\x00-\x1f\x7f]/.test(p) && path.startsWith(p) && /^([/-][A-Za-z0-9._@%+=:,/-]*)?$/.test(path.slice(p.length)))
 
 const isAbs = (path: string, trusted: readonly string[] = []): boolean => (ABS_PATH.test(path) || underTrusted(path, trusted)) && !path.split('/').includes('..')
 const escapeRe = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
