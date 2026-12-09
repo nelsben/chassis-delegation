@@ -55,6 +55,18 @@ The design is yours. In your hand-back, list each design choice you made as a li
 - CHANGELOG.md has, under `## Unreleased` (add the heading above the newest version if it is not there) and `### Fixed`, an entry or entries in your words covering the four corrections.
 - Any sentence in docs/guide.md, docs/internals.md or docs/contracts.md that quotes one of the four old texts is brought in line; the guide's own section on one-client resources stays. If none quotes them, say so in the hand-back.
 
+## Testing
+
+- Planned: claude plugin test . (tests/compaction.test.ts: the keep-list no longer names a person or the release recipe)
+- Red test: failed before the change (.delegation/MOD-597/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2892 pass, 0 fail, 1581 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2704 pass, 0 fail, Ran 2704 tests across 152 files. [117.67s] · 2 min · verify pass reused at merge
+- Test files changed: 4 (tests/compaction.test.ts, tests/drive.test.ts, tests/harness.ts, tests/node/templates.node.mjs); tests added: 2
+- Worker ran:
+  - red run of the engine suite with the old `compaction.ts` restored -> failed on the `KEEP VERBATIM` assertion (`.delegation/MOD-597/red-1.txt`)
+
 ## Review
 
 Brain review (Fable 5.2): accepted on attempt 1. The four texts match the card word for word: the keep-list has three items and names no person, the drive warning names the card tool's resources option, the brief's spike rule allows web use unless the card says otherwise, and the debrief opening ends at "friction.". The Release recipe pointer line is untouched and its test passes unchanged. The test stand-in changed in one line only. Reviewer: 16 confirmed, 1 unverifiable (the worker said itself that the red run was taken after the source edit, by restoring the old file; the red file shows a real failure against the old text, so the evidence holds). Thin-trial card 2: two choice lines, no fixes sent back.
