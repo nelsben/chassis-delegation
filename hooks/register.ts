@@ -41,7 +41,6 @@ import {
   newerSpawn,
   nextAttempt,
   patchRecord,
-  patchReview,
   priorRedHashes,
   roundBase,
   acceptRow,
@@ -251,6 +250,7 @@ import { PRESSURE_BYTES, PRESSURE_TEXT_MS, SizeEstimate, TARGET_BYTES, WATCH_SCA
 import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type MigrationPlan } from './lib/taskkeys'
 import { runCardBody as runCardBodyIn, type CardDeps } from './lib/cardrun'
 import { appendRow, sha256Hex, homeDir, homeOf, debug, logDebug, storeGet, hhmm, readText, exists, now, okOut, isEnoent } from './lib/hosthelp'
+import { finalizeReview as finalizeReviewIn, type FinalizeDeps } from './lib/finalizereview'
 import { DEFAULT_BUDGET, HOUR_MS, K, MIN_MS, OWED_KINDS, PATH_PROP, PLUGIN, WORK_PANE } from './lib/regconst'
 import { afterBatch, checkOf, freshSweep, nextBatch, passedUnclosed, type SweepState } from './lib/landsweep'
 import { PASS_USAGE, passLines, passReport, passWords, reportName, subjectHits, subjectLog, type PassResult } from './lib/waitpass'
@@ -266,13 +266,8 @@ import {
   matchReview,
   parseReviewBlock,
   parseReviewMarker,
-  refutedRows,
-  misreportedRows,
-  reviewAdvice,
-  reviewClause,
   reviewHandback,
   handbackHasWords,
-  ledgerLines,
   handbackFor,
   recheckOf,
   recheckNote,
@@ -282,14 +277,12 @@ import {
   reviewerOutsideDeny,
   reviewerPick,
   reviewPlan,
-  reviewVerdictLine,
-  shownRefuted,
   type ReviewMarker,
   type ReviewTally,
   outdirRule,
   reviewReadable,
 } from './lib/review'
-import { approvedLine, checkProposal, failureClass, lessonAsk, parseLessonBlock, pendingHeader, pendingLine, pendingNumbered, pendingPathOf, priorSightings } from './lib/lessons'
+import { approvedLine, failureClass, lessonAsk, pendingNumbered, pendingPathOf, priorSightings } from './lib/lessons'
 import { alreadyQueuedDeny, countTiers, limitSourceText, maxWorkersSourcedText, enqueue, fallbackDelay, fallbackDue, fallbackKind, fallbackKindOn, fallbackRow, hasSlot, isFinalDeny, isQueuedDeny, parseReadyFallbackMinutes, planQueue, promptKey, selfKey, nearOwnPrompt, heldLine, modNotStartedRow, modReadyLine, modStartedRow, queuedDeny, queuedIndex, queuedText, readyCount, readyLine, readyWaitLine, resourceBlock, resourceDeny, runningDeny, startingOthers, tierFree, tierFull, waitedMinutes, waitsText, type FallbackKind, type ResourceWait, type TierCounts, type Wanting } from './lib/scheduler'
 import {
   aliasOf,
@@ -4979,40 +4972,6 @@ async function lessonAskFor($: Host, spawn: SpawnRecord): Promise<string> {
   return `${lessonAsk({ task: spawn.task, failed, priors: classes.map(cls => ({ cls, list: priorSightings(rows, spawn.task, cls) })) })}\n`
 }
 
-/** MOD-453: a reviewer's lesson block, checked in code and held as a pending line. Returns the review row's note line; any failure is a debug line only. */
-async function proposeLesson($: Host, spawn: SpawnRecord, text: string): Promise<string | undefined> {
-  try {
-    const block = parseLessonBlock(text, spawn.task)
-    const at = { kind: 'lesson', task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt, sessionId: await sessionIdOf($) }
-    if (block?.kind !== 'proposal') {
-      await appendLedger($, { ...at, lesson: block ? 'none' : 'absent' })
-      return undefined
-    }
-    const check = checkProposal(block, (await ledgerOf($)).rows, spawn.task)
-    if (check.kind !== 'ok') {
-      await appendLedger($, { ...at, lesson: check.kind === 'noted' ? 'noted' : 'refused', cls: block.cls, cites: block.cites, ...(check.kind === 'refused' ? { reason: check.reason } : {}) })
-      return undefined
-    }
-    const brief = spawn.briefPath ? await readText($, spawn.briefPath) : undefined
-    const domain = /^Domain: ([A-Za-z0-9_-]+)\.$/m.exec(brief ?? '')?.[1] ?? ''
-    if (!/^[A-Za-z0-9_-]+$/.test(domain)) {
-      await appendLedger($, { ...at, lesson: 'refused', cls: block.cls, cites: block.cites, reason: 'no Domain line in the brief' })
-      return undefined
-    }
-    const pendingAt = pendingPathOf(lessonsPath(await $.session.root(), cfg.cardDir, domain))
-    const prev = await readText($, pendingAt)
-    const date = new Date(await now($)).toISOString().slice(0, 10)
-    const body = `${prev === undefined ? `${pendingHeader(domain)}\n` : prev === '' || prev.endsWith('\n') ? prev : `${prev}\n`}${pendingLine(date, block, spawn.task)}\n`
-    await $.fs.write(pendingAt, body)
-    const n = pendingNumbered(body).length
-    await appendLedger($, { ...at, lesson: 'pending', cls: block.cls, cites: block.cites })
-    return `note: lesson proposed: ${pendingAt} line ${n}; /delegation lesson ${domain} --approve ${n} or --reject ${n}`
-  } catch (err) {
-    debug($, `lesson proposal not recorded: ${String(err).slice(0, 120)}`)
-    return undefined
-  }
-}
-
 // ---- MOD-33: /delegation debrief apply -----------------------------------------------
 
 /** The debrief files in the repo folder and the proposals of one: its findings file (beside it) holds the statuses. */
@@ -6745,6 +6704,8 @@ const cardDeps = ($: Host): CardDeps => ({ run: (argv, init) => run($, argv, ini
 /** MOD-606: the helpers hooks/lib/postfindings.ts calls, bound to this call's engine interface; `cfg` is read when it is called, never copied. */
 const postDeps = ($: Host): PostDeps => ({ run: (argv, init) => run($, argv, init), loadRepoConfig: () => loadRepoConfig($), redactRules: () => redactRules($), sessionIdOf: () => sessionIdOf($), recordDebrief: (sid, home) => recordDebrief($, sid, home), namesIn: (folder, ext) => namesIn($, folder, ext), harnessMine: (folder, names, sid, home) => harnessMine($, folder, names, sid, home), cfg: () => cfg })
 /** MOD-608: the helpers hooks/lib/retireprobe.ts calls, bound to this call's engine interface. */
+// MOD-609: the helpers hooks/lib/finalizereview.ts calls, bound to the engine interface for each call
+const finalizeDeps = ($: Host): FinalizeDeps => ({ sessionUsd: () => sessionUsd($), workerCost: (a, n) => workerCost($, a, n), loadAttempts: r => loadAttempts($, r), saveAttempts: (r, x) => saveAttempts($, r, x), spawnByAgent: a => spawnByAgent($, a), raiseAdvisorCue: (c, s) => raiseAdvisorCue($, c, s), owedUnlessRetired: (s, o) => owedUnlessRetired($, s, o), noteRecent: e => noteRecent($, e), noteFriction: e => noteFriction($, e), appendLedger: r => appendLedger($, r), setLastVerdict: v => setLastVerdict($, v), sessionIdOf: () => sessionIdOf($), storeSet: (k, v) => storeSet($, k, v), ledgerOf: () => ledgerOf($), laneOf, glyphOf, hasVerdictText, renderedOf, cfg: () => cfg })
 const retireDeps = ($: Host): RetireDeps => ({ run: (argv, init) => run($, argv, init), landingTarget: (root, other) => landingTarget($, root, other) })
 
 /** What is at an artefact path: missing, or its size (a folder: its entry count). */
@@ -7878,77 +7839,9 @@ async function workerAdvisorUse($: Host, spawn: SpawnRecord): Promise<AdvisorUse
   }
 }
 
-/**
- * MOD-21: a reviewer's hand-back. The `[[review]]` block is read (the last well-formed one): nothing refuted, or no
- * usable block, is next=accept (the review never blocks on its own failure); refuted rows are quoted as the resume the
- * worker is owed. The reviewer's attempt keeps the counts; so do the row and the ledger line. The worker's own record
- * and budget are untouched here: a resume that follows is the worker's next attempt, and the main assistant sends it.
- */
+/** MOD-21: a reviewer's hand-back, closed (MOD-609: the body is in hooks/lib/finalizereview.ts). */
 async function finalizeReview($: Host, spawn: SpawnRecord, text: string, measured: Measured): Promise<Rendered> {
-  if (spawn.verdictAttempt === spawn.attempt && hasVerdictText(spawn)) return renderedOf(spawn)
-  const stored = await storeGet<SpawnRecord>($, K.spawn(spawn.key))
-  if (stored && stored.verdictAttempt === stored.attempt && hasVerdictText(stored)) return renderedOf(stored)
-  const label = taskLabel(spawn.task, spawn.subtask)
-  const lane = laneOf(spawn)
-  const t = await now($)
-  const own = spawn.agentId ? await workerCost($, spawn.agentId, spawn.attempt) : undefined
-  const usdNow = own && own.usd !== null ? undefined : await sessionUsd($)
-  const usdApprox = !(own && own.usd !== null) && usdNow !== undefined && spawn.usdAtStart !== undefined
-  const usd = own && own.usd !== null ? round4(own.usd) : usdNow !== undefined && spawn.usdAtStart !== undefined ? round4(usdNow - spawn.usdAtStart) : undefined
-  const model = measured.model ?? spawn.resolvedModel
-
-  const counts = parseReviewBlock(text, spawn.task)
-  const rows = counts && counts.refuted > 0 ? refutedRows(text) : []
-  const shown = shownRefuted(counts, rows, text)
-  // MOD-415: misreported rows are read whatever the count says; the block's count wins, else the rows read; shown on accept too
-  const misRows = counts ? misreportedRows(text) : []
-  const misCount = counts ? (counts.misreported ?? misRows.length) : 0
-  const tally = counts && misCount > 0 ? { ...counts, misreported: misCount } : counts
-  const before = await loadAttempts($, spawn)
-  const worker = spawn.review?.worker ? await spawnByAgent($, spawn.review.worker) : undefined
-  const advice = reviewAdvice({ counts, refuted: rows, ...(worker?.agentId ? { agentId: worker.agentId } : {}), attempts: attemptsFor(before, spawn.subtask, lane).length, budget: spawn.budget, label })
-
-  const records = patchReview(before, spawn.key, {
-    verdict: 'reviewed',
-    verdictAt: t,
-    ...(counts ? { review: { confirmed: counts.confirmed, refuted: counts.refuted, unverifiable: counts.unverifiable, ...(misCount > 0 ? { misreported: misCount } : {}) } } : {}),
-    ...(usd !== undefined ? { usd } : {}),
-    ...(usd !== undefined && usdApprox ? { usdApprox: true as const } : {}),
-    ...(measured.tokens !== undefined ? { tokens: measured.tokens } : {}),
-    ...(model !== undefined ? { resolvedModel: model } : {}),
-    // MOD-424: what the review refuted and the sha it read, for the re-check of the next review
-    ...(rows.length > 0 ? { refutedLines: ledgerLines(rows) } : {}),
-    ...(spawn.review?.sha ? { reviewedSha: spawn.review.sha } : {}),
-  })
-  await saveAttempts($, spawn, records)
-  const judged = records.find(r => r.kind === 'review' && r.toolUseId === spawn.key)
-
-  const next = advice.next
-  if (advice.kind === 'resume' && worker) {
-    // the worker's next message is its resume: a message after a failing verdict is the one the session.send hook records; a review refute always goes to the main assistant
-    await storeSet($, K.spawn(worker.key), { ...worker, lastFailed: true })
-  }
-
-  // MOD-367: a review that refutes a claim raises the advisor cue, the last line the brain reads for it
-  const cueLine = counts && counts.refuted > 0 ? await raiseAdvisorCue($, 'review', spawn) : ''
-  // MOD-453: a second or later attempt that passed may propose a lesson (lessonProposals on); its note shows on the review row
-  const lessonNote = counts && counts.refuted === 0 && spawn.attempt >= 2 && cfg.lessonProposals === 'on' ? await proposeLesson($, spawn, text) : undefined
-  const underRow = [...shown, ...misRows, ...(lessonNote ? [lessonNote] : [])]
-  const cueShown = cueLine !== '' ? [...underRow, cueLine] : underRow
-  // MOD-424: a re-check says so on its clause and its quiet row
-  const rechecked = spawn.review?.recheck !== undefined
-  const long = [reviewVerdictLine({ task: label, attempt: spawn.attempt, budget: spawn.budget, counts: tally, usd, usdApprox, model, next }), reviewClause(tally, rechecked), ...cueShown].join('\n')
-  const quiet = reviewLine({ task: label, attempt: spawn.attempt, budget: spawn.budget, alias: spawn.alias, glyph: glyphOf(spawn.alias), ...(usd !== undefined ? { usd, usdApprox } : {}), counts: tally, ...(rechecked ? { recheck: true } : {}), next })
-  const line = [quiet, ...cueShown].join('\n')
-  const latest = (await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn
-  const { verdictSpawn: _vsp, ...latestNoSpawn } = latest
-  await storeSet($, K.spawn(spawn.key), { ...latestNoSpawn, verdictAttempt: spawn.attempt, lastFailed: false, verdictBlock: long, verdictLine: line })
-  await setLastVerdict($, { task: label, attempt: spawn.attempt, verdict: 'reviewed', next, at: t, text: long })
-  const owed = await owedUnlessRetired($, spawn, OWED_KINDS.includes(advice.kind) ? `${label}: ${shortNext(next)}` : undefined)
-  await noteRecent($, { task: label, attempt: spawn.attempt, verdict: 'reviewed', line: quiet, at: t, ...(owed ? { owed } : {}) })
-  if (counts && counts.refuted > 0) void noteFriction($, { kind: 'refuted', detail: quiet, at: t })
-  await appendLedger($, { ...(judged ?? { task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt, kind: 'review', ...(counts ? { review: { confirmed: counts.confirmed, refuted: counts.refuted, unverifiable: counts.unverifiable, ...(misCount > 0 ? { misreported: misCount } : {}) } } : {}) }), ...(spawn.review?.workerTier ? { workerTier: spawn.review.workerTier } : {}), ...(spawn.review?.handback ? { handback: spawn.review.handback } : {}), ...(spawn.review?.recheck !== undefined ? { recheck: spawn.review.recheck } : {}), ...(shown.length > 0 ? { refutedLines: ledgerLines(shown) } : {}), ...(misRows.length > 0 ? { misreportedLines: ledgerLines(misRows) } : {}), verdict: 'reviewed', next: shortNext(next), sessionId: await sessionIdOf($) })
-  return { full: long, line }
+  return finalizeReviewIn($, finalizeDeps($), spawn, text, measured)
 }
 
 /**
