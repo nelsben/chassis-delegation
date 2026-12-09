@@ -169,6 +169,17 @@ Add one `tests/options.test.ts` test: `lessonProposals` set to a value other tha
 - The CHANGELOG line is in.
 - The validate, node, typecheck and test gates pass.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-453/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2885 pass, 0 fail, 1581 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2704 pass, 0 fail, Ran 2704 tests across 152 files. [108.92s] · 1.8 min · verify pass reused at merge
+- Test files changed: 6 (tests/configcmd.test.ts, tests/harness.ts, tests/lessonproposals.test.ts, tests/node/lessons.node.mjs, tests/node/templates.node.mjs, tests/options.test.ts); tests added: 19
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): lesson proposals as carded, behind `lessonProposals` (off by default, option count 47 to 48). The pure half is in hooks/lib/lessons.ts (failure class, sightings, block parse, the evidence check, the prompt section, the pending and approved line formats); register.ts carries the glue only and is 716,083 bytes of 720,000. With the option off the reviewer prompt gets an empty `{{lessonask}}` and the hand-back path is not entered. Only `--approve` writes the lessons file.
