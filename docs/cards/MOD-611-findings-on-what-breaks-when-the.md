@@ -55,6 +55,17 @@ Issue #923 reports that a session whose repo folder has a space in its path cann
 - The file ends with `## Decisions this implies`: the cards from question 7 in order, each marked as changing a guard file or not, and what stays refused.
 - No file but the findings file changes.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate findings: pass · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - reproduced `checkArgv`, `resolveGateRuns`, `repoPathCheck`, `landLine`, `statusFailure`, `debriefPathOf` and the issue's `bodyUnder` expression with a spaced ro
+  - `findingsCheck` run by hand on the findings file with the card's questions -> ok, 0 problems
+  - could not run the engine suite or a real `gh` with a spaced path (the brief forbids a spaced folder and the engine suite); flagged Unverified in the file
+
 ## Review
 
 Brain review (Fable 5.2): read Q4 and the decisions section in full and the reviewer's 31 checks. The findings hold: three patterns refuse a space in an absolute path, a fourth reader stops at whitespace, every command is an argv with no shell, and the proposed body-file change lets no card, worker or model input newly reach gh. Three statements in the file are loosely worded and were not sent back, since no card depends on them: the Q1 table counts seven rows where three are absolute-path patterns, one line cite is 4246-4249 where the text is on 4250, and a grep statement about one file is not literally true. Two items the file marks unverified stay open for the build cards: a real gh call with a spaced body-file path, and the engine suite with the change.
