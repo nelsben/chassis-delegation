@@ -232,6 +232,14 @@ describe('MOD-7: the two issue forms, for the configured issueRepo only', () => 
     ok(['gh', 'issue', 'comment', '9', '--repo', 'owner/mod', '--body-file', BODY], A)
     ok(['gh', 'issue', 'list', '--repo', 'owner/mod', '--state', 'all', '--limit', '200', '--json', 'number,title,body'], A)
   })
+  test('MOD-614: a repo root with a space passes for create and comment; a space in the file name does not', () => {
+    const S = '/w/Acme Project'
+    const B: AllowConfig = { ...ALLOW, issueRepo: 'owner/mod', root: S }
+    ok(['gh', 'issue', 'create', '--repo', 'owner/mod', '--title', 'T', '--body-file', `${S}/.delegation/debriefs/x.md`], B)
+    ok(['gh', 'issue', 'comment', '9', '--repo', 'owner/mod', '--body-file', `${S}/.delegation/debriefs/x.md`], B)
+    no(['gh', 'issue', 'create', '--repo', 'owner/mod', '--title', 'T', '--body-file', `${S}/.delegation/debriefs/a b.md`], B)
+    no(['gh', 'issue', 'create', '--repo', 'owner/mod', '--title', 'T', '--body-file', `/w/Acme/.delegation/debriefs/x.md`], B)
+  })
   test('refused: another repo, an unset issueRepo, inline --body, a body file elsewhere or climbing out', () => {
     no(['gh', 'issue', 'create', '--repo', 'other/mod', '--title', 'T', '--body-file', BODY], A)
     no(['gh', 'issue', 'create', '--repo', 'owner/mod', '--title', 'T', '--body-file', BODY], { ...ALLOW, root: X })
@@ -267,6 +275,14 @@ describe('MOD-192: gh issue create (land) and gh project item-add', () => {
     ok(create(), A)
     ok(create({ parent: ['--parent', '9'] }), A)
     for (const t of ['feature', 'epic', 'story', 'task', 'bug', 'spike']) ok(create({ label: `type:${t}` }), A)
+  })
+  test('MOD-614: a repo root with a space passes for the land create; a space in the file name does not', () => {
+    const S = '/w/Acme Project'
+    const B: AllowConfig = { ...A, root: S }
+    ok(create({ file: `${S}/.delegation/landed/a.md` }), B)
+    no(create({ file: `${S}/.delegation/landed/a b.md` }), B)
+    no(create({ file: `${S}/.delegation/landed/a.txt` }), B)
+    no(create({ file: `/w/Acme/.delegation/landed/a.md` }), B)
   })
   test('the item-add shape passes for the configured owner and number', () => {
     ok(add(), A)
@@ -404,6 +420,14 @@ describe('MOD-200: gh issue comment and close on the landRepo', () => {
   })
   test('the MOD-7 debrief comment still passes', () => {
     ok(['gh', 'issue', 'comment', '3', '--repo', 'owner/mod', '--body-file', `${X}/.delegation/debriefs/a.md`], A)
+  })
+  test('MOD-614: a repo root with a space passes for the status comment, in and out of a merge context', () => {
+    const S = '/w/Acme Project'
+    const B: AllowConfig = { ...A, root: S }
+    const f = `${S}/.delegation/status/MOD-1-attempt-1-started.md`
+    ok(comment({ file: f }), B)
+    ok(comment({ file: f }), { ...B, merge: { root: S, worktree: `${S}-MOD-1`, branch: 'agent/mod/MOD-1', baseRef: 'origin/main', id: 'MOD-1' } })
+    no(comment({ file: `${S}/.delegation/status/a b.md` }), B)
   })
   test('comment refusals', () => {
     no(comment({ repo: 'other/r' }), A)
