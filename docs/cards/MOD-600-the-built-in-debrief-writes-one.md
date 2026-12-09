@@ -54,6 +54,16 @@ The design is yours. In your hand-back, list each design choice you made as a li
 - CHANGELOG.md has, under `## Unreleased` (add the heading above the newest version if it is not there) and `### Changed`, an entry in your words: the built-in debrief no longer appends a line to `.delegation/ledger.md`; an existing file is left alone.
 - Any sentence in docs/guide.md or docs/internals.md that says a debrief writes a ledger line is brought in line; if none does, say so in the hand-back.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-600/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2892 pass, 0 fail, 1581 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2704 pass, 0 fail, Ran 2704 tests across 152 files. [114.56s] · 1.9 min · verify pass reused at merge
+- Test files changed: 1 (tests/node/templates.node.mjs)
+
 ## Review
 
 Brain review (Fable 5.2): accepted on attempt 1. The debrief template's Then section no longer asks for a line in the markdown ledger and still ends with the path sentence; the boundary names one file to write. The pinned node assertion is flipped. No code reads or deletes the file, so a repo that has one keeps it. Reviewer: 10 confirmed, 1 unverifiable (whether anything was pushed; nothing was). Thin-trial card 3: two choice lines, no fixes sent back.
