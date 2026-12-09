@@ -11,6 +11,10 @@
 5. **Read your step** below for what to do.
 6. **From this version on, the mod reads your step to the session.** The first prompt after a repo's session loads a newer version, the brain is shown the step for each version since the one that repo last ran (the newest twelve), and tells you what is owed. The last version a repo ran is kept in `.delegation/seen-version`.
 
+### From 0.9.86 to 0.9.87
+
+Nothing to set. `/delegation init` no longer has its own pointer message: it gets the same answer as any word the command does not know, so a skill, a brief or a note of yours that still types it should say `/delegation setup --scaffold`. The built-in debrief no longer appends a line to `.delegation/ledger.md`; a file that already exists is left alone, and nothing in the mod reads it. Exported names inside the plugin that nothing read were removed, with no change in behaviour.
+
 ### From 0.9.85 to 0.9.86
 
 Nothing to set. The changes are to text the mod sends. The review prompt now gives one form of its last line, with `attempt=` and `sha=` in it, and lists `git merge-base` among the commands a reviewer may run. The compaction keep-list no longer names a person or a maintainer's release scripts. The drive warning names the card tool's `resources` option in place of a docs path. A spike brief now says web search and web fetch are allowed unless the card says otherwise.
