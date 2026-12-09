@@ -262,14 +262,14 @@ const repoViewOk = (t: readonly string[], allow: AllowConfig): boolean => {
   const repo = t[1] as string
   return ISSUE_REPO.test(repo) && (repo === allow.landRepo || repo === allow.issueRepo)
 }
-/** A body file: absolute, under <root>/.delegation/debriefs/, plain segments. */
+/** A body file: absolute, under <root>/.delegation/debriefs/; the part after the root: plain segments. */
 const debriefBodyOk = (path: string, root: string | undefined): boolean => bodyUnder(path, root, 'debriefs')
-/** MOD-192: a landed body: absolute, under <root>/.delegation/landed/, plain segments, ending .md. */
+/** MOD-192: a landed body: absolute, under <root>/.delegation/landed/; the part after the root: plain segments, ending .md. */
 const landedBodyOk = (path: string, root: string | undefined): boolean => bodyUnder(path, root, 'landed') && path.endsWith('.md')
 function bodyUnder(path: string, root: string | undefined, folder: string): boolean {
   const r = (root ?? '').replace(/\/+$/, '')
   const prefix = `${r}/.delegation/${folder}/`
-  return r !== '' && ABS_FOLDER.test(path) && path.startsWith(prefix) && path.length > prefix.length && !path.split('/').slice(1).some(seg => seg === '..' || seg === '.' || seg === '') && !path.endsWith('/')
+  return r.startsWith('/') && !/[\x00-\x1f\x7f]/.test(r) && path.startsWith(prefix) && path.length > prefix.length && ABS_FOLDER.test(path.slice(r.length)) && !path.split('/').slice(1).some(seg => seg === '..' || seg === '.' || seg === '') && !path.endsWith('/')
 }
 
 /**

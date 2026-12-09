@@ -111,6 +111,17 @@ describe('MOD-192: land files the issue itself', () => {
     expect(w.runs.map(r => r.argv).filter(a => a[0] === 'gh')).toEqual([['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'T', '--label', 'type:bug', '--body-file', `${LANDED}/t.md`]])
   })
 
+  test('MOD-614: from a repo folder with a space the create is run, not refused', async ($, on) => {
+    const S = '/w/Acme Project'
+    const mv = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k.replace(ROOT, S), v]))
+    const w = world(on, { files: { ...mv(files()), ...mv(repoFile('o/1')), ...mv(gitCfg('https://github.com/o/r.git')) }, dirs: { [`${S}/docs/cards`]: ['MOD-1-a.md', 'MOD-2-b.md', 'MOD-3-c.md'] }, run: ghRun({ exitCode: 0, stdout: `${URL42}\n` }) })
+    w.root = S
+    await $.session.start(sessionStart)
+    const out = text(await tool($, { type: 'task', title: 'T', confirm: true }))
+    expect(w.runs.map(r => r.argv).filter(a => a[0] === 'gh')[0]).toEqual(['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'T', '--label', 'type:task', '--body-file', `${S}/.delegation/landed/t.md`])
+    expect(out).toContain(`filed #42 ${URL42}`)
+  })
+
   test('dryRun writes the body and prints the line only', async ($, on) => {
     const w = world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs() })
     await $.session.start(sessionStart)
