@@ -64,6 +64,16 @@ The design is yours. `hooks/lib/postfindings.ts`, `hooks/lib/cardrun.ts` and the
 - A new node test, `tests/node/retireprobe.node.mjs`, imports the lib file and calls the moved code with a stand-in for `$` and a stand-in deps object; it covers at least one path of each of the four moved functions.
 - The four gates pass: validate, node, typecheck, test.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-608/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2905 pass, 0 fail, 1581 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2688 pass, 0 fail, Ran 2688 tests across 152 files. [109.54s] · 1.8 min · verify pass reused at merge
+- Test files changed: 1 (tests/node/retireprobe.node.mjs); tests added: 10
+
 ## Review
 
 Brain review (Fable 5.2): read the added lines of the diff and compared every removed line of hooks/register.ts with the new lib file. Of 100 removed lines, 25 are not word for word in hooks/lib/retireprobe.ts; each differs only by a helper reached through the deps parameter, a function header that gained the deps parameter, the PATCH_ARGS declaration (now exported from the lib file and imported back for patchIdOf), a comment that moved, or two imports the move left unused. The wrapper keeps the name, parameters and defaults, so the four callers are unchanged. The three deps lines each sit under their own comment, which settles the nit from MOD-607. hooks/register.ts is 688,749 bytes, 7,760 smaller. No fixes sent back.
