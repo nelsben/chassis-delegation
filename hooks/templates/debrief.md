@@ -127,16 +127,9 @@ never lists or files it. Write those, if at all, in `harness_gaps`.
 
 ## Then
 
-Append one line to `<root>/.delegation/ledger.md` (create it if absent):
-
-```
-| YYYY-MM-DD | <slug> | <1-line summary> | wins=<n> gaps=<n> proposed=<n> corrections=<n> |
-```
-
 End your answer with the path of the JSON file you wrote, on its own line.
 
 ## The boundary
 
-Write ONLY those two things: the new JSON file under `<root>/.delegation/debriefs/`
-and the one appended ledger line. Change nothing else: no code, no config, no
-cards, no memory files. Proposals go in the JSON for a person to review.
+Write ONE thing only: the new JSON file under `<root>/.delegation/debriefs/`.
+Change nothing else: no code, no config, no cards, no memory files. Proposals go in the JSON for a person to review.

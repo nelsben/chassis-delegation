@@ -128,7 +128,7 @@ describe('5E: hooks/templates/debrief.md, the built-in debrief', () => {
       expect(t.includes(key)).toBe(true)
     }
     expect(t.includes('.delegation/debriefs/YYYY-MM-DD-<slug>.json')).toBe(true)
-    expect(t.includes('.delegation/ledger.md')).toBe(true)
+    expect(t.includes('ledger.md')).toBe(false)
   })
   test('MOD-597: the opening does not explain which debrief file was chosen', () => {
     const t = read('hooks/templates/debrief.md')
