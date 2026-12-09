@@ -58,6 +58,14 @@ hooks/register.ts is about 715,600 bytes against a ceiling of 720,000 (tests/nod
 - Every claim that no source in the repo settles carries a line that starts `⚠ Unverified: ` with the reason.
 - No code, test, config or doc other than the findings file changes.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate findings: pass · verify pass reused at merge
+- Test files changed: none
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): one findings file, 226 lines, no source change. Attempt 1 was confirmed but carried seven wrong figures (two counts, three line or call-site lists, a file count and the subtotals); attempt 2 corrected all seven and the review confirmed each. Verdict adapt: fifteen move-out cards in risk order, about 41,800 bytes freed by the five low-risk ones. Every byte figure is an estimate; no move was built.
