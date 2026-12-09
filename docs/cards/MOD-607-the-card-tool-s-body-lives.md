@@ -62,6 +62,21 @@ The design is yours. `hooks/lib/postfindings.ts` and the `postDeps` line in `hoo
 - A new node test, `tests/node/cardrun.node.mjs`, imports the lib file and calls the moved code with a stand-in for `$` and a stand-in deps object; it covers at least one path of each of the two moved functions.
 - The four gates pass: validate, node, typecheck, test.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-607/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2895 pass, 0 fail, 1581 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2688 pass, 0 fail, Ran 2688 tests across 152 files. [109.02s] · 1.8 min · verify pass reused at merge
+- Test files changed: 1 (tests/node/cardrun.node.mjs); tests added: 4
+- Worker ran:
+  - `node bin/typecheck.mjs .` -> exit 0.
+  - `claude plugin test` -> 2688 pass, 0 fail, 152 files.
+  - node suite -> 2895 pass, 0 fail.
+  - red run -> I recorded it by hiding `hooks/lib/cardrun.ts` while the new test and the `hooks/register.ts` import were in place, so it shows 4 failures (the new `
+
 ## Review
 
 Brain review (Fable 5.2): read the added lines of the diff and compared every removed line of hooks/register.ts with the new lib file. Of 149 removed lines, 36 are not word for word in hooks/lib/cardrun.ts, and each differs only by a helper reached through the deps parameter, the config or platform read through its function member, or an import the move left unused. The wrapper keeps the name and signature, so runCard is unchanged. Validate passed with the model.classify call in the lib file, the first lib file to make it. hooks/register.ts is 696,509 bytes, 10,251 smaller. One nit, not sent back: the new cardDeps line was put between the MOD-606 comment and the postDeps line it describes; the next move-out card puts each deps line under its own comment.
