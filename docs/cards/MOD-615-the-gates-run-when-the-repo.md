@@ -97,6 +97,17 @@ Nothing by design. If you had to make a choice the card did not make, list it in
 - The hand-back states the new `underTrusted`, `trustedPrefixes` and `checkClaude` in full, and lists every caller of `matchesTemplate` and `matchesAnyTemplate` you found.
 - The four gates pass: validate, node, typecheck, test.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-615/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2958 pass, 0 fail, 1583 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2696 pass, 0 fail, Ran 2696 tests across 152 files. [121.63s] · 2 min · verify pass reused at merge
+- Test files changed: 2 (tests/allow.test.ts, tests/node/gateroot.node.mjs); tests added: 9
+- Attempts: 3
+
 ## Review
 
 Brain review (Fable 5.2): read the whole diff against the merge base at 566e824. The owner agreed to this guard-file change on 2026-12-09 (the session's repo folder is trusted for every character; everything after it stays strict). `underTrusted` in hooks/lib/gates.ts takes a trusted prefix as exact text, then nothing, or `/` or `-` followed by plain characters only; `..` is refused before it is consulted. `trustedPrefixes` in hooks/lib/allow.ts gives the session root and, only when the worktree root is itself plain, the worktree root joined with the root's last segment. `checkArgv` passes them to `checkClaude` and `matchesAnyTemplate`; the config-load check still runs with no root, so its refusal text is unchanged. Three attempts. Attempt 1 built the card's rule as written, and the reviewer showed that rule let a sibling folder pass whose name only begins with the root's text; the card's rule was tightened to the boundary form and attempt 2 added the refused cases and the corrected changelog sentence. A re-judge of attempt 2 then found the new refusal ending was also given to a `..` refusal under the trusted prefix, against the card's Done-when; attempt 3 made the ending conditional on the folder not being under a trusted prefix and added the refusal-text assertions. No existing test line was edited (tests/allow.test.ts: additions only). Gates at 566e824: validate, node 2958 pass, typecheck, engine suite 2696 pass. Reviewer on attempt 3: 10 confirmed, 2 unverifiable (not pushed, checked by hand: no remote branch; the worker's note that it ran no separate red pass for the last fix), 0 refuted.
