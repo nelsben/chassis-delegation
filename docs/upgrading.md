@@ -11,6 +11,10 @@
 5. **Read your step** below for what to do.
 6. **From this version on, the mod reads your step to the session.** The first prompt after a repo's session loads a newer version, the brain is shown the step for each version since the one that repo last ran (the newest twelve), and tells you what is owed. The last version a repo ran is kept in `.delegation/seen-version`.
 
+### From 0.9.85 to 0.9.86
+
+Nothing to set. The changes are to text the mod sends. The review prompt now gives one form of its last line, with `attempt=` and `sha=` in it, and lists `git merge-base` among the commands a reviewer may run. The compaction keep-list no longer names a person or a maintainer's release scripts. The drive warning names the card tool's `resources` option in place of a docs path. A spike brief now says web search and web fetch are allowed unless the card says otherwise.
+
 ### From 0.9.84 to 0.9.85
 
 Nothing to set. A worker whose turn is stopped from outside now gets a row that says so, with `next=ask the person`, where it got a no-report row; a session that reads rows by hand sees the new wording. One option is new, `lessonProposals`, off by default: with it on, a reviewer may propose one lesson after a refuted attempt, and no brief carries it until you approve it with `/delegation lesson <domain> --approve <n>`. Reload each window once so it runs 0.9.85. Detail: [CHANGELOG 0.9.85](../CHANGELOG.md).
