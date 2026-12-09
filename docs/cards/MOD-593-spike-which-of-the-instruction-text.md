@@ -55,6 +55,16 @@ Issue #900. The mod puts instruction text in front of three readers: the brain (
 - docs/spikes/MOD-593-findings.md answers the six questions as the findings gate checks them, with question 6's verdict one of adopt, adapt or skip.
 - No other file changes.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate findings: pass · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - rendered composeSection, the tool objects and the reminder builders through tests/node/register.mjs from a scratch script, to get the byte counts
+  - ran spike.ts findingsCheck on the findings file: ok, no problems
+
 ## Review
 
 Brain review (Fable 5.2): read the findings whole. One file, no private path. The inventory, the keep list and the 33 findings are cited to the code; the reviewer re-added the byte sums and confirmed the contradictions (review.md:8 against :25, brief.md:36 against a card that bars network, the two forms of the review end line) and the stale or one-incident text (a person's name and a release-recipe item in the compaction text, the suite timing in the review template, the repo-relative docs path in the drive warning). Verdict adapt accepted. One correction from outside the spike: Q4's unverified chain (a changed Delegation state section rewrites the conversation's cache) does not hold in practice. A separate read of the brain's session records over twelve days found four mid-flow cache rewrites in about 4,500 brain steps, while the section changed on every spawn, hand-back and verdict. So card 5 (the measurement card) is not needed, and F17 saves bytes only. Cards 1 to 4 go to the owner for a yes; cards 6 to 10 stay held.
