@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **The built-in debrief no longer appends a line to `.delegation/ledger.md`.** Its prompt asked for a summary line in a markdown file that nothing in the mod reads; the JSON file under `.delegation/debriefs/` already holds the counts. A `ledger.md` that already exists is left alone. (MOD-600, #911)
+
 ## 0.9.86 — 2026-12-09
 
 ### Fixed
