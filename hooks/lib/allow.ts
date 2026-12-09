@@ -386,7 +386,7 @@ function checkClaude(args: readonly string[], trusted: readonly string[] = []): 
   if (noun !== 'plugin' || (verb !== 'validate' && verb !== 'test')) return refuse(`claude ${args.slice(0, 2).join(' ')} is not on the list (only ${shape})`)
   if (folder === undefined || more.length > 0) return refuse(`claude plugin ${verb} must be exactly: ${shape}`)
   if (folder.split('/').includes('..') || !(ABS_FOLDER.test(folder) || underTrusted(folder, trusted))) {
-    return refuse(`claude plugin ${verb} ${folder} is not an absolute folder${folder.startsWith('/') && folder.includes(' ') ? " (a path with a space passes only under this session's repo folder)" : ''}`)
+    return refuse(`claude plugin ${verb} ${folder} is not an absolute folder${folder.startsWith('/') && folder.includes(' ') && !underTrusted(folder, trusted) ? " (a path with a space passes only under this session's repo folder)" : ''}`)
   }
   return ok
 }
