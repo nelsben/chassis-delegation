@@ -77,6 +77,18 @@ Nothing by design. If you had to make a choice the card did not make, list it in
 - The hand-back states the new `bodyUnder` in full and lists each caller of it you read.
 - The four gates pass: validate, node, typecheck, test.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-614/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2949 pass, 0 fail, 1583 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2694 pass, 0 fail, Ran 2694 tests across 152 files. [122.31s] · 2 min · verify pass reused at merge
+- Test files changed: 3 (tests/allow.test.ts, tests/land.test.ts, tests/node/bodyroot.node.mjs); tests added: 14
+- Worker ran:
+  - ran the node suite after the change -> 0 fail, 2949 pass
+
 ## Review
 
 Brain review (Fable 5.2): 5 files, 130 lines added and 3 removed, all inside scope. The one changed line of code is bodyUnder, exactly as the card wrote it: the root is matched as exact text, must start with a slash and hold no control character, and the part after the root keeps the old character class; the segment and trailing-slash rules still read the whole path. Two comments were updated. No refusal text, shape or other check changed. New node file with the pass, refuse and root cases; one case beside each of the three body-file blocks; one engine case showing land's create runs from a spaced root. No existing test line removed. The owner agreed to this guard-file change on 2026-12-09. First attempt, nothing sent back.
