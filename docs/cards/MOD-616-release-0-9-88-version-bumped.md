@@ -34,6 +34,14 @@ Nothing to set. A repo folder whose path has a space now works: the gates run, l
 - No other file changes.
 - The validate and node gates are green.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2958 pass, 0 fail, 1583 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Test files changed: none
+
 ## Review
 
 Brain review (Fable 5.2): read the whole diff at 0789f91. Five files, eight added lines and four removed: the version reads 0.9.88 in hooks/lib/version.ts, .claude-plugin/plugin.json and README.md; the changelog's Unreleased heading is now `## 0.9.88 — 2026-12-09` with its four Fixed entries unchanged; docs/upgrading.md gains `### From 0.9.87 to 0.9.88` above the 0.9.86 to 0.9.87 section with the card's paragraph word for word. Gates: validate and node (2958 pass). Reviewer: 10 confirmed, 0 refuted. Attempt 1.
