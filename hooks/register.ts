@@ -5249,7 +5249,7 @@ async function landWith($: Host, a: LandArgs | { error: string }): Promise<strin
   }
   const hint = a.parent === undefined ? parentHint(a.paths, open, ownerRepo || undefined) : undefined
   const ghLine = ownerRepo
-    ? `gh issue create --repo ${ownerRepo} --title ${shellWord(title)} --label type:${a.type}${a.parent !== undefined ? ` --parent ${a.parent}` : ''} --body-file ${file}`
+    ? `gh issue create --repo ${ownerRepo} --title ${shellWord(title)} --label type:${a.type}${a.parent !== undefined ? ` --parent ${a.parent}` : ''} --body-file ${shellWord(file)}`
     : `origin is not a GitHub remote (${(origin ?? '').trim() || 'no url'}); no gh line to print`
   const hintLine = hint ? [`parent hint: #${hint.parent} (from ${hint.card})`] : []
   // MOD-200: the old issue is closed with a comment; the mod never edits it

@@ -50,3 +50,31 @@ describe('MOD-319: squashIn', () => {
     expect(squashIn(log, 'h1', '')).toBeUndefined()
   })
 })
+
+describe('MOD-612: a path with a space or a quote is quoted in a printed line', () => {
+  const spaced = { ...base, worktree: '/w/Acme Project-MOD-9', prFile: '/w/Acme Project/.delegation/MOD-9/pr.md' }
+  test('landLine quotes the spaced worktree in both places', async () => {
+    const { landLine } = await lib()
+    const p = parts(landLine(spaced))
+    expect(p[0]).toBe("git -C '/w/Acme Project-MOD-9' push -u origin agent/x/A-1")
+    expect(p[3]).toBe("git -C '/w/Acme Project-MOD-9' push origin --delete agent/x/A-1")
+  })
+  test('landLine quotes the spaced PR body file', async () => {
+    const { landLine } = await lib()
+    expect(parts(landLine(spaced))[1]).toContain("--body-file '/w/Acme Project/.delegation/MOD-9/pr.md'")
+  })
+  test('localLines quotes a spaced repo and leaves a plain one', async () => {
+    const { localLines } = await lib()
+    expect(localLines({ repo: '/w/Acme Project', branch: 'b', id: 'A-1' })[0]).toBe("git -C '/w/Acme Project' merge --ff-only b")
+    expect(localLines({ repo: '/w/repo', branch: 'b', id: 'A-1' })[0]).toBe('git -C /w/repo merge --ff-only b')
+  })
+  test('the release pull line quotes a spaced plugin clone', async () => {
+    const { finishLines } = await lib()
+    expect(finishLines({ branch: 'b', version: '1.2.3', loadedClone: '/w/Acme Clone' })).toContain("git -C '/w/Acme Clone' pull --ff-only")
+    expect(finishLines({ branch: 'b', version: '1.2.3', loadedClone: '/c' })).toContain('git -C /c pull --ff-only')
+  })
+  test('a single quote in a path is escaped as in a title', async () => {
+    const { landLine } = await lib()
+    expect(parts(landLine({ ...base, worktree: "/w/it's" }))[0]).toBe("git -C '/w/it'\\''s' push -u origin agent/x/A-1")
+  })
+})
