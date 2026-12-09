@@ -49,6 +49,14 @@ describe('MOD-615: checkArgv with a spaced root', () => {
       no(['cat', p])
     }
     no(['claude', 'plugin', 'test', WT, 'extra'])
+    for (const p of ['/w/Acme Project2', '/w/Acme Project2/x']) {
+      no(['claude', 'plugin', 'validate', p])
+      no(['node', '--test', `${p}/tests`])
+      no(['cat', p])
+    }
+    expect(checkArgv(['claude', 'plugin', 'test', '/trees/Acme Project2'], { root: ROOT, worktreeRoot: '/trees' }).ok).toBe(false)
+    expect(checkArgv(['claude', 'plugin', 'test', ROOT], a).ok).toBe(true)
+    expect(checkArgv(['cat', FILES], a).ok).toBe(true)
   })
   test('no root, a relative root or a control-character root: today', async () => {
     const { checkArgv } = await AL()

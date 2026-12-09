@@ -86,6 +86,7 @@ describe('allowlist accepts', () => {
     ok(['claude', 'plugin', 'validate', '/w/Acme Project-MOD-1'], a)
     ok(['claude', 'plugin', 'test', '/w/Acme Project-MOD-1-replay'], a)
     no(['claude', 'plugin', 'test', '/other dir/x'], a)
+    no(['claude', 'plugin', 'test', '/w/Acme Project2'], a)
     no(['claude', 'plugin', 'test', '/w/Acme Project-MOD-1/a b'], a)
   })
   test('GH-16, repo=here: the dirty-tree status and the current branch, with or without -C', () => {
