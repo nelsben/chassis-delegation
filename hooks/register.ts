@@ -5228,7 +5228,10 @@ async function proposeLesson($: Host, spawn: SpawnRecord, text: string): Promise
     }
     const brief = spawn.briefPath ? await readText($, spawn.briefPath) : undefined
     const domain = /^Domain: ([A-Za-z0-9_-]+)\.$/m.exec(brief ?? '')?.[1] ?? ''
-    if (!/^[A-Za-z0-9_-]+$/.test(domain)) return undefined
+    if (!/^[A-Za-z0-9_-]+$/.test(domain)) {
+      await appendLedger($, { ...at, lesson: 'refused', cls: block.cls, cites: block.cites, reason: 'no Domain line in the brief' })
+      return undefined
+    }
     const pendingAt = pendingPathOf(lessonsPath(await $.session.root(), cfg.cardDir, domain))
     const prev = await readText($, pendingAt)
     const date = new Date(await now($)).toISOString().slice(0, 10)
