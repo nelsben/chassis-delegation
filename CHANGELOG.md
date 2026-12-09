@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **A worker stopped from outside is labelled so, and is not asked for its report.** When a worker's turn is interrupted, its row says the turn was stopped from outside and tells the brain to ask the person before resuming; the mod no longer asks that worker for its report line or holds it as a wait. A turn that ended on an API error, the context limit or a refusal is labelled too. The ledger row carries `ended`. (MOD-590, #894)
+- **An interrupted turn is a pause, not an attempt.** An interrupted turn with no report keeps its attempt open, as a pause does, with `next=ask the person`; it counts against the plain `pauseCap`, so the third pause in one attempt is charged. (MOD-590, #894)
+
 ## 0.9.84 — 2026-12-07
 
 ### Added

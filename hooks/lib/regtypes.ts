@@ -16,6 +16,7 @@ import type { PostMode } from './findings'
 import type { RecentVerdict } from './compaction'
 import type { Spend } from './cost'
 import type { Verbosity } from './quiet'
+import type { Ended } from './turnend'
 
 export type Host = EngineInterface
 
@@ -298,7 +299,8 @@ export type TaskRef = string | { task: string; repo?: string | undefined }
 /** What the look at a worker's worktree needs of the task: who, where it ran, a replay's base, repo=here. */
 export type LookFor = { task: string; subtask: string; cwd?: string; replay?: boolean; base?: string; here?: string }
 
-export type Measured = { tokens?: number; model?: string }
+/** MOD-590: `ended` is how the judged turn ended (isAborted or reason), when the event said. */
+export type Measured = { tokens?: number; model?: string; ended?: Ended }
 
 /**
  * MOD-64: the verdict tool. The task's latest attempt, from the attempt record and the spawn record (the mod's own

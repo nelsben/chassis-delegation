@@ -144,9 +144,9 @@ export function textKey(text: string): string {
   return `${text.length}:${h.toString(36)}`
 }
 
-/** The row for a recorded pause (the long form; the wait state's text rides under it). */
-export const pauseRow = (p: { task: string; attempt: number; budget: number; n: number; reason: string; waited: number; cap?: number }): string =>
-  `chassis-delegation: verdict=paused task=${p.task} attempt=${attemptOf(p.attempt, p.budget)} pause=${p.n}/${(p.cap ?? PAUSE_CAP) - 1} next=resume — ${p.reason}\n${waitText(p.task, p.waited)}`
+/** The row for a recorded pause (the long form; the wait state's text rides under it). MOD-590: a `next` other than resume names no wait. */
+export const pauseRow = (p: { task: string; attempt: number; budget: number; n: number; reason: string; waited: number; cap?: number; next?: string }): string =>
+  `chassis-delegation: verdict=paused task=${p.task} attempt=${attemptOf(p.attempt, p.budget)} pause=${p.n}/${(p.cap ?? PAUSE_CAP) - 1} next=${p.next ?? 'resume'} — ${p.reason}${p.next === undefined ? `\n${waitText(p.task, p.waited)}` : ''}`
 
 /** The row's line for a pause that reached the cap and is charged as an attempt. */
 export const pauseCapLine = (n: number, attempt: number, cap: number = PAUSE_CAP): string =>
