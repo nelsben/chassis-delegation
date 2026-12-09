@@ -34,6 +34,17 @@ Nothing to set. `/delegation init` no longer has its own pointer message: it get
 - No other file changes.
 - The validate and node gates are green.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2876 pass, 0 fail, 1581 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - validate -> passed with one advisory on README marketplace line (pre-existing, not a failure)
+  - node suite -> 2876 pass, 0 fail
+
 ## Review
 
 Brain review (Fable 5.2): five files, the three version places, the dated changelog heading and the new upgrading section with the card's paragraph word for word. First attempt, nothing sent back.
