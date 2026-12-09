@@ -34,6 +34,17 @@ Nothing to set. A worker whose turn is stopped from outside now gets a row that 
 - No other file changes.
 - The validate and node gates are green.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2885 pass, 0 fail, 1581 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - node bin/typecheck.mjs . -> exit 0
+  - could not run claude plugin test (not in this card's gate set; engine suite left to the verifier)
+
 ## Review
 
 Brain review (Fable 5.2): release 0.9.85 as carded: version in the three places, Unreleased dated 0.9.85 — 2026-12-08, and the 0.9.84 to 0.9.85 upgrading section word for word above 0.9.83 to 0.9.84. Carries MOD-590 (a worker stopped from outside) and MOD-453 (lesson proposals, off by default). One economy attempt; review 10 confirmed, 2 unverifiable (a typecheck run outside this card's gate, and a log outside the worktree). Hygiene scan clean.
