@@ -61,6 +61,18 @@ The design is yours. In your hand-back, list each design choice you made as a li
 - `hooks/register.ts` stays under the size ceiling and the hand-back gives its size in bytes (`wc -c`).
 - The four gates pass: validate, node, typecheck, test.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-612/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2923 pass, 0 fail, 1581 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2689 pass, 0 fail, Ran 2689 tests across 152 files. [110.04s] · 1.8 min · verify pass reused at merge
+- Test files changed: 2 (tests/gitguard.test.ts, tests/node/mergestyle.node.mjs); tests added: 6
+- Worker ran:
+  - ran the node suite with the two source files stashed -> 6 new cases failed (the 5 `mergestyle` cases and the 1 guard case, which the node run also picks up)
+
 ## Review
 
 Brain review (Fable 5.2): 4 files, 40 lines added and 6 removed, all inside scope. The six path places (the worktree twice and the PR body file in the land line, the repo in the local line, the plugin clone in the release pull line, the body file in the land create line) now go through shellWord; a plain path prints as before and no existing assertion changed. Five new node cases and one guard case; the guard's reader gives the same branches for a spaced, quoted worktree. hooks/register.ts is 673,964 bytes. No changelog entry here: it comes with a later card of the same fix. First attempt, nothing sent back.
