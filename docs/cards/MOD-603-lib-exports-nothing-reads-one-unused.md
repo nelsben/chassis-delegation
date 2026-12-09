@@ -63,6 +63,19 @@ The design is yours. In your hand-back, list each design choice you made as a li
 - CHANGELOG.md has, under the existing `## Unreleased` heading, a `### Removed` section with an entry in your words: `/delegation init` no longer has its own pointer message (the command is `/delegation setup --scaffold`), and exported names that nothing read were removed with no change in behaviour. The `### Changed` entry already there is untouched.
 - hooks/register.ts is smaller than 716,083 bytes. The hand-back gives its new size in bytes, the list of names removed, any listed name left in place and why, and each test block or file removed.
 
+## Testing
+
+- Planned: claude plugin test . (tests/hooks2-init.test.ts: /delegation init no longer answers with the pointer text)
+- Red test: failed before the change (.delegation/MOD-603/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2876 pass, 0 fail, 1581 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2688 pass, 0 fail, Ran 2688 tests across 152 files. [107.07s] · 1.8 min · verify pass reused at merge
+- Test files changed: 11 (tests/brief.test.ts, tests/configcmd.test.ts, tests/consistent.test.ts, tests/dashboard.test.ts, tests/glyph.test.ts, tests/hooks2-init.test.ts, tests/metrics.test.ts, tests/norepo.test.ts, +3 more); tests added: 3
+- Worker ran:
+  - `tsc --noUnusedLocals` over `hooks/` and `tests/` -> the only unused-local errors left are older ones in files unrelated to this card (`IssueOneFields`, `Classi
+  - whole-word grep of every removed name and `issueIsOpen` in `hooks/` and `tests/` -> no hits
+
 ## Review
 
 Brain review (Fable 5.2): 30 files, 27 lines added and 416 removed, all inside scope. Every listed name is gone with no reader left; the worker also removed four private helpers and three imports the removals left unread. The init test now compares the answer to an unknown word's answer. hooks/register.ts is 715,646 bytes, down 437. Two hand-back slips, neither in the work: the changelog section sits below the Changed entry, not above, and two names it called unread still have readers and were rightly left alone. First attempt, nothing sent back.
