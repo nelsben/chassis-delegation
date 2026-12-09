@@ -149,13 +149,13 @@ describe('MOD-99: the polling nudge names the move', () => {
     expect(row).toContain('card it with resources: [blender-live]')
     expect(row).not.toContain('verdict tool')
   })
-  test('otherwise today\'s text stays and points at the guide section', () => {
+  test('otherwise today\'s text stays and names the resources option', () => {
     const row = step('until test -f /tmp/done; do sleep 5; done') ?? ''
     expect(row).toContain('A standard card would drive this loop')
-    expect(row).toContain('see docs/guide.md#one-client-resources')
+    expect(row).toContain("the card tool's resources option).")
   })
   test('a resource the command does not name is not offered', () => {
-    expect(step('until test -f /tmp/done; do sleep 5; done', { resources: ['blender-live'] })).toContain('see docs/guide.md#one-client-resources')
+    expect(step('until test -f /tmp/done; do sleep 5; done', { resources: ['blender-live'] })).toContain("the card tool's resources option).")
   })
 })
 
