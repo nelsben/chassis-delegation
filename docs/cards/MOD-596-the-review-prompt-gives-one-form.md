@@ -62,6 +62,19 @@ The design is yours. In your hand-back, list each design choice you made as a li
 - CHANGELOG.md has, under `## Unreleased` (add the heading above the newest version if it is not there) and `### Fixed`, an entry in your words that says the review prompt now gives one form of its end line, lists merge-base among the commands a reviewer may run, and no longer cites one repo's suite timing.
 - Any sentence in docs/contracts.md, docs/internals.md or docs/guide.md that describes the appended paragraph or quotes the old end-line form is brought in line; if none does, say so in the hand-back.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-596/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2891 pass, 0 fail, 1581 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2704 pass, 0 fail, Ran 2704 tests across 152 files. [107.58s] · 1.8 min · verify pass reused at merge
+- Test files changed: 3 (tests/harness.ts, tests/node/reviewlabel.node.mjs, tests/node/templates.node.mjs); tests added: 7
+- Worker ran:
+  - ran `claude plugin validate`, the node suite, typecheck and the full engine suite -> all green
+  - swapped the old template back in for the red run only -> 7 failures, saved in red-1.txt
+
 ## Review
 
 Brain review (Fable 5.2): accepted on attempt 1. The template's last line now carries attempt and sha, the read-only rule names merge-base, and the suite-timing parenthesis is gone. One code path builds the review prompt (reviewPlan), and it now goes through reviewText: the shipped template gives the end line once, a hand-back with no sha drops the sha key, and a template whose last line is not a bare review line keeps the appended paragraph. parseReviewBlock is untouched. Reviewer: 14 confirmed, 1 misreported (the hand-back named the wrong test file for two assertions; no effect on the work). Nit, not sent back: the test stand-in's end line now carries the keys and, because it is not a bare review line, also gets the appended paragraph, so engine tests see the keys twice. Shipped prompts do not: templates load only from the plugin's own folder. Thin-trial card 1: four choice lines, no fixes sent back.
