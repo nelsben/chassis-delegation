@@ -57,6 +57,14 @@ Issue #914. The main hooks file is within 4,000 bytes of its size ceiling, so th
 - The answer to question 8 is a ranked list of removal cards, one line each, in the order to run them: what goes, bytes freed in `hooks/register.ts`, risk (low, medium or high), and whether it needs the owner's yes because it removes something a user can see. It ends with the total bytes the low-risk cards free in `hooks/register.ts`.
 - A section `## Not candidates` lists what you looked at and ruled out, one line each with the reason, so the same ground is not searched twice.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate findings: pass · verify pass reused at merge
+- Test files changed: none
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): one findings file, 305 lines, no source change. Attempt 1 was sent back for two refuted points (three wrong test-import cells; Q8 items without their tests and lib bytes) and six wrong figures; attempt 2 fixed all eight. Two small wording nits stay in the file: the adaptiveMode row says two test files where one names it, and a test fixture key is described as a property read. Neither changes a conclusion. Verdict adapt: almost nothing in the hooks module is dead (280 bytes), 37 lib exports are (13,435 bytes), and real headroom needs either owner-approved feature removals or a move-out refactor.
