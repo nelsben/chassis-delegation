@@ -108,7 +108,17 @@ export const debriefPrompt = (skillPath: string, sessionId: string, facts: reado
   ].join('\n')
 
 /** The debrief file the agent's answer names: `…/harness/debriefs/<date>-<slug>.json` or `<root>/.delegation/debriefs/…`. */
-export function debriefPathOf(answer: string): string | undefined {
+export function debriefPathOf(answer: string, root?: string): string | undefined {
+  // MOD-613: the root may hold a space, so look for its exact text first (indexOf, no pattern built from it)
+  const base = root ? root.replace(/\/+$/, '') : ''
+  if (base) {
+    const prefix = `${base}/.delegation/debriefs/`
+    const at = answer.indexOf(prefix)
+    if (at >= 0) {
+      const name = /^[^\s`'"()<>/]+\.json/.exec(answer.slice(at + prefix.length))
+      if (name) return prefix + name[0]
+    }
+  }
   const m = /(?:~|\/)[^\s`'"()<>]*\/(?:harness|\.delegation)\/debriefs\/[^\s`'"()<>]+\.json/.exec(answer)
   return m ? m[0] : undefined
 }
@@ -256,8 +266,8 @@ export const boundaryOnly = (window: DebriefWindow): boolean => window.kinds.len
 /** MOD-26: what `/delegation debrief` says, and the auto path logs, when a boundary-only window holds no fact. */
 export const nothingToDebrief = (window: DebriefWindow): string => `nothing to debrief in lines ${window.firstLine}-${window.lastLine} (session boundaries only)`
 
-export const debriefToast = (answer: string): string => {
-  const path = debriefPathOf(answer)
+export const debriefToast = (answer: string, root?: string): string => {
+  const path = debriefPathOf(answer, root)
   return path ? `debrief written: ${path}` : 'debrief finished'
 }
 

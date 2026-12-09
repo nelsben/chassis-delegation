@@ -339,6 +339,17 @@ describe('2C: the clean-stop debrief', () => {
     expect(w.store.get('delegation.debrief.sess-1')).toMatchObject({ path: `${ROOT}/.delegation/debriefs/2026-10-03-mod-build.json` })
   })
 
+  test('MOD-613: a repo root with a space: the debrief file under it is found and stored', NO_EVAL, async ($, on) => {
+    const w = world(on, { files: { [BC]: crumbs(40), [DONE]: '10\n' }, listAgents: true })
+    w.root = '/w/Acme Project'
+    await $.turn.complete(mainTurn())
+    await w.clock.advance(20 * MIN)
+    expect(w.spawns).toHaveLength(1)
+    const file = '/w/Acme Project/.delegation/debriefs/2026-12-01-x.json'
+    await $.turn.complete(turnInput('agent-1', `Wrote ${file}; 2 gaps.`))
+    expect(w.store.get('delegation.debrief.sess-1')).toMatchObject({ path: file })
+  })
+
   test('5E: no breadcrumb file: five corrections the mod saw are the friction signal', NO_EVAL, async ($, on) => {
     const w = world(on, { listAgents: true, skip: ['prompt.submit'] }) // this test answers prompt.submit itself
     on('prompt.submit', (_$, e) => ({ text: e.text }) as never)

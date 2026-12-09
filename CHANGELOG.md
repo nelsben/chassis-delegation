@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Command lines the mod prints for you to paste (to land a card, to merge locally, to pull the plugin clone after a release, to create an issue from a land plan) now quote a path that has a space or a quote in it. A path without one prints as before.
+- After a debrief the mod finds the debrief file when the repo folder's path has a space. Before, the findings of a debrief run from such a folder were not checked or written.
+
 ## 0.9.87 — 2026-12-09
 
 ### Changed
