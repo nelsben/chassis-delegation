@@ -62,6 +62,19 @@ The design is yours. `hooks/lib/finalizereview.ts`, `hooks/lib/retireprobe.ts`, 
 - A new node test, `tests/node/verifydispatch.node.mjs`, imports the lib file and calls the moved code with a stand-in for `$` and a stand-in deps object; it covers at least one path of each of the two moved functions.
 - The four gates pass: validate, node, typecheck, test.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-610/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2917 pass, 0 fail, 1581 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2688 pass, 0 fail, Ran 2688 tests across 152 files. [111.05s] · 1.9 min · verify pass reused at merge
+- Test files changed: 1 (tests/node/verifydispatch.node.mjs); tests added: 6
+- Worker ran:
+  - red run before any source change (lib file moved aside) -> 6 fail, all from the new test file, saved at `.
+  - `claude plugin validate .` right after the lib file compiled, and again at the end -> passed
+
 ## Review
 
 Brain review (Fable 5.2): read the added lines of the diff and compared every removed line of hooks/register.ts with the new lib file. Of 134 removed lines, 28 are not word for word in hooks/lib/verifydispatch.ts; each differs only by a helper reached through the deps parameter, the config read through its function member, a function header that gained the deps parameter, or an import the move left unused. The one write to module state in the moved code, the drop of a spawn-cache entry, stays in hooks/register.ts behind a deps member, so the lib file holds no state. The wrapper keeps the name and signature, so the caller is unchanged. hooks/register.ts is 673,953 bytes, 7,338 smaller. No fixes sent back.
