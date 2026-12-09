@@ -289,6 +289,7 @@ import {
   outdirRule,
   reviewReadable,
 } from './lib/review'
+import { approvedLine, checkProposal, failureClass, lessonAsk, parseLessonBlock, pendingHeader, pendingLine, pendingNumbered, pendingPathOf, priorSightings } from './lib/lessons'
 import { alreadyQueuedDeny, countTiers, limitSourceText, maxWorkersSourcedText, enqueue, fallbackDelay, fallbackDue, fallbackKind, fallbackKindOn, fallbackRow, hasSlot, isFinalDeny, isQueuedDeny, parseReadyFallbackMinutes, planQueue, promptKey, selfKey, nearOwnPrompt, heldLine, modNotStartedRow, modReadyLine, modStartedRow, queuedDeny, queuedIndex, queuedText, readyCount, readyLine, readyWaitLine, resourceBlock, resourceDeny, runningDeny, startingOthers, tierFree, tierFull, waitedMinutes, waitsText, type FallbackKind, type ResourceWait, type TierCounts, type Wanting } from './lib/scheduler'
 import {
   aliasOf,
@@ -569,6 +570,7 @@ function readConfig(host: Readonly<Record<string, unknown>>, repo: RepoConfig, u
       waitStallMs: num('waitStallMin', WAIT_STALL_DEFAULT_MIN) * MIN_MS,
       review: eff.review,
       reviewSpawn: eff.reviewSpawn,
+      lessonProposals: eff.lessonProposals,
       workerSpawn: eff.workerSpawn,
       maxEffort: isEffort(o.maxEffort) ? o.maxEffort : DEFAULT_MAX_EFFORT,
       explore: clampExplore(eff.explore),
@@ -5148,11 +5150,12 @@ async function postCore($: Host, argText: string, opts: { path?: string; auto?: 
 async function runLesson($: Host, rest: string): Promise<string> {
   await loadRepoConfig($)
   const m = /^\s*(\S+)(?:\s+([\s\S]*))?$/.exec(rest)
-  if (m === null) return `usage: /delegation lesson <domain> [text] (domains: ${cfg.domains.join(', ')})`
+  if (m === null) return `usage: /delegation lesson <domain> [text|--pending|--approve <n>|--reject <n>] (domains: ${cfg.domains.join(', ')})`
   const domain = m[1] as string
   if (!cfg.domains.includes(domain)) return `lesson: ${domain} is not one of the repo's domains: ${cfg.domains.join(', ')}`
   const path = lessonsPath(await $.session.root(), cfg.cardDir, domain)
   let text = (m[2] ?? '').trim()
+  if (text.startsWith('--')) return runPendingLesson($, domain, path, text)
   const q = /^(['"])([\s\S]*)\1$/.exec(text)
   if (q !== null) text = (q[2] as string).trim()
   const prev = await readText($, path)
@@ -5168,6 +5171,76 @@ async function runLesson($: Host, rest: string): Promise<string> {
   }
   const n = lessonLineCount(body)
   return `lesson added to ${path}: ${n} ${n === 1 ? 'line' : 'lines'}, cap ${LESSONS_CAP} lines${n > LESSONS_CAP ? ` (over the cap: the brief carries the first ${LESSONS_CAP}; prune the file)` : ''}`
+}
+
+// ---- MOD-453 (#663): lesson proposals; the pure parts are in lib/lessons.ts ----------------
+/** MOD-453: `/delegation lesson <domain> --pending | --approve <n> | --reject <n>`: the pending file's lines, and the approve or reject of one. */
+async function runPendingLesson($: Host, domain: string, lessons: string, raw: string): Promise<string> {
+  const op = /^--(pending|approve|reject)(?:\s+(\d+))?$/.exec(raw)
+  if (op === null || (op[1] !== 'pending' && op[2] === undefined)) return `usage: /delegation lesson ${domain} [text|--pending|--approve <n>|--reject <n>]`
+  const pendingAt = pendingPathOf(lessons)
+  const prev = (await readText($, pendingAt)) ?? ''
+  if (op[1] === 'pending') {
+    let k = 0
+    return prev.trim() === '' ? `no pending ${domain} lessons (${pendingAt})` : `${pendingAt}:\n${prev.replace(/\n+$/, '').split('\n').map(l => (l.startsWith('- ') ? `${++k}. ${l}` : l)).join('\n')}`
+  }
+  const hit = pendingNumbered(prev).find(p => p.n === Number(op[2]))
+  if (hit === undefined) return `lesson: no pending line ${op[2]} in ${pendingAt}`
+  const added = op[1] === 'approve' ? approvedLine(hit.line) : undefined
+  if (op[1] === 'approve' && added === undefined) return `lesson: pending line ${op[2]} in ${pendingAt} is not a proposal line; it stays`
+  const lines = prev.split('\n')
+  lines.splice(hit.index, 1)
+  await $.fs.write(pendingAt, lines.join('\n'))
+  const task = /from ([^;)]+)/.exec(hit.line)?.[1]?.trim()
+  await appendLedger($, { kind: 'lesson', lesson: op[1] === 'approve' ? 'approved' : 'rejected', domain, n: Number(op[2]), ...(task ? { task } : {}), at: await now($), sessionId: await sessionIdOf($) })
+  if (added === undefined) return `lesson rejected: line ${op[2]} removed from ${pendingAt}`
+  const prevLessons = (await readText($, lessons)) ?? ''
+  const body = `${prevLessons}${prevLessons === '' || prevLessons.endsWith('\n') ? '' : '\n'}${added}\n`
+  await $.fs.write(lessons, body)
+  const n = lessonLineCount(body)
+  return `lesson added to ${lessons}: ${n} ${n === 1 ? 'line' : 'lines'}, cap ${LESSONS_CAP} lines${n > LESSONS_CAP ? ` (over the cap: the brief carries the first ${LESSONS_CAP}; prune the file)` : ''}`
+}
+
+/** MOD-453: the `## Lesson (optional)` section for a reviewer of attempt 2 or later whose task has an earlier failure; '' otherwise (the option off always gives ''). */
+async function lessonAskFor($: Host, spawn: SpawnRecord): Promise<string> {
+  if (cfg.lessonProposals !== 'on' || spawn.attempt < 2) return ''
+  const rows = (await ledgerOf($)).rows
+  const mine = rows.filter(r => r.task === spawn.task && Number(r.attempt) < spawn.attempt && failureClass(r) !== undefined)
+  if (mine.length === 0) return ''
+  const classes = [...new Set(mine.map(r => failureClass(r) as string))]
+  const failed = mine.map(r => ({ attempt: Number(r.attempt), cls: failureClass(r) as string, lines: Array.isArray(r.refutedLines) ? (r.refutedLines as string[]) : undefined }))
+  return `${lessonAsk({ task: spawn.task, failed, priors: classes.map(cls => ({ cls, list: priorSightings(rows, spawn.task, cls) })) })}\n`
+}
+
+/** MOD-453: a reviewer's lesson block, checked in code and held as a pending line. Returns the review row's note line; any failure is a debug line only. */
+async function proposeLesson($: Host, spawn: SpawnRecord, text: string): Promise<string | undefined> {
+  try {
+    const block = parseLessonBlock(text, spawn.task)
+    const at = { kind: 'lesson', task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt, sessionId: await sessionIdOf($) }
+    if (block?.kind !== 'proposal') {
+      await appendLedger($, { ...at, lesson: block ? 'none' : 'absent' })
+      return undefined
+    }
+    const check = checkProposal(block, (await ledgerOf($)).rows, spawn.task)
+    if (check.kind !== 'ok') {
+      await appendLedger($, { ...at, lesson: check.kind === 'noted' ? 'noted' : 'refused', cls: block.cls, cites: block.cites, ...(check.kind === 'refused' ? { reason: check.reason } : {}) })
+      return undefined
+    }
+    const brief = spawn.briefPath ? await readText($, spawn.briefPath) : undefined
+    const domain = /^Domain: ([A-Za-z0-9_-]+)\.$/m.exec(brief ?? '')?.[1] ?? ''
+    if (!/^[A-Za-z0-9_-]+$/.test(domain)) return undefined
+    const pendingAt = pendingPathOf(lessonsPath(await $.session.root(), cfg.cardDir, domain))
+    const prev = await readText($, pendingAt)
+    const date = new Date(await now($)).toISOString().slice(0, 10)
+    const body = `${prev === undefined ? `${pendingHeader(domain)}\n` : prev === '' || prev.endsWith('\n') ? prev : `${prev}\n`}${pendingLine(date, block, spawn.task)}\n`
+    await $.fs.write(pendingAt, body)
+    const n = pendingNumbered(body).length
+    await appendLedger($, { ...at, lesson: 'pending', cls: block.cls, cites: block.cites })
+    return `note: lesson proposed: ${pendingAt} line ${n}; /delegation lesson ${domain} --approve ${n} or --reject ${n}`
+  } catch (err) {
+    debug($, `lesson proposal not recorded: ${String(err).slice(0, 120)}`)
+    return undefined
+  }
 }
 
 // ---- MOD-33: /delegation debrief apply -----------------------------------------------
@@ -8134,7 +8207,9 @@ async function finalizeReview($: Host, spawn: SpawnRecord, text: string, measure
 
   // MOD-367: a review that refutes a claim raises the advisor cue, the last line the brain reads for it
   const cueLine = counts && counts.refuted > 0 ? await raiseAdvisorCue($, 'review', spawn) : ''
-  const underRow = [...shown, ...misRows]
+  // MOD-453: a second or later attempt that passed may propose a lesson (lessonProposals on); its note shows on the review row
+  const lessonNote = counts && counts.refuted === 0 && spawn.attempt >= 2 && cfg.lessonProposals === 'on' ? await proposeLesson($, spawn, text) : undefined
+  const underRow = [...shown, ...misRows, ...(lessonNote ? [lessonNote] : [])]
   const cueShown = cueLine !== '' ? [...underRow, cueLine] : underRow
   // MOD-424: a re-check says so on its clause and its quiet row
   const rechecked = spawn.review?.recheck !== undefined
@@ -11357,6 +11432,7 @@ async function prepareReview($: Host, spawn: SpawnRecord, input: { block: string
       // MOD-422: the card's output folder is readable, read only
       readable: reviewReadable(worktree, header?.fields.outdir),
       outdirrule: outdirRule(header?.fields.outdir),
+      lessonask: await lessonAskFor($, spawn),
     },
   })
   return { block: plan.block }
@@ -12263,7 +12339,7 @@ export const register: Register = (on, opts) => {
       return { text: [`This screen does not show a mod's panes (${why}), so here is the dashboard as text. In Claude Code in a terminal, /delegation dashboard opens it as a live pane.`, '', dashboardText(view), ...driveLines(await readDrive($))].join('\n') }
     }
     if (arg === '' || arg === 'status') return { text: await statusReport($) }
-    return { text: 'usage: /delegation [setup [--scaffold] [--strict|--loose]|update|debrief|debrief ingest <note.md>|dashboard|work [refresh|text]|land <type> <title>|tree <n>|tree import <file>|lesson <domain> [text]|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish]]' }
+    return { text: 'usage: /delegation [setup [--scaffold] [--strict|--loose]|update|debrief|debrief ingest <note.md>|dashboard|work [refresh|text]|land <type> <title>|tree <n>|tree import <file>|lesson <domain> [text|--pending|--approve <n>|--reject <n>]|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish]]' }
   })
   on('tool.call', { tool: 'mcp__chassis-delegation__card' as never }, async ($, e) => (await landSeen($, 'card'), { result: await runCard($, e as unknown as Record<string, unknown>) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__verdict' as never }, async ($, e) => (await landSeen($, 'verdict'), { result: await runVerdictSafe($, e as unknown as Record<string, unknown>) }))

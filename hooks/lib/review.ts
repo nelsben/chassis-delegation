@@ -313,6 +313,8 @@ export type ReviewVars = {
   readable?: string
   /** MOD-422: outdirRule: the output-folder sentence, or empty. */
   outdirrule?: string
+  /** MOD-453: the `## Lesson (optional)` section, or empty unless lessonProposals is on and the attempt is a second or later after a failure. */
+  lessonask?: string
 }
 
 /** The template with its `{{key}}`s filled in one pass: a key it lacks, and anything inside a value, stays as it is. */
@@ -365,7 +367,7 @@ export function reviewPlan(i: ReviewPlanInput): ReviewPlan {
     subagent_type: 'general-purpose',
     model: alias,
     description: `${i.label} review ${tier} ${alias}`,
-    prompt: `${reviewMarker(i.marker)}\n${renderReview(i.template, i.vars)}${reviewKeys(i.marker)}`,
+    prompt: `${reviewMarker(i.marker)}\n${renderReview(i.template, { lessonask: '', ...i.vars })}${reviewKeys(i.marker)}`,
   }
   return { tier, alias, call, block: ['spawn: Agent', '```json', JSON.stringify(call, null, 2), '```', REVIEW_STARTS].join('\n') }
 }

@@ -24,7 +24,7 @@ Shows the options in force and where each value came from; works in VS Code.
 
 | Command | What it does |
 | --- | --- |
-| `/delegation config` | Short view: `chassis-delegation: 51 options, <k> set (<a> repo, <b> yours, <c> host, <d> locked)`, then only non-default options by group. Nothing set: `all 51 at their defaults`. |
+| `/delegation config` | Short view: `chassis-delegation: 52 options, <k> set (<a> repo, <b> yours, <c> host, <d> locked)`, then only non-default options by group. Nothing set: `all 51 at their defaults`. |
 | `/delegation config all` | Every option, grouped: `<field> = <value> (<source>)`. |
 | `/delegation config <group>` | One group: `workers`, `checking`, `where`, `debriefs`, `guards`, `display`. |
 | `/delegation config <field>` | One option in full, with an `in effect:` line when the mod acts differently (`maxWorkers` 0: `in effect: 2`). |
@@ -73,6 +73,7 @@ Shows the options in force and where each value came from; works in VS Code.
 | `delegateOnly` | repo | `warn` | `off`, `warn`, `deny`: stops an opus or fable brain editing source. See [The brain's spend](spend.md#the-brains-spend). |
 | `review` | repo | `on` | `off`, `on`, `on-frontier` (frontier and premium cards only): a read-only reviewer checks each hand-back. See [Review](review-and-merge.md#review). For a card dispatched into another repo (`repo=<path>`), that repo's own value applies when its config sets one; else this session's. |
 | `reviewSpawn` | repo | `brain` | `brain` or `mod` (MOD-431): who starts the reviewer. `brain` puts the reviewer's Agent call in the verdict row for the brain to make. `mod` starts it from the verdict tool on Claude Code 2.1.332 or later (one line in the row in place of the call); an older engine or a refused start keeps the call. For a card dispatched into another repo (`repo=<path>`), that repo's own value applies when its config sets one; else this session's. |
+| `lessonProposals` | repo | `off` | `off` or `on` (MOD-453, #663): whether a reviewer may propose one lesson from a card that passed after a refuted attempt. Off, nothing is asked and nothing is written. On, a proposal the mod checks (the same failure class on at least two cards, read from the ledger in code) waits in `lessons/<domain>.pending.md` until `/delegation lesson <domain> --approve <n>` moves it into the lessons file. The failure class is coarse on purpose (a gate, a scope, a files or sha failure, or a review's refuted rows); whether two sightings are really the same mistake is the person's call at approve time. The session's value applies to every card it reviews, one dispatched into another repo included. |
 | `workerSpawn` | repo | `mod` | `brain` or `mod` (MOD-439): who starts a dispatched worker. `brain` puts the worker's Agent call in dispatch's answer for the brain to make. Set it in the repo file; `brain` in `/config` means "not set here". `mod` starts it from dispatch on Claude Code 2.1.332 or later, for a worktree card on a real dispatch, and answers with the agent id; repo=here, repo=none, a queued card, an older engine or a refused start keep the call. |
 | `wakeOnVerdict` | user | `false` | on: a verdict row also starts a brain turn. |
 | `postFindings` | user | `ask` | `ask`, `auto`, `off`; `/config` only. See [Posting the findings](#posting-the-findings). |
