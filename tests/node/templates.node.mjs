@@ -130,6 +130,11 @@ describe('5E: hooks/templates/debrief.md, the built-in debrief', () => {
     expect(t.includes('.delegation/debriefs/YYYY-MM-DD-<slug>.json')).toBe(true)
     expect(t.includes('.delegation/ledger.md')).toBe(true)
   })
+  test('MOD-597: the opening does not explain which debrief file was chosen', () => {
+    const t = read('hooks/templates/debrief.md')
+    expect(t.includes('uses this file only when')).toBe(false)
+    expect(t.includes('that skill, when present, wins')).toBe(false)
+  })
   test('MOD-6: it documents mod_findings with one example of each kind', () => {
     const t = read('hooks/templates/debrief.md')
     expect(t.includes('"mod_findings"')).toBe(true)

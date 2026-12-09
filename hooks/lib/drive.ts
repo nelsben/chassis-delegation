@@ -301,7 +301,7 @@ export function nudgeMove(command: string, resources: readonly string[] = [], wa
   const named = resources.find(r => r !== '' && lower.includes(r.toLowerCase()))
   if (named !== undefined) return `Move: card it with resources: [${named}] so one worker drives it.`
   if (waitingOnWorker) return 'Move: wait with the verdict tool (it returns when the worker hands back) instead of polling.'
-  return 'A standard card would drive this loop from a small context on a cheaper model; add resources for a one-client app so workers take turns (see docs/guide.md#one-client-resources).'
+  return "A standard card would drive this loop from a small context on a cheaper model; add resources for a one-client app so workers take turns (the card tool's resources option)."
 }
 
 /**

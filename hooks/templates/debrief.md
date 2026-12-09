@@ -3,8 +3,7 @@
 You are writing an honest, structured post-mortem of a working session that
 delegated tasks to subagent workers. You are not writing code. chassis-delegation
 started you in the background because the session went quiet after enough
-friction; it uses this file only when `~/.claude/commands/debrief.md` does not
-exist (that skill, when present, wins).
+friction.
 
 Your prompt names the repo root (`<root>`), the session id, and the facts the mod
 saw since the last debrief: corrections the person typed, tool calls that were

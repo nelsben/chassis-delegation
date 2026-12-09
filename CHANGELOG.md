@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **Four stale or one-setup lines of shipped text are corrected.** The compaction keep-list no longer names a person or points at a maintainer's release scripts (the `Release recipe:` line is unchanged). The drive warning names the card tool's `resources` option instead of a docs path that exists only in this repo. The brief's spike rule says web search and fetch are allowed unless the card says otherwise. The debrief prompt no longer explains which debrief file was chosen. (MOD-597, #905)
 - **The review prompt gives one form of its end line.** The template's last line now carries `attempt=` and `sha=`, so the mod no longer appends a second paragraph that asks for them again (a hand-back with no sha gets the line without `sha=`). A reviewer may run `git merge-base`, which step 3 already told it to, and the prompt no longer cites one repo's suite timing. (MOD-596, #904)
 
 ## 0.9.85 — 2026-12-08

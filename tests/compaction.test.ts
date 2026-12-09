@@ -82,7 +82,7 @@ describe('MOD-547: a fault line in the state', () => {
 describe('session.compact instructions', () => {
   test('KEEP VERBATIM, then the state block; appended to what was there', () => {
     expect(KEEP_VERBATIM).toBe(
-      'KEEP VERBATIM: (1) the delegation state below; (2) the release recipe pointer (session scratchpad FOLDnn scripts); (3) the brief and report contracts `[[brief v=1 …]]` / `[[report v=1 …]]`; (4) every card held for Ben and every item owed by Ben.',
+      'KEEP VERBATIM: (1) the delegation state below; (2) the brief and report contracts `[[brief v=1 …]]` / `[[report v=1 …]]`; (3) every card held for the person and every item the person owes.',
     )
     const block = compactBlock(busy(), '/s/scratchpad')
     expect(block.split('\n')[0]).toBe(KEEP_VERBATIM)
