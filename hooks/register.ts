@@ -228,7 +228,6 @@ import { handbackAdvisor, handbackChoices, handbackMessages, handbackTested, han
 import { advisorAllowed, advisorCueLine, advisorCueRow, advisorFieldRefusal, advisorOverLine, advisorRuleInBrief, advisorRuleLine, advisorRuleOf, brainAdvisorLine, type AdvisorCue } from './lib/advisor'
 import { AUTO_NOTICE, LATCH_LINE, allRefused, blockedByEnvironment, blockedByHostStop, effectiveMode, hostRefusalText, isAutoMode, isHostRefusalError, resultWords, saysInputChanged, usableSha, withIdentity } from './lib/identity'
 import { INIT_FILES, PLUGIN_MANIFEST, PLUGIN_CARD_DIR, cardsLocalLine, initPlan, initText } from './lib/init'
-import { openSiblings, type SiblingCard } from './lib/scopetree'
 import { releasePlan, rewriteBlocked, stillBlockedLine } from './lib/blocked'
 import { TREE_TOOL, hasEpicLabel, isEpicView, treeOf, treeText, type TreeCard } from './lib/tree'
 import { actionLine, askedOn, findItem, parseWorkIssues, updatedText, workAction, workActivity, workBoard, workModel, workRows, workText, WORK_LIST_LIMIT, WORK_TTL_MS, type WorkAsked, type WorkCard, type BoardCol, type WorkIssue, type WorkModel, type WorkState } from './lib/work'
@@ -237,11 +236,11 @@ import { cardsComment, childrenComment, doneComment, epicLines, epicsOf, isReope
 import { TREE_IMPORT_TOOL, countsLine, parseTreeImportArgs, parseTreeImportTool, parseTreePlan, planFileOf, rateLimited, setIssueAt, TREE_BATCH_DEFAULT, treeCounts, treeLines, type TreeNode } from './lib/landtree'
 import { doneBeforeFiling, withClosedLine, doneTasks, freeName, issueLineOf, issueUrlOf, planKey, planLineOf, subIssuesOf, withoutIssueLine, LAND_PLAN_TOOL, LAND_TOOL, parsePlan, type PlanItem, landedBody, openCards, parentHint, parseLandArgs, parseLandTool, parseProject, type LandArgs, type LandCard } from './lib/land'
 import { suggest as suggestPair, suggestionLine, wouldApplyOf } from './lib/adaptive'
-import { cachedState, rememberState, landedTail, matchPlanned, openCandidates, MATCH_POOL, type StateCache, plannedFromLanded, plannedFromPlan, suggestionLine as plannedLine, type Planned, issueLinkCheck, ISSUE_LINK_HINT } from './lib/issuematch'
+import { cachedState, rememberState, landedTail, matchPlanned, openCandidates, MATCH_POOL, type StateCache, plannedFromLanded, plannedFromPlan, suggestionLine as plannedLine, type Planned, issueLinkCheck } from './lib/issuematch'
 import { choiceLine, cleanReason, historyLine, pairHistory, reasonsCut, type ClassOf } from './lib/choice'
 import { classOfCardText } from './lib/classof'
 import { cardClassName, cardKind, cardSize, liveClass, clampExplore, explorePlan, exploreLabel, type ExplorePlan } from './lib/explore'
-import { CARD_TOOL, cardsFromFields, fixesOf, spikeLinkOf, slugOf, cardSummary, doneStatementCount, doneWhenOf, forbidCollisions, forbidFix, globGapWarnings, redTestWarnings, sayGo, type NewCard } from './lib/card'
+import { CARD_TOOL, fixesOf, spikeLinkOf, slugOf, doneStatementCount, doneWhenOf, forbidCollisions, forbidFix, globGapWarnings, redTestWarnings } from './lib/card'
 import { readRepoView, type RepoViewCache } from './lib/repoview'
 import { PATH_TOOLS, ROOT_MARKERS, SHADOWS, labelNames, treeLines as setupTreeLines, treeText as setupTreeText, untypedIssues, type TreeProbe, allRequiredHold, configLines, detectGate, foundOf, gateMapFirst, proposedSpend, handoverText, BRAIN_HANDOVER, scaffoldConfig, setupChecks, setupText, wouldSet, rulesResult, RULES_LOOSE_REFUSED, type SetupProbe } from './lib/setup'
 import { artefactsCheck, bashReadOnly, chargeDelta, commandNamesRoot, deltaPaths, defaultScratch, normalizePath, expandTilde, globList, globRoot, isAbsolute, isNotWorkTree, noRepoVerdict, outdirOf, outsideCheck, outsideRoots, reportArtefacts, reportFiles, reportMetrics, scopeCheck, workTreeArgv, type ArtefactStat, type DeltaWindow, type WriteEvent } from './lib/norepo'
@@ -251,6 +250,7 @@ import { headMove, rebasedText, unverifiedWorkLine, type HeadMove } from './lib/
 import { BUILTIN_GLYPHS, modelGlyph, withGlyph } from './lib/glyph'
 import { PRESSURE_BYTES, PRESSURE_TEXT_MS, SizeEstimate, TARGET_BYTES, WATCH_SCAN_MS, awaitingTasks, entryBytes, isPruneRecord, prunedLine, refusedRow, refusedWritesLine, retentionPlan, scanDue, slimSpawns, storeBytes, storeLine, type PruneRecord, type StoreEntry } from './lib/retention'
 import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type MigrationPlan } from './lib/taskkeys'
+import { runCardBody as runCardBodyIn, type CardDeps } from './lib/cardrun'
 import { appendRow, sha256Hex, homeDir, homeOf, debug, logDebug, storeGet, hhmm, readText, exists, now, okOut, isEnoent } from './lib/hosthelp'
 import { DEFAULT_BUDGET, HOUR_MS, K, MIN_MS, OWED_KINDS, PATH_PROP, PLUGIN, WORK_PANE } from './lib/regconst'
 import { afterBatch, checkOf, freshSweep, nextBatch, passedUnclosed, type SweepState } from './lib/landsweep'
@@ -6369,23 +6369,6 @@ async function baseIdClash($: Host, repo: string, cardDir: string | undefined, i
   const clash = clashingCard(cardNamesFromLsTree(listed.stdout), id, own)
   return clash === undefined ? undefined : idClashWarning(id, `${dir}/${clash}`, base)
 }
-/** MOD-444 (#640): the card files on origin/main and the remote agent branches as names (`<id>.branch`), read without a fetch. A failed read adds nothing; `here` (no origin/main) reads no folder. */
-async function upstreamNames($: Host, repo: string, cardDir: string | undefined, here: boolean): Promise<string[]> {
-  const out: string[] = []
-  if (!here) {
-    const dir = (cardDir || DEFAULT_CARD_DIR).replace(/^\/+|\/+$/g, '')
-    const listed = await run($, ['git', '-C', repo, 'ls-tree', '--name-only', 'origin/main', `${dir}/`], { cwd: repo, timeoutMs: 10000 })
-    if (listed.ok && listed.exitCode === 0) out.push(...cardNamesFromLsTree(listed.stdout))
-  }
-  const refs = await run($, ['git', '-C', repo, 'for-each-ref', '--format=%(refname:short)', 'refs/remotes/origin/agent/'], { cwd: repo, timeoutMs: 10000 })
-  if (refs.ok && refs.exitCode === 0) {
-    for (const line of refs.stdout.split('\n')) {
-      const last = line.trim().split('/').pop()
-      if (last) out.push(`${last}.branch`)
-    }
-  }
-  return out
-}
 /** MOD-444: a multi-line answer with one line placed before its last line. */
 function beforeLastLine(answer: string, line: string): string {
   const lines = answer.split('\n')
@@ -6869,6 +6852,7 @@ async function takeEngineTurn($: Host, label: string, progressKey?: string, maxW
 /** MOD-525: the three helpers of this file that the listing code in ./lib/outside calls, bound to `$` and passed as one parameter. */
 const outsideDeps = ($: Host): OutsideDeps => ({ cardRepo: repo => cardRepo($, repo), sessionRootOf: () => sessionRootOf($), storeSet: (key, value) => storeSet($, key, value) })
 /** MOD-606: the helpers hooks/lib/postfindings.ts calls, bound to this call's engine interface; `cfg` is read when it is called, never copied. */
+const cardDeps = ($: Host): CardDeps => ({ run: (argv, init) => run($, argv, init), loadRepoConfig: () => loadRepoConfig($), sessionIdOf: () => sessionIdOf($), ledgerAt: root => ledgerAt($, root), indexedCards: dir => indexedCards($, dir), plannedFor: (root, scope, dirs) => plannedFor($, root, scope, dirs), storeSet: (key, value) => storeSet($, key, value), cardRepo: repo => cardRepo($, repo), seatLine: action => seatLine($, action), runDispatch: parsed => runDispatch($, parsed), classOfFor: (root, rows) => classOfFor($, root, rows), choiceLines: (rows, c) => choiceLines(rows, c), cfg: () => cfg, hostPlatform: () => hostPlatform })
 const postDeps = ($: Host): PostDeps => ({ run: (argv, init) => run($, argv, init), loadRepoConfig: () => loadRepoConfig($), redactRules: () => redactRules($), sessionIdOf: () => sessionIdOf($), recordDebrief: (sid, home) => recordDebrief($, sid, home), namesIn: (folder, ext) => namesIn($, folder, ext), harnessMine: (folder, names, sid, home) => harnessMine($, folder, names, sid, home), cfg: () => cfg })
 
 /** What is at an artefact path: missing, or its size (a folder: its entry count). */
@@ -10135,166 +10119,7 @@ async function runCard($: Host, input: Record<string, unknown>): Promise<string>
   return seat.line === undefined ? answer : beforeLastLine(answer, seat.line)
 }
 async function runCardBody($: Host, input: Record<string, unknown>, seat: { line?: string }): Promise<string> {
-  if (input.dispatch !== undefined && typeof input.dispatch !== 'boolean') return 'card: dispatch must be true or false'
-  await loadRepoConfig($)
-  const root = await $.session.root()
-  // MOD-44: repo set to a path delegates into that checkout: its card folder, its gate map, domains and spend
-  let target: Target | undefined
-  const repoIn = typeof input.repo === 'string' ? input.repo.trim() : undefined
-  if (repoIn !== undefined && isRepoPath(repoIn)) {
-    const r = await resolveRepo($, repoIn, root)
-    if ('error' in r) return `card refused: repo ${repoIn} ${r.error}`
-    target = await loadTarget($, r.path, hostPlatform)
-  }
-  const dir = target ? targetCardsDir(root, target) : cardDirPath(root, cfg.cardDir)
-  const listNames = async (folder: string): Promise<string[]> => {
-    try {
-      return (await $.fs.list(folder)).map(e => e.name)
-    } catch {
-      return []
-    }
-  }
-  // an id is free in the session's own board too: the ledger, the briefs and the store are keyed by the id alone
-  const cardNames = target ? [...new Set([...(await listNames(dir)), ...(await listNames(cardDirPath(root, cfg.cardDir)))])] : await listNames(dir)
-  // MOD-87: an id that owns a brief or a ledger row is taken too, or a deleted card's old brief, tier and attempts come back
-  const briefNames = [...(await listNames(briefDirFor(root, cfg.briefDir)))]
-  if (!cfg.briefDir) {
-    const sid = await sessionIdOf($)
-    if (sid) briefNames.push(...(await listNames(defaultBriefDir(root, sid))))
-  }
-  const ledgerNames: string[] = []
-  for (const r of (await ledgerAt($, root)).rows) if (typeof r.task === 'string' && r.task) ledgerNames.push(`${r.task}.ledger`)
-  // repo=here when the repo has no origin/main (worktree mode cuts from it); a baseRef alone says nothing about the mode
-  const originMain = target ? undefined : await run($, ['git', '-C', root, 'rev-parse', '--verify', '--quiet', 'origin/main'])
-  const here = target ? false : !(originMain?.ok && originMain.exitCode === 0)
-  // MOD-444 (#640): the ids origin/main and a remote agent branch already hold count too (read without a fetch)
-  const names = [...cardNames, ...briefNames, ...ledgerNames, ...(await upstreamNames($, target ? target.path : root, target ? target.cardDir : cfg.cardDir, here))]
-  // MOD-188: the open cards under the same parent; the ledger decides "done" (the card status lags)
-  let siblings: { id: string; scope: readonly string[] }[] = []
-  const parentIn = Number(input.parent)
-  const hasParent = input.parent !== undefined && Number.isInteger(parentIn) && parentIn >= 1
-  // MOD-328: the board (id, status, issue) and the done set, read when the card has a parent or names blockedBy
-  const board: { id: string; status?: string; issue?: number }[] = []
-  let done: Set<string> = new Set()
-  let wide = done
-  if (hasParent || input.blockedBy !== undefined) {
-    const rows = (await ledgerAt($, root)).rows
-    done = doneTasks(rows, false) // MOD-575: a set-aside blocker stays a blocker
-    wide = doneTasks(rows)
-    const found: SiblingCard[] = []
-    // MOD-244: through the index; the session's own board is read too when the target's folder differs, as cardNames above does
-    const folders = target ? [...new Set([dir, cardDirPath(root, cfg.cardDir)])] : [dir]
-    for (const folder of folders) {
-      let indexed: { name: string; card: Card }[] = []
-      try {
-        indexed = await indexedCards($, folder)
-      } catch {
-        // an unlistable folder holds no sibling
-      }
-      for (const { card: sib } of indexed) {
-        found.push({ id: sib.id, status: sib.status, parent: sib.fields.parent, scope: sib.scope })
-        const ref = issueRef(sib.fields.issue)
-        board.push({ id: sib.id, ...(sib.status !== undefined ? { status: sib.status } : {}), ...(ref !== undefined ? { issue: ref } : {}) })
-      }
-    }
-    if (hasParent) siblings = openSiblings(found, parentIn, wide)
-  }
-  const made = cardsFromFields(input, {
-    siblings,
-    board,
-    done,
-    domains: target ? target.domains : cfg.domains,
-    gateIds: Object.keys(target ? target.gateMap : cfg.gateMap).filter(k => k !== EMPTY_GATE_KEY),
-    refusedGates: target ? target.refusedGates : cfg.refusedGates,
-    names,
-    spendByTier: target ? target.spendByTier : cfg.spendByTier,
-    here,
-    ...(target ? { repoPath: target.path } : {}),
-  })
-  if ('error' in made) return `card refused: ${made.error}`
-  // MOD-287: a card with no issue is matched against the planned tasks
-  const folders = [...new Set([dir, cardDirPath(root, cfg.cardDir)])]
-  const matchesOf: (Planned & { overlap: number })[][] = []
-  for (const c of made) matchesOf.push(input.issue === undefined ? await plannedFor($, root, c.scope, folders) : [])
-  // MOD-359, MOD-587: a card with no issue is told so (a loose repo) or refused (a strict one, with the planned tasks listed); release, no-repo and outside-the-repo cards are exempt
-  let issueLinkHint = false
-  for (const [i, c] of made.entries()) {
-    const chk = issueLinkCheck(repoRules(cfg) === 'strict' ? 'require' : 'hint', { title: c.title, scope: c.scope, repo: c.repo, hasIssue: input.issue !== undefined, lanes: input.lanes !== undefined, matched: (matchesOf[i] ?? []).length > 0 })
-    if (chk.refuse !== undefined) return `card refused: ${[chk.refuse, ...(matchesOf[i] ?? []).map(plannedLine)].join('\n')}`
-    if (chk.hint !== undefined) issueLinkHint = true
-  }
-  // all or none: every lane's file is checked before the first is written
-  for (const c of made) {
-    const path = `${dir}/${c.file}`
-    if (cardNames.includes(c.file) || (await exists($, path))) return `card refused: ${path} exists; cards are never overwritten`
-  }
-  const wrote: string[] = []
-  for (const c of made) {
-    const path = `${dir}/${c.file}`
-    try {
-      await $.fs.write(path, c.text)
-    } catch (err) {
-      return [...wrote, `card not written: ${path}: ${String(err)}`].join('\n')
-    }
-    wrote.push(`wrote ${path}`)
-    // MOD-44: the id alone finds a card for another repo
-    if (target) await storeSet($, K.taskRepo(c.id, await cardRepo($)), target.path)
-  }
-  // MOD-444 (#640): the card tool's write is a brain act in this repo
-  seat.line = await seatLine($, `card ${made.map(c => c.id).join(', ')}`)
-  for (const m of matchesOf) wrote.push(...m.map(p => plannedLine(p)))
-  if (issueLinkHint) wrote.push(ISSUE_LINK_HINT)
-  for (const c of made) wrote.push(...(c.notes ?? []))
-  // MOD-22: dispatch reads the mode from the card (`repo:`); here is passed only when the card says repo: here
-  const dispatchArgs = (c: NewCard, dryRun: boolean): DispatchArgs => ({ id: c.id, dryRun, base: 'origin/main', ...(c.repo === 'here' ? { here: true as const } : {}), ...(target ? { repo: target.path } : {}) })
-  // MOD-328: a blocked card is a card file only: no dry run, no dispatch, even with dispatch: true; each lane is judged on its own
-  const blockedText = (c: NewCard): string => `${c.id} · blocked by ${(c.blockers ?? []).join(', ')} · no brief or worktree yet; merge --finish of its last blocker releases it`
-  if (input.dispatch === true) {
-    if (made.length === 1) return [...wrote, (made[0] as NewCard).blockers ? blockedText(made[0] as NewCard) : await runDispatch($, dispatchArgs(made[0] as NewCard, false))].join('\n')
-    const results: string[] = []
-    for (const c of made) results.push(`--- ${c.id} ---`, c.blockers ? blockedText(c) : await runDispatch($, dispatchArgs(c, false)))
-    return [...wrote, ...results].join('\n')
-  }
-  const shown: string[] = []
-  const shownIds: string[] = []
-  for (const c of made) {
-    if (c.blockers) {
-      shown.push(blockedText(c))
-      continue
-    }
-    const dry = await runDispatch($, dispatchArgs(c, true))
-    const lines = dry.split('\n')
-    const header = lines.at(-1) ?? ''
-    if (!header.startsWith('[[brief ')) {
-      // the dry run stopped before a header (a refusal): say so for this card, and carry on to the others
-      shown.push(dry)
-      continue
-    }
-    const alias = finalAlias({ tier: c.tier, source: 'brief' }, cfg.tierMap[c.tier], { allowFable: cfg.allowFable }).alias
-    const notes = lines.filter(l => /^\s+(note|warning|hint|repo|merge check):/.test(l)).map(l => l.trim())
-    // GH-114: one classifier call per card written, on the dry run only
-    let second: string | undefined
-    if (cfg.classifierSecondOpinion) {
-      try {
-        const said = await $.model.classify(classifierText(c.text), CLASSIFIER_LABELS)
-        if ((CLASSIFIER_LABELS as readonly string[]).includes(said ?? '')) {
-          await storeSet($, K.classifier(c.id, await cardRepo($, target?.path)), { card: c.tier, classifier: said })
-          second = said === c.tier ? `card says ${c.tier} · classifier agrees` : `card says ${c.tier} · classifier says ${said}`
-        }
-      } catch (err) {
-        debug($, `classifier second opinion failed: ${String(err)}`)
-      }
-    }
-    // MOD-275: the card's class, as the dry run names it, so the suggestion is for this kind of card
-    const cardClass = cardClassName(cardKind({ title: c.title, scope: c.scope }), cardSize(c.scope))
-    const choiceLedger = await ledgerAt($, root)
-    const choice = choiceLines(choiceLedger.rows, { classOf: await classOfFor($, root, choiceLedger.rows), tier: c.tier, alias, tierReason: c.tierReason ?? '', effort: c.effort, effortReason: c.effortReason ?? '', suggestCls: cardClass })
-    shown.push([cardSummary(c, alias), ...choice, ...(second ? [second] : []), '', '```', header, '```', ...(notes.length > 0 ? ['', ...notes] : [])].join('\n'))
-    shownIds.push(c.id)
-  }
-  // a dry run that showed no header for the only card is its own answer, as it was before lanes
-  if (shownIds.length === 0) return [...wrote, ...shown].join('\n')
-  return [...wrote, ...shown.flatMap((block, i) => (i === 0 ? [block] : ['', block])), '', sayGo(shownIds)].join('\n')
+  return runCardBodyIn($, cardDeps($), input, seat)
 }
 
 /** MOD-74: every live, verifying and queued briefed worker with its alias, tier, time and spend. */
