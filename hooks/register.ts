@@ -19,6 +19,7 @@ import { addDrive, callKind, driveCall, driveLines, driveOutput, driveSpeaks, dr
 import { askedField, askSpawn, reportAskText, reportEndFollowed, REPORT_ASKED_NOTE } from './lib/reportask'
 import { earlyOn } from './lib/early'
 import { parseSetupArgs, repoRules, rulesOfText, type Rules } from './lib/rules'
+import { endedNote, endedOf, interruptCapNext, interruptedText, interruptKey, interruptQuiet, INTERRUPT_NEXT, INTERRUPT_REASON } from './lib/turnend'
 import { extractPause, heldByBackground, heldByOwnRun, isBackgroundStart, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
 import { bandTree, nudgeBandTree } from './lib/band'
 import { lockHeld, writeWithRetry } from './lib/storewrite'
@@ -7633,17 +7634,17 @@ async function closeHandback($: Host, spawn: SpawnRecord, why: 'merged' | 'branc
  * The attempt stays open (its record stays pending, nothing is charged); the row says next=resume with the reason and
  * names the wait (MOD-99). The next hand-back that differs from this one reopens the same attempt (resumedIfNew).
  */
-async function pausedHandback($: Host, spawn: SpawnRecord, pause: Pause, n: number, text: string, cap: number = cfg.pauseCap): Promise<Rendered> {
+async function pausedHandback($: Host, spawn: SpawnRecord, pause: Pause, n: number, text: string, cap: number = cfg.pauseCap, interrupt = false): Promise<Rendered> {
   const label = taskLabel(spawn.task, spawn.subtask)
   const t = await now($)
   const since = spawn.agentId ? waitStates.get(spawn.agentId)?.since : undefined
-  const full = pauseRow({ task: label, attempt: spawn.attempt, budget: spawn.budget, n, reason: pause.reason, waited: since !== undefined ? t - since : 0, cap })
-  const quiet = `chassis-delegation: ${label} attempt ${attemptOf(spawn.attempt, spawn.budget)} paused (${n}/${cap - 1}) · ${waitText(label, since !== undefined ? t - since : 0)} · next=resume — ${pause.reason}`
+  const full = pauseRow({ task: label, attempt: spawn.attempt, budget: spawn.budget, n, reason: pause.reason, waited: since !== undefined ? t - since : 0, cap, ...(interrupt ? { next: INTERRUPT_NEXT } : {}) })
+  const quiet = interrupt ? interruptQuiet({ task: label, attempt: attemptOf(spawn.attempt, spawn.budget), n, cap }) : `chassis-delegation: ${label} attempt ${attemptOf(spawn.attempt, spawn.budget)} paused (${n}/${cap - 1}) · ${waitText(label, since !== undefined ? t - since : 0)} · next=resume — ${pause.reason}`
   const { verdictSpawn: _vsp, ...heldRec } = (await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn
-  await storeSet($, K.spawn(spawn.key), { ...heldRec, verdictAttempt: spawn.attempt, lastFailed: false, verdictBlock: full, verdictLine: quiet, pauses: n, pausedAs: textKey(text) })
-  await setLastVerdict($, { task: label, attempt: spawn.attempt, verdict: 'paused', next: 'resume', at: t, text: full })
+  await storeSet($, K.spawn(spawn.key), { ...heldRec, verdictAttempt: spawn.attempt, lastFailed: false, verdictBlock: full, verdictLine: quiet, pauses: n, pausedAs: interrupt ? interruptKey(n) : textKey(text) })
+  await setLastVerdict($, { task: label, attempt: spawn.attempt, verdict: 'paused', next: interrupt ? INTERRUPT_NEXT : 'resume', at: t, text: full })
   await noteRecent($, { task: label, attempt: spawn.attempt, verdict: 'paused', line: quiet, at: t })
-  await appendLedger($, { kind: 'pause', task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt, pause: n, reason: pause.reason, at: t, sessionId: await sessionIdOf($) })
+  await appendLedger($, { kind: 'pause', task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt, pause: n, reason: pause.reason, ...(interrupt ? { ended: 'aborted' } : {}), at: t, sessionId: await sessionIdOf($) })
   debug($, `${label}: attempt ${spawn.attempt} paused (${n}/${cap - 1}): ${pause.reason}`)
   return { full, line: quiet }
 }
@@ -7709,14 +7710,18 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   // MOD-226 (#270): a pause line and no report line is a pause: no attempt opened or charged; the third in one attempt is charged
   // MOD-422: a hand-back with neither line whose last paragraph says it waits (saysWaiting) is a pause too, and a pause
   // whose reason names its own job, the background, a lease, the GPU lock or the gate may repeat up to OWN_WAIT_CAP times
-  const pause = !block && !spawn.adhoc && !spawn.review
-    ? extractPause(text, spawn.task) ?? (saysWaiting(text) ? { reason: SAID_WAIT_REASON, block: '' } : undefined)
-    : undefined
+  // MOD-590: an interrupted turn (aborted, no report, no usage limit, no host stop) is a pause of its own, counted against the plain cap
+  const interrupt = !spawn.adhoc && !spawn.review && interruptedText(measured.ended, text) && (await hostStopFor($, spawn, text)) === undefined
+  const pause = interrupt
+    ? { reason: INTERRUPT_REASON, block: '' }
+    : !block && !spawn.adhoc && !spawn.review
+      ? extractPause(text, spawn.task) ?? (saysWaiting(text) ? { reason: SAID_WAIT_REASON, block: '' } : undefined)
+      : undefined
   let pauseCharge: string | undefined
   if (pause) {
     const n = (spawn.pauses ?? 0) + 1
-    const cap = pauseCapFor(pause.reason, cfg.pauseCap, steps.get(spawn.agentId ?? '')?.background ?? 0) // MOD-573
-    if (n < cap) return pausedHandback($, spawn, pause, n, text, cap)
+    const cap = interrupt ? cfg.pauseCap : pauseCapFor(pause.reason, cfg.pauseCap, steps.get(spawn.agentId ?? '')?.background ?? 0) // MOD-573
+    if (n < cap) return pausedHandback($, spawn, pause, n, text, cap, interrupt)
     pauseCharge = pauseCapLine(n, spawn.attempt, cap)
   }
   // MOD-548: asked for its report, gave none, clean worktree with work: judged from git on this attempt
@@ -7786,6 +7791,10 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
     }
   }
 
+  // MOD-590: how the judged turn ended, said on the row unless the host-stop rule rewrote it
+  const ended = !spawn.adhoc ? measured.ended : undefined
+  const endedNotes = ended !== undefined && !hostEnded ? [endedNote(ended)] : []
+  lines = [...lines, ...endedNotes]
   // MOD-482: asked once for its report line and gave none
   const askedNotes = verdict === 'no-report' && spawn.reportAsked === spawn.attempt ? [REPORT_ASKED_NOTE, ...(look?.dirty ? [GIT_DIRTY_NOTE] : [])] : []
   lines = [...lines, ...askedNotes]
@@ -7920,6 +7929,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   }
   // MOD-211 (#271): a report line with no sha= is a line to resend, not a failed attempt: nothing is charged and nothing is resumed or escalated
   const malformed = !spawn.adhoc && block !== undefined && verdict === 'refuted' && isMalformedReport(lines)
+  if (interrupt && pauseCharge) advice = { kind: 'none', next: interruptCapNext(spawn.agentId ?? '') } // MOD-590
   if (blocked) advice = { kind: 'none', next: hostEnded ? `resume agent=${spawn.agentId} when the host's permission check answers again (attempt ${spawn.attempt} is not counted)` : 'stop' }
   if (malformed) advice = { kind: 'check', next: `resend the report line with the fields named below (not a failed attempt: attempt ${spawn.attempt} stays open)` }
   // MOD-150: a refuted or unverified hand-back whose commits are all on the base already is not resumed or escalated
@@ -8022,7 +8032,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
   if (from) debug($, fallbackLog(shownLabel, shownAttempt, from))
   const full = withTailIf(shownSpawn ? `${verdictRows}\n${shownSpawn}` : verdictRows, tail)
   const quiet = quietLine({ task: shownLabel, attempt: shownAttempt, budget: spawn.budget, verdict: rateLimit || blocked ? shownVerdict : verdict, ...(noRepo ? { noRepo } : {}), ...(report?.gate ? { reportGate: report.gate } : {}), alias: spawn.alias, glyph: glyphOf(spawn.alias), ...(usd !== undefined ? { usd, usdApprox } : {}), ...(adv ? { advisor: advisorPart(adv) } : {}), fromGit, next, lines, allow }) + (pauseCharge ? ` · ${pauseCharge}` : '')
-  const line = withTailIf([quiet, ...askedNotes, ...(liveNoteLine ? [liveNoteLine] : []), ...(workLine ? [workLine] : []), ...(shownSpawn ? [shownSpawn] : [])].join('\n'), tail)
+  const line = withTailIf([quiet, ...endedNotes, ...askedNotes, ...(liveNoteLine ? [liveNoteLine] : []), ...(workLine ? [workLine] : []), ...(shownSpawn ? [shownSpawn] : [])].join('\n'), tail)
   const latest = (await storeGet<SpawnRecord>($, K.spawn(spawn.key))) ?? spawn
   const { malformed: _old, pausedAs: _pausedAs, pauseCharged: _pc, verdictSpawn: _vsp, verdictTurn: _vt, ...latestClean } = latest
   await storeSet($, K.spawn(spawn.key), { ...latestClean, ...(pauseCharge ? { pauseCharged: true } : {}), verdictAttempt: spawn.attempt, lastFailed: spawn.lastFailed, ...(byMod && reviewBlock !== undefined ? { verdictBlock: full, verdictLine: line, verdictSpawn: reviewBlock } : packVerdict(full, line, spawnText)), ...(malformed && block !== undefined ? { malformed: block } : {}) })
@@ -8037,7 +8047,7 @@ async function finalizeOnce($: Host, given: SpawnRecord, text: string, measured:
     if (verdict === 'refuted') void noteFriction($, { kind: 'refuted', detail: line, at: t })
     const verdictBrief = spawn.briefPath !== undefined ? await readText($, spawn.briefPath) : undefined
     const brainAt = await brainStampNow($)
-    await appendLedger($, { ...(judged ?? { task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt }), ...(brainAt ? { brain: brainAt } : {}), verdict, ...askedField(spawn), noRepo: noRepo || undefined, ...(gateTree ? { gateTree } : {}), ...(gates && gates.length > 0 ? { gates } : {}), ...(choiceRead && choiceRead.count > 0 ? { choiceLines: choiceRead.lines } : {}), ...(triedRead && triedRead.count > 0 ? { tried: triedRead.count } : {}), ...(testedRead && testedRead.count > 0 ? { testedLines: testedRead.lines } : {}), next: shortNext(next), sessionId: await sessionIdOf($), ...(verdictBrief !== undefined ? { briefHash: briefHash(verdictBrief) } : {}), ...(spawn.agentId && steps.has(spawn.agentId) ? { seen: seenOf(steps.get(spawn.agentId) as StepRecord) } : {}) })
+    await appendLedger($, { ...(judged ?? { task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt }), ...(brainAt ? { brain: brainAt } : {}), verdict, ...askedField(spawn), noRepo: noRepo || undefined, ...(gateTree ? { gateTree } : {}), ...(gates && gates.length > 0 ? { gates } : {}), ...(choiceRead && choiceRead.count > 0 ? { choiceLines: choiceRead.lines } : {}), ...(ended !== undefined ? { ended } : {}), ...(triedRead && triedRead.count > 0 ? { tried: triedRead.count } : {}), ...(testedRead && testedRead.count > 0 ? { testedLines: testedRead.lines } : {}), next: shortNext(next), sessionId: await sessionIdOf($), ...(verdictBrief !== undefined ? { briefHash: briefHash(verdictBrief) } : {}), ...(spawn.agentId && steps.has(spawn.agentId) ? { seen: seenOf(steps.get(spawn.agentId) as StepRecord) } : {}) })
     if (spawn.agentId) steps.delete(spawn.agentId) // MOD-543
   }
   return { full, line }
@@ -11846,13 +11856,16 @@ export const register: Register = (on, opts) => {
       await noteLate($, spawn, agentId, e.turnId, saidOnce, foreground || warned, handedBack)
       // MOD-99 (#161): a briefed background worker that ends a turn saying it waits, with no report, is waiting, not handing back
       let waitedOnly = false
+      // MOD-590: the turn end's own words for how it ended, read once; an interrupted turn is neither a wait nor asked for its report
+      const ended = endedOf(e)
+      const stopped = ended === 'aborted' && !warned && spawn !== undefined && !spawn.adhoc && !spawn.review && !foreground && spawn.verdictAttempt !== spawn.attempt && interruptedText(ended, await saidOnce()) && (await hostStopFor($, spawn, await saidOnce())) === undefined
       // MOD-435: or its turn ended with no report while an agent it spawned itself still runs ($.agent.list's parentId): the same wait
-      if (!warned && spawn && !spawn.adhoc && !spawn.review && !foreground && spawn.verdictAttempt !== spawn.attempt && (saysWaiting(await saidOnce()) || heldByBackground(await saidOnce(), steps.get(agentId)?.background ?? 0, handedBack) || (extractReport(await saidOnce()) === undefined && heldByOwnRun(await saidOnce(), agentId, await agentTree($))))) {
+      if (!warned && !stopped && spawn && !spawn.adhoc && !spawn.review && !foreground && spawn.verdictAttempt !== spawn.attempt && (saysWaiting(await saidOnce()) || heldByBackground(await saidOnce(), steps.get(agentId)?.background ?? 0, handedBack) || (extractReport(await saidOnce()) === undefined && heldByOwnRun(await saidOnce(), agentId, await agentTree($))))) {
         waitedOnly = true
         await noteWait($, spawn, agentId)
       }
       // MOD-482: asked once for a missing report line (early: reportAsk); that turn end is not judged
-      const asked = !waitedOnly && !warned && spawn && !spawn.adhoc && !spawn.review && !foreground && earlyOn(cfg, 'reportAsk') && (await hostStopFor($, spawn, await saidOnce())) === undefined && (await askReport($, spawn, agentId, await saidOnce()))
+      const asked = !waitedOnly && !stopped && !warned && spawn && !spawn.adhoc && !spawn.review && !foreground && earlyOn(cfg, 'reportAsk') && (await hostStopFor($, spawn, await saidOnce())) === undefined && (await askReport($, spawn, agentId, await saidOnce()))
       if (!waitedOnly && !warned && !asked && spawn && spawn.verdictAttempt !== spawn.attempt && (!spawn.adhoc || isCardless(spawn))) {
         const text = await saidOnce()
         // A foreground worker's verdict lands in its Agent result's context; one
@@ -11864,7 +11877,7 @@ export const register: Register = (on, opts) => {
           await postHandedBack($, spawn)
           clearWait($, agentId)
           await settleReminders($, { on: 'handback', agentId }) // MOD-530
-          const rendered = await finalize($, spawn, text, { tokens })
+          const rendered = await finalize($, spawn, text, { tokens, ...(ended !== undefined && !foreground ? { ended } : {}) })
           handbacks.delete(e.agentId)
           const cur = e.turnId && !foreground && !spawn.adhoc ? await storeGet<SpawnRecord>($, K.spawn(spawn.key)) : undefined
           if (cur && cur.verdictAttempt === cur.attempt) await storeSet($, K.spawn(spawn.key), { ...cur, verdictTurn: e.turnId })
