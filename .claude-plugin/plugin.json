@@ -1,6 +1,6 @@
 {
   "name": "chassis-delegation",
-  "version": "0.9.86",
+  "version": "0.9.87",
   "description": "Delegate coding tasks to verified Claude workers: tiering, verification, background debrief and eval, dashboard",
   "author": {
     "name": "Ben Nelsen"
