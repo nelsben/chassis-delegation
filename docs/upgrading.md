@@ -11,6 +11,10 @@
 5. **Read your step** below for what to do.
 6. **From this version on, the mod reads your step to the session.** The first prompt after a repo's session loads a newer version, the brain is shown the step for each version since the one that repo last ran (the newest twelve), and tells you what is owed. The last version a repo ran is kept in `.delegation/seen-version`.
 
+### From 0.9.87 to 0.9.88
+
+Nothing to set. A repo folder whose path has a space now works: the gates run, land, the land plan, a debrief post and the status comments reach GitHub, the debrief file is found, and the command lines the mod prints for you to paste quote such a path. The space may sit only in the repo folder's own path (the folder, a path under it, or a worktree beside it): a card's `repo` field, a configured worktree root and an output folder with a space are still refused. Five functions moved out of the hooks module into files of their own, with no change in behaviour.
+
 ### From 0.9.86 to 0.9.87
 
 Nothing to set. `/delegation init` no longer has its own pointer message: it gets the same answer as any word the command does not know, so a skill, a brief or a note of yours that still types it should say `/delegation setup --scaffold`. The built-in debrief no longer appends a line to `.delegation/ledger.md`; a file that already exists is left alone, and nothing in the mod reads it. Exported names inside the plugin that nothing read were removed, with no change in behaviour.
