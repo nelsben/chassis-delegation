@@ -1,7 +1,7 @@
 // Part 4C: the dashboard's per-session numbers, `delegation.metrics.<sessionId>`
 // in the store, updated by the hooks that already handle each event, and the
 // six series the pane's sparklines draw over the last 14 sessions. Pure: no `$`.
-import { RETIRED_VERDICT, readVerdict } from './attempts'
+import { RETIRED_VERDICT } from './attempts'
 import { aliasOf } from './tier'
 
 type ByAlias = { haiku: number; sonnet: number; opus: number }
@@ -97,64 +97,10 @@ export function fillMetrics(stored: Partial<Metrics> | undefined, now: number): 
   }
 }
 
-/** One event applied to the session's metrics (created at `now` when absent). */
-export function applyMetric(prev: Partial<Metrics> | undefined, ev: MetricEvent, now: number): Metrics {
-  const m = fillMetrics(prev, now)
-  switch (ev.kind) {
-    case 'dispatch':
-      return { ...m, dispatches: m.dispatches + 1 }
-    case 'spawn': {
-      const k = tierKey(ev.alias)
-      const spawns = k ? { ...m.spawns, [k]: m.spawns[k] + 1 } : m.spawns
-      const escalations = ev.respawn ? { ...m.escalations, respawn: m.escalations.respawn + 1 } : m.escalations
-      return { ...m, spawns, escalations }
-    }
-    case 'resume':
-      return { ...m, escalations: { ...m.escalations, resume: m.escalations.resume + 1 } }
-    case 'verdict': {
-      const word = readVerdict(ev.verdict)
-      if (word !== 'consistent' && word !== 'unverified' && word !== 'refuted') return m
-      const verdicts = { ...m.verdicts, [word]: m.verdicts[word] + 1, falseRefuted: m.verdicts.falseRefuted + (ev.falseRefute ? 1 : 0) }
-      const k = tierKey(ev.alias)
-      const consistentBy = word === 'consistent' && k ? { ...m.consistentBy, [k]: m.consistentBy[k] + 1 } : m.consistentBy
-      return { ...m, verdicts, consistentBy }
-    }
-    case 'debrief':
-      return { ...m, debriefs: m.debriefs + 1 }
-    case 'compaction':
-      return { ...m, compactions: m.compactions + 1 }
-    case 'usd':
-      return Number.isFinite(ev.usd) && ev.usd > 0 ? { ...m, usd: Math.round((m.usd + ev.usd) * 1e6) / 1e6 } : m
-  }
-}
-
-/**
- * A refute that was false: a refuted attempt whose task later came back consistent at
- * the SAME report sha (the code did not change; a resume or a re-verify by
- * hand), or consistent because an amend made the difference.
- */
-export function isFalseRefute(prev: { verdict: string; reportSha?: string } | undefined, cur: { verdict: string; reportSha?: string; amended: boolean }): boolean {
-  if (!prev || prev.verdict !== 'refuted' || cur.verdict !== 'consistent') return false
-  if (cur.amended) return true
-  return prev.reportSha !== undefined && prev.reportSha !== '' && prev.reportSha === cur.reportSha
-}
-
 /** `delegation.metricsIndex`: every session the metrics have counted, oldest first. */
 export type SessionIndex = { id: string; firstSeen: number }[]
 
-const INDEX_CAP = 200
-
-/** Notes a session once, in first-seen order (the oldest dropped past the cap). */
-export function noteSession(idx: SessionIndex, id: string, firstSeen: number): SessionIndex {
-  if (idx.some(s => s.id === id)) return idx
-  return [...idx, { id, firstSeen }].sort((a, b) => a.firstSeen - b.firstSeen).slice(-INDEX_CAP)
-}
-
 export const SPARK_SESSIONS = 14
-
-/** The ids of the last 14 sessions by first-seen time, oldest first. */
-export const lastSessions = (idx: SessionIndex, n = SPARK_SESSIONS): string[] =>
-  [...idx].sort((a, b) => a.firstSeen - b.firstSeen).slice(-n).map(s => s.id)
 
 const CHEAP_FIRST: (keyof ByAlias)[] = ['haiku', 'sonnet', 'opus']
 

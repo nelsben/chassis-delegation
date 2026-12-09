@@ -10,9 +10,6 @@ import { ADAPTIVE_RESERVED, APPLY_NOT_SHIPPED } from './adaptive'
 export { CONFIG_GROUPS, CONFIG_TABLE, OTHER_GROUP }
 export type { Source }
 
-/** The prefix of this mod's `/config` rows: `<plugin>.<field>`. */
-export const CONFIG_PREFIX = 'chassis-delegation.'
-
 /** The part of a `$.config.list()` row the command reads. */
 export type CfgRow = {
   key: string
@@ -25,19 +22,6 @@ export type CfgRow = {
 
 /** Field to its manifest default. */
 export type CfgDefaults = Readonly<Record<string, unknown>>
-
-/** The userConfig defaults of the manifest text; nothing when it does not parse. */
-export function manifestDefaults(text: string | undefined): CfgDefaults {
-  if (text === undefined) return {}
-  try {
-    const uc = (JSON.parse(text) as { userConfig?: Record<string, { default?: unknown }> }).userConfig ?? {}
-    const out: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(uc)) if (v && typeof v === 'object' && 'default' in v) out[k] = v.default
-    return out
-  } catch {
-    return {}
-  }
-}
 
 /** What the manifest's userConfig says of one field. */
 export type FieldSpec = { kind: CfgRow['kind']; options?: readonly string[]; description?: string; hasDefault: boolean; default?: unknown }

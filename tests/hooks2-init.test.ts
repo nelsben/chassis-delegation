@@ -154,13 +154,17 @@ describe('5B: /delegation setup --scaffold', () => {
     expect(w.files.get(`${ROOT}/.gitignore`)).toBe('node_modules/\n.delegation/\n')
   })
 
-  test('/delegation init and /delegation init <path> only point at setup --scaffold and write nothing', async ($, on) => {
+  test('/delegation init and /delegation init <path> get the unknown-word answer, not a pointer, and write nothing', async ($, on) => {
     const w = world(on, { files: { [`${ROOT}/.gitignore`]: 'node_modules/\n' } })
     await $.session.start(sessionStart)
     const before = new Map(w.files)
-    const POINTER = 'init has folded into setup: /delegation setup --scaffold [path] writes the same files'
-    expect((await $.command.run(delegation('init'))).text).toBe(POINTER)
-    expect((await $.command.run(delegation('init /other'))).text).toBe(POINTER)
+    const unknown = String((await $.command.run(delegation('zzz-not-a-word'))).text)
+    expect(unknown).toContain('usage: /delegation')
+    for (const arg of ['init', 'init /other']) {
+      const text = String((await $.command.run(delegation(arg))).text)
+      expect(text.includes('folded into')).toBe(false)
+      expect(text).toBe(unknown)
+    }
     expect(w.files).toEqual(before)
   })
 

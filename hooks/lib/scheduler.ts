@@ -18,8 +18,6 @@ const TIER_SLOT_FREES = new RegExp(`^queued: .* — the mod will tell you when a
 /** MOD-23: what a queued task waits for when a running attempt holds a resource it names. */
 const RESOURCE_WAIT = ' — waiting for resource '
 
-export const parseMaxWorkers = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : DEFAULT_MAX_WORKERS)
-
 /** MOD-131 (#219): a count of briefed workers, or a cap on them, by tier; a tier the map lacks has none. */
 export type TierCounts = Partial<Record<Tier, number>>
 
@@ -100,9 +98,6 @@ export const alreadyQueuedText = (at: number, position: number): string => `alre
 export const alreadyQueuedDeny = (task: string, at: number, position: number, tier?: Tier, limit?: string, held?: { position: number; of: number; cap: number }): string =>
   `${QUEUED_PREFIX}${task} — ${slotFrees(tier)}; ${alreadyQueuedText(at, position)}${limit ? `; limit: ${limit}` : ''}${tierQueueText(tier, held)}`
 
-/** The "already queued since …" part of a deny, if it is that kind. */
-export const alreadyQueuedPart = (deny: string): string | undefined => (isQueuedDeny(deny) ? /already queued since \d\d:\d\d \(position \d+\)(?=$|; limit: | — queued: )/.exec(deny)?.[0] : undefined)
-
 /** Whole minutes a queued row waited. */
 export const waitedMinutes = (since: number, now: number): number => Math.max(0, Math.round((now - since) / 60000))
 
@@ -124,11 +119,6 @@ export function enqueue(queue: readonly QueuedSpawn[], item: QueuedSpawn): { que
   if (held) return { queue: [...queue], position: at + 1, existing: { at: held.at, position: at + 1 } }
   const next = [...queue, item]
   return { queue: next, position: next.length }
-}
-
-export function dequeue(queue: readonly QueuedSpawn[]): { head?: QueuedSpawn; rest: QueuedSpawn[] } {
-  const [head, ...rest] = queue
-  return head ? { head, rest } : { rest: [] }
 }
 
 /** What a spawn is known by between the scheduler and the spawn hook: its prompt and folder. */

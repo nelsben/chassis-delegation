@@ -21,7 +21,6 @@ import {
   amendMalformedLine,
   amendApprovalLine,
   branchDelta,
-  isWorkPresentDeny,
   newestRed,
   probeWork,
   sameCommit,
@@ -361,8 +360,6 @@ describe('GH-104: look before you respawn', () => {
     expect(verifyAdvice(w)).toEqual({ kind: 'verify', next: `verify sha=${HEAD}` })
     const deny = workPresentDeny('T-4', 'T-4', w)
     expect(deny).toBe(`chassis-delegation: T-4 not spawned — work present at abcdef1 on agent/frontend/T-4: verify it (next=verify sha=${HEAD}); /dispatch T-4 --verify ${HEAD} runs the verifier on it (no spawn)`)
-    expect(isWorkPresentDeny(deny)).toBe(true)
-    expect(isWorkPresentDeny('queued by chassis-delegation: T-4 starts when a worker slot frees (2 running: T-1, T-2)')).toBe(false)
     expect(sameCommit('ABCDEF1', HEAD)).toBe(true)
     expect(sameCommit('abcdef', HEAD)).toBe(false)
     expect(sameCommit('HEAD', HEAD)).toBe(false)

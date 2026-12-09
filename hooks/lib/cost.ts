@@ -138,8 +138,6 @@ export const turnKey = (turnId: string | undefined, u: UsageLike): string | unde
   return `${turnId}:${t.in}/${t.out}/${t.cacheRead}/${t.cacheWrite}/${t.cacheWrite1h ?? 0}`
 }
 
-export const totalTokens = (t: Tokens): number => t.in + t.out + t.cacheRead + t.cacheWrite
-
 // ---- GH-106: the per-attempt spend ceiling ---------------------------------------
 
 /** Config `spendByTier` default: dollars one attempt may spend, per tier; 0 = no ceiling. */

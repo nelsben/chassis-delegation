@@ -6,6 +6,10 @@
 
 - **The built-in debrief no longer appends a line to `.delegation/ledger.md`.** Its prompt asked for a summary line in a markdown file that nothing in the mod reads; the JSON file under `.delegation/debriefs/` already holds the counts. A `ledger.md` that already exists is left alone. (MOD-600, #911)
 
+### Removed
+
+- **`/delegation init` no longer has its own pointer message.** It now gets the same answer as any word the command does not know; the command is `/delegation setup --scaffold`. Exported names that nothing read (in the dashboard band and status-tool text, the metrics event counter, the scheduler, the brief, the verifier and a few small constants) were removed with no change in behaviour.
+
 ## 0.9.86 — 2026-12-09
 
 ### Fixed

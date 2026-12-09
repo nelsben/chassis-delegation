@@ -1,14 +1,11 @@
-// Part 4A/4B and 3D, the drawing's data: the band's lines, the pane's six
-// blocks and their sparklines, the open items, and the status tool's text.
+// Part 4A/4B and 3D, the drawing's data: the pane's six
+// blocks and their sparklines, and the open items.
 // The trees themselves are band.tsx and pane.tsx. Pure: no `$`.
 import type { BandItem, DashboardBlock } from '../types'
-import { usdText } from './cost'
 import { SERIES, type Metrics } from './metrics'
 import { verifyingTail } from './verdicttool'
 
 export type { BandItem } from '../types'
-
-const ARROW = '▸'
 
 /** `04:12` (mm:ss), `1:02:05` past the hour. */
 export function elapsed(ms: number): string {
@@ -26,72 +23,14 @@ export function fit(text: string, columns: number): string {
   return columns <= 1 ? cells.slice(0, Math.max(0, columns)).join('') : `${cells.slice(0, columns - 1).join('')}…`
 }
 
-const ADVICE: Record<string, string> = {
-  resume: 'resume advised',
-  respawn: 'respawn advised',
-  exhausted: 'budget exhausted',
-  check: 'check by hand',
-  'fix-brief': 'fix the brief',
-}
-
-/**
- * A verdict that waits on a decision, in one clause: the verdict with its
- * claim (`refuted on scope`; a no-repo verdict keeps its why), then the
- * advice, or that an amend needs approval.
- */
-export function decisionText(r: { verdict: string; reason?: string; advice?: string; approval?: boolean; noRepo?: boolean }): string {
-  const claim = r.reason ? (r.noRepo ? `: ${r.reason}` : ` ${r.reason.replace(/ \(.*$/, '')}`) : ''
-  const verdict = `${r.verdict}${r.noRepo ? ' (no repo)' : ''}${claim}`
-  const advice = r.approval ? 'amend needs approval' : (r.advice && ADVICE[r.advice]) || r.advice
-  return advice ? `${verdict} · ${advice}` : verdict
-}
-
 /** MOD-78: a queued row may carry the alias it will run on (the host's type has none). */
 type QueuedItem = Extract<BandItem, { kind: 'queued' }> & { alias?: string; /** MOD-131 (#219): the tier whose own cap holds the row while the total has room. */ slotTier?: string }
 
 export type BandLine = { key: string; text: string; clear?: boolean }
 
-/** Room the band keeps at a line's end for its `[ clear ]`. */
-export const CLEAR_COLUMNS = 10
-
 const BAND_KINDS: ReadonlySet<string> = new Set(['running', 'decision', 'queued', 'runner'])
 /** MOD-520: an item of a kind this version does not know (one the eval runner left, saved by an older version) is passed over. */
 const known = (items: readonly BandItem[]): BandItem[] => items.filter(i => BAND_KINDS.has(i.kind))
-
-/**
- * One line per item, sized to the band's columns. The running workers'
- * fields are padded to one another so the numbers line up.
- */
-export function bandLines(items: readonly BandItem[], now: number, columns: number, glyphOf: (alias: string) => string = () => ''): BandLine[] {
-  const mark = (alias: string) => { const g = glyphOf(alias); return `${g ? `${g} ` : ''}${alias}` }
-  const running = items.filter((i): i is Extract<BandItem, { kind: 'running' }> => i.kind === 'running')
-  const width = (f: (i: Extract<BandItem, { kind: 'running' }>) => string) => Math.max(0, ...running.map(i => [...f(i)].length))
-  const taskW = width(i => i.task)
-  const tierW = width(i => `${i.tier}/${mark(i.alias)}`)
-  const timeW = width(i => elapsed(now - i.at))
-  const usdW = width(i => usdText(i.usd === undefined ? undefined : { usd: i.usd }))
-  return known(items).map((item, n): BandLine => {
-    switch (item.kind) {
-      case 'running': {
-        const cost = usdText(item.usd === undefined ? undefined : { usd: item.usd })
-        const text = [
-          `${ARROW} ${item.task.padEnd(taskW)}`,
-          `${item.tier}/${mark(item.alias)}`.padEnd(tierW),
-          elapsed(now - item.at).padStart(timeW),
-          cost.padEnd(usdW),
-          item.phase,
-        ].join(' · ')
-        return { key: `run-${item.task}-${n}`, text: fit(text, columns) }
-      }
-      case 'decision':
-        return { key: `decide-${item.task}-${n}`, text: fit(`${ARROW} ${item.task} · ${item.text}`, columns) }
-      case 'queued':
-        return { key: `queued-${item.task}-${n}`, text: fit(`${ARROW} queued: ${item.task} (pos ${item.position})${(item as QueuedItem).alias ? ` · ${mark((item as QueuedItem).alias as string)}` : ''}`, columns) }
-      case 'runner':
-        return { key: `runner-${item.what}-${n}`, text: fit(`${ARROW} ${item.what} running · ${elapsed(now - item.at)}`, columns) }
-    }
-  })
-}
 
 /** The pane's "Open items": every band item with the exact next action. */
 export function openItemLines(items: readonly BandItem[], now: number, verdictTool = false, glyphOf: (alias: string) => string = () => ''): string[] {
@@ -290,31 +229,4 @@ export function base64(bytes: Uint8Array): string {
 
 // ---- 3D: the status tool -----------------------------------------------------------
 
-export const STATUS_TOOL = {
-  name: 'status',
-  description:
-    'The chassis-delegation state, as the system prompt section renders it: running workers, pending verdicts, queued spawns and what is owed, then the last 10 verdict lines and the last debrief. Call it instead of reading the store. Pass open: true only when the person asks to see the Delegation pane.',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      open: { type: 'boolean', description: 'Also open the Delegation pane for the person (only when they asked to see it)' },
-    },
-    additionalProperties: false,
-  },
-} as const
-
-/** The name the model calls it by: `mcp__<plugin>__<name>`. */
-export const STATUS_TOOL_NAME = 'mcp__chassis-delegation__status'
-
 export const STATUS_VERDICTS = 10
-const NOTHING = 'Delegation state (chassis-delegation): nothing running, nothing owed.'
-
-/** The compose section's text (or that nothing runs), then the tails: 10 verdicts, the last debrief. */
-export function statusToolText(section: string | undefined, tails: { verdicts: readonly string[]; debrief?: string }): string {
-  const verdicts = tails.verdicts.slice(-STATUS_VERDICTS)
-  return [
-    section ?? NOTHING,
-    ...(verdicts.length > 0 ? [`Last ${STATUS_VERDICTS} verdicts:`, ...verdicts.map(l => `- ${l}`)] : [`Last ${STATUS_VERDICTS} verdicts: none this session`]),
-    `Last debrief: ${tails.debrief ?? 'none this session'}`,
-  ].join('\n')
-}

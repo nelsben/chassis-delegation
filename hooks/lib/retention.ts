@@ -5,8 +5,6 @@
 import { LOCK_RETRY_MS, lockHeld } from './storewrite'
 
 export const MIB = 1024 * 1024
-/** The host's cap: `$.store.set` rejects once the store's JSON text passes it. */
-export const STORE_CAP_BYTES = 4 * MIB
 /** A closed task's records are kept this long after their newest timestamp. */
 export const RETAIN_MS = 7 * 24 * 60 * 60 * 1000
 /** MOD-128: a rationing day record (`delegation.ration.<kind>.<day>`) is kept this long after its lastAt, and never belongs to a task. */

@@ -1,7 +1,7 @@
 import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
 import { BUILTIN_GLYPHS, modelGlyph, withGlyph, type GlyphMap } from '../hooks/lib/glyph'
-import { bandLines, openItemLines } from '../hooks/lib/dashboard'
+import { openItemLines } from '../hooks/lib/dashboard'
 import { quietLine } from '../hooks/lib/quiet'
 import { handedBackRow, runningSection, startedRow } from '../hooks/lib/rows'
 
@@ -38,11 +38,9 @@ describe('MOD-78: the pure rows', () => {
     expect(quietLine({ task: 'T-1', attempt: 1, budget: 2, verdict: 'consistent', alias: 'sonnet', glyph: '🔵', next: 'accept', lines: [] })).toContain(' · 🔵 sonnet · next=accept')
     expect(quietLine({ task: 'T-1', attempt: 1, budget: 2, verdict: 'consistent', alias: 'sonnet', next: 'accept', lines: [] })).toContain(' · sonnet · next=accept')
   })
-  test('the band and the pane lines', () => {
+  test('the pane lines', () => {
     const g = (a: string) => (a === 'sonnet' ? '🟦' : '')
     const running = [{ kind: 'running', task: 'T-1', tier: 'standard', alias: 'sonnet', at: 0, phase: 'building' }] as never
-    expect(bandLines(running, 0, 100, g)[0]!.text).toContain('standard/🟦 sonnet')
-    expect(bandLines(running, 0, 100)[0]!.text).toContain('standard/sonnet')
     expect(openItemLines(running, 0, false, g)[0]).toContain('running standard/🟦 sonnet')
   })
 })

@@ -566,7 +566,3 @@ export function noRepoVerdict(v: NoRepoInput): NoRepoVerdict {
   if (unchecked.length > 0) return { verdict: 'unverified', why: unchecked[0] as string, lines }
   return { verdict: 'consistent', lines }
 }
-
-/** `consistent (no repo)`, `refuted (no repo): <why>`, `unverified (no repo): <why>`. */
-export const noRepoVerdictText = (v: { verdict: string; why?: string }): string =>
-  `${v.verdict} (no repo)${v.why ? `: ${v.why}` : ''}`

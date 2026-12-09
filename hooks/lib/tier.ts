@@ -96,8 +96,6 @@ export function nextTier(tier: Tier): Tier {
   return tier === 'economy' ? 'standard' : tier === 'standard' ? 'frontier' : tier
 }
 
-export const maxTier = (a: Tier, b: Tier): Tier => (RANK[a] >= RANK[b] ? a : b)
-
 /**
  * MOD-21: the tier a reviewer runs at: one below the worker's (premium → frontier
  * → standard → economy, and economy stays economy: the floor).
