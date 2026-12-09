@@ -54,7 +54,7 @@
 // global option (-c, --exec-path, --git-dir …), gh pr merge|create, gh issue edit|delete (close and comment only in the exact MOD-200 shapes), and any
 // script or package command the gate map does not name exactly.
 
-import { fillPlaceholders, gateCommandTemplates, matchesAnyTemplate } from './gates'
+import { fillPlaceholders, gateCommandTemplates, matchesAnyTemplate, underTrusted } from './gates'
 import { worktreePath } from './paths'
 
 export const DEFAULT_DOMAINS = ['frontend', 'backend', 'ops', 'dispatcher', 'cross', 'shared'] as const
@@ -103,7 +103,7 @@ export function checkArgv(argv: readonly string[], allow: AllowConfig = {}): Che
   }
   if (cmd === 'git') return checkGit(rest, allow)
   if (cmd === 'gh') return checkGh(rest, allow)
-  if (cmd === 'claude') return checkClaude(rest)
+  if (cmd === 'claude') return checkClaude(rest, trustedPrefixes(allow))
   // MOD-72: the verdict tool's wait is a `sleep` process (a $.clock wait would spend the hook's budget); only `sleep <whole seconds, 1 to 600>`
   if (cmd === 'sleep') return rest.length === 1 && /^[0-9]{1,3}$/.test(rest[0]!) && Number(rest[0]) >= 1 && Number(rest[0]) <= 600 ? ok : refuse('sleep takes one whole number of seconds, 1 to 600')
   // MOD-230 (#323): the load read, exactly these two argvs and no other arguments (Linux reads /proc/loadavg with $.fs.read)
@@ -111,8 +111,10 @@ export function checkArgv(argv: readonly string[], allow: AllowConfig = {}): Che
   if (cmd === 'nproc') return rest.length === 0 ? ok : refuse('nproc takes no arguments')
   // MOD-317: the hand-back's live-process read, exactly this argv
   if (cmd === 'ps') return rest.length === 2 && rest[0] === '-axo' && rest[1] === 'pid=,command=' ? ok : refuse('ps passes only as `ps -axo pid=,command=`')
-  if (matchesAnyTemplate(argv, allow.gateTemplates ?? [])) return ok
-  return refuse(`${cmd} is not on the list (not git, gh, claude plugin, nor a gate-map command word for word)`)
+  if (matchesAnyTemplate(argv, allow.gateTemplates ?? [], trustedPrefixes(allow))) return ok
+  // MOD-615: say so when the only odd thing is a spaced absolute path
+  const spaced = rest.some(w => w.startsWith('/') && w.includes(' '))
+  return refuse(`${cmd} is not on the list (not git, gh, claude plugin, nor a gate-map command word for word)${spaced ? " A path with a space passes only under this session's repo folder." : ''}`)
 }
 
 function checkGit(args: readonly string[], allow: AllowConfig): Check {
@@ -378,13 +380,23 @@ function checkGhProject(args: readonly string[], allow: AllowConfig): Check {
 const ABS_FOLDER = /^\/[A-Za-z0-9._@%+=:,\/-]*$/
 
 /** `claude plugin validate <folder>` and `claude plugin test <folder>`, exactly, the folder absolute. */
-function checkClaude(args: readonly string[]): Check {
+function checkClaude(args: readonly string[], trusted: readonly string[] = []): Check {
   const [noun, verb, folder, ...more] = args
   const shape = 'claude plugin validate|test <absolute folder>'
   if (noun !== 'plugin' || (verb !== 'validate' && verb !== 'test')) return refuse(`claude ${args.slice(0, 2).join(' ')} is not on the list (only ${shape})`)
   if (folder === undefined || more.length > 0) return refuse(`claude plugin ${verb} must be exactly: ${shape}`)
-  if (!ABS_FOLDER.test(folder) || folder.split('/').includes('..')) return refuse(`claude plugin ${verb} ${folder} is not an absolute folder`)
+  if (folder.split('/').includes('..') || !(ABS_FOLDER.test(folder) || underTrusted(folder, trusted))) {
+    return refuse(`claude plugin ${verb} ${folder} is not an absolute folder${folder.startsWith('/') && folder.includes(' ') ? " (a path with a space passes only under this session's repo folder)" : ''}`)
+  }
   return ok
+}
+
+/** MOD-615: the prefixes whose own characters are trusted: the session root, and <worktreeRoot>/<the root's last segment> when the worktree root is itself plain. */
+const trustedPrefixes = (allow: AllowConfig): string[] => {
+  const r = (allow.root ?? '').replace(/\/+$/, '')
+  if (!r.startsWith('/')) return []
+  const wr = (allow.worktreeRoot ?? '').replace(/\/+$/, '')
+  return [r, ...(wr !== '' && ABS_FOLDER.test(wr) ? [`${wr}/${r.slice(r.lastIndexOf('/') + 1)}`] : [])]
 }
 
 /** Whether a gate-map command may stand in the map at all (./gates.ts holds the rules). */

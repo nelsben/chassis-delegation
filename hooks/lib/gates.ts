@@ -91,11 +91,15 @@ export function gateTemplatesOf(map: Readonly<Record<string, string>>): string[]
   return out
 }
 
-const isAbs = (path: string): boolean => ABS_PATH.test(path) && !path.split('/').includes('..')
+/** MOD-615: under a trusted prefix: the prefix as exact text, then only plain characters. */
+export const underTrusted = (path: string, trusted: readonly string[] = []): boolean =>
+  trusted.some(p => p.startsWith('/') && !/[\x00-\x1f\x7f]/.test(p) && path.startsWith(p) && /^[A-Za-z0-9._@%+=:,/-]*$/.test(path.slice(p.length)))
+
+const isAbs = (path: string, trusted: readonly string[] = []): boolean => (ABS_PATH.test(path) || underTrusted(path, trusted)) && !path.split('/').includes('..')
 const escapeRe = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** True when `argv` is the template with `{files}`, `{worktree}` and `{outdir}` filled by absolute paths (no `..`). */
-export function matchesTemplate(argv: readonly string[], template: readonly (string)[]): boolean {
+export function matchesTemplate(argv: readonly string[], template: readonly (string)[], trusted: readonly string[] = []): boolean {
   if (argv.length !== template.length) return false
   return template.every((t, i) => {
     const a = argv[i] as string
@@ -103,12 +107,12 @@ export function matchesTemplate(argv: readonly string[], template: readonly (str
     const pieces = t.split(/(\{files\}|\{worktree\}|\{outdir\})/)
     const re = new RegExp(`^${pieces.map(p => (p === FILES || p === TREE || p === OUTDIR ? '(.+)' : escapeRe(p))).join('')}$`)
     const m = re.exec(a)
-    return m !== null && m.slice(1).every(isAbs)
+    return m !== null && m.slice(1).every(v => isAbs(v, trusted))
   })
 }
 
-export const matchesAnyTemplate = (argv: readonly string[], templates: readonly (readonly string[])[]): boolean =>
-  templates.some(t => matchesTemplate(argv, t))
+export const matchesAnyTemplate = (argv: readonly string[], templates: readonly (readonly string[])[], trusted: readonly string[] = []): boolean =>
+  templates.some(t => matchesTemplate(argv, t, trusted))
 
 /** Fill `{files}` (and `{worktree}` and `{outdir}`, when given) in a command's words. */
 export const fillPlaceholders = (words: readonly string[], filesPath: string, worktree?: string, outdir?: string): string[] =>

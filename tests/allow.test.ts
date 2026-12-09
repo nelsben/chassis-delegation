@@ -81,6 +81,13 @@ describe('allowlist accepts', () => {
     ok(['claude', 'plugin', 'validate', '/Users/b/mods/x'])
     ok(['claude', 'plugin', 'test', '/Users/b/mods/x'])
   })
+  test('MOD-615: a worktree of a spaced session root passes as a plugin folder; another spaced path does not', () => {
+    const a: AllowConfig = { root: '/w/Acme Project' }
+    ok(['claude', 'plugin', 'validate', '/w/Acme Project-MOD-1'], a)
+    ok(['claude', 'plugin', 'test', '/w/Acme Project-MOD-1-replay'], a)
+    no(['claude', 'plugin', 'test', '/other dir/x'], a)
+    no(['claude', 'plugin', 'test', '/w/Acme Project-MOD-1/a b'], a)
+  })
   test('GH-16, repo=here: the dirty-tree status and the current branch, with or without -C', () => {
     ok(['git', '-C', R, 'status', '--porcelain=v1', '--untracked-files=all', '-z'])
     ok(['git', 'status', '--porcelain=v1', '--untracked-files=all', '-z'])
@@ -189,6 +196,19 @@ describe('GH-11: {worktree} in a gate-map command', () => {
   })
   test('a word may carry {worktree} once', () => {
     expect(checkGateCommand('npm run x {worktree}{worktree}').ok).toBe(false)
+  })
+  test('MOD-615: a spaced session root: {worktree} and {files} fill with its own path and the allowlist accepts them', () => {
+    const map = { t: 'node --test {worktree}/tests', f: 'cat {files}' }
+    const a: AllowConfig = { root: '/w/Acme Project', gateTemplates: gateTemplatesOf(map) }
+    const al = (argv: readonly string[]) => checkArgv(argv, a).ok
+    const files = '/w/Acme Project/.delegation/MOD-1/files.txt'
+    const t = resolveGateRuns('t', map, al, files, '/w/Acme Project-MOD-1')
+    expect(t.notRerun).toEqual([])
+    expect(t.runs.map(r => r.argv)).toEqual([['node', '--test', '/w/Acme Project-MOD-1/tests']])
+    const f = resolveGateRuns('f', map, al, files, '/w/Acme Project-MOD-1')
+    expect(f.notRerun).toEqual([])
+    expect(f.runs.map(r => r.argv)).toEqual([['cat', files]])
+    no(['cat', '/other dir/files.txt'], a)
   })
   test('claude plugin validate . is refused at config load, naming the absolute-folder rule', () => {
     const r = parseRepoConfig(JSON.stringify({ gateMap: { validate: 'claude plugin validate .', test: 'npm test', good: 'claude plugin validate {worktree}' } }))
