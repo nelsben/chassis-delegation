@@ -67,11 +67,51 @@ describe('MOD-415: the template', () => {
   test('it holds the misreported label, row and End line; its own End line is no block', () => {
     expect(t.includes('misreported: the work at the sha is right')).toBe(true)
     expect(t.split('\n').some(l => l.startsWith('misreported: <the statement>'))).toBe(true)
-    expect(t.trimEnd().split('\n').at(-1)).toBe('[[review v=1 task={{id}} confirmed=N refuted=N unverifiable=N misreported=N]]')
+    expect(t.trimEnd().split('\n').at(-1)).toBe('[[review v=1 task={{id}} attempt={{attempt}} sha={{sha}} confirmed=N refuted=N unverifiable=N misreported=N]]')
     expect(parseReviewBlock(t.trimEnd().split('\n').at(-1))).toBeUndefined()
   })
-  test('reviewKeys ends the appended line with misreported=N', () => {
+  test('a template whose end line has no attempt= gets the appended line, which ends with misreported=N', () => {
     const p = reviewPlan({ template: 'x', workerTier: 'standard', tierMap: { cheap: 'haiku', standard: 'sonnet', frontier: 'opus', premium: 'fable' }, label: 'T-4', marker: { task: 'T-4', subtask: 'main', attempt: 1, sha: 'abc1234' }, vars: { id: 'T-4' } })
     expect(p.call.prompt.trimEnd().endsWith('confirmed=N refuted=N unverifiable=N misreported=N]]')).toBe(true)
+  })
+})
+
+describe('MOD-596: one form of the end line in the prompt', () => {
+  const tierMap = { cheap: 'haiku', standard: 'sonnet', frontier: 'opus', premium: 'fable' }
+  const vars = { id: 'T-4', subtask: 'main', attempt: '2', budget: '3', brief: '/b', worktree: '/w', branch: 'x', sha: 'abc1234', base: 'main', report: 'r', gaterecord: 'g', handback: 'h', readable: '/w', outdirrule: '' }
+  const plan = (template, marker, v = vars) => reviewPlan({ template, workerTier: 'standard', tierMap, label: 'T-4', marker, vars: v }).call.prompt
+  const SHIPPED = read('hooks/templates/review.md')
+  const LINE = '[[review v=1 task=T-4 attempt=2 sha=abc1234 confirmed=N refuted=N unverifiable=N misreported=N]]'
+  const count = (text, part) => text.split(part).length - 1
+
+  test('shipped template, hand-back with a sha: the end line once, filled; no appended paragraph', () => {
+    const p = plan(SHIPPED, { task: 'T-4', subtask: 'main', attempt: 2, sha: 'abc1234' }, { ...vars, id: 'T-4' })
+    expect(count(p, '[[review v=1 task=')).toBe(1)
+    expect(p.trimEnd().split('\n').at(-1)).toBe(LINE)
+    expect(p.includes('In that last line, write attempt=')).toBe(false)
+  })
+  test('shipped template, no sha: the end line carries the attempt and no sha=, once, nothing unfilled', () => {
+    const p = plan(SHIPPED, { task: 'T-4', subtask: 'main', attempt: 2 }, { ...vars, sha: 'HEAD' })
+    expect(p.trimEnd().split('\n').at(-1)).toBe('[[review v=1 task=T-4 attempt=2 confirmed=N refuted=N unverifiable=N misreported=N]]')
+    expect(count(p, '[[review v=1 task=')).toBe(1)
+    expect(p.includes('In that last line')).toBe(false)
+    expect(p.includes('{{')).toBe(false)
+  })
+  const FOREIGN = 'Review {{id}}.\nEnd with [[review v=1 task={{id}} confirmed=N refuted=N unverifiable=N]]'
+  test('a template whose end line has no attempt=, with a sha: asks for the keys once, via the appended paragraph', () => {
+    const p = plan(FOREIGN, { task: 'T-4', subtask: 'main', attempt: 2, sha: 'abc1234' })
+    expect(p.includes('In that last line, write attempt=2 sha=abc1234')).toBe(true)
+    expect(count(p, 'attempt=2 sha=abc1234 confirmed=N')).toBe(1)
+    expect(p.includes('{{')).toBe(false)
+  })
+  test('a template whose end line has no attempt=, no sha: asks for the attempt alone', () => {
+    const p = plan(FOREIGN, { task: 'T-4', subtask: 'main', attempt: 2 })
+    expect(p.includes('In that last line, write attempt=2 after the task')).toBe(true)
+    expect(p.includes('sha=')).toBe(false)
+    expect(p.includes('{{')).toBe(false)
+  })
+  test('parseReviewBlock reads an end line with attempt and sha and one without as before', () => {
+    expect(parseReviewBlock(LINE.replace(/N/g, '1'), 'T-4')).toEqual({ task: 'T-4', attempt: 2, sha: 'abc1234', confirmed: 1, refuted: 1, unverifiable: 1, misreported: 1 })
+    expect(parseReviewBlock('[[review v=1 task=T-4 confirmed=1 refuted=0 unverifiable=2]]', 'T-4')).toEqual({ task: 'T-4', confirmed: 1, refuted: 0, unverifiable: 2 })
   })
 })

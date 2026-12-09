@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The review prompt gives one form of its end line.** The template's last line now carries `attempt=` and `sha=`, so the mod no longer appends a second paragraph that asks for them again (a hand-back with no sha gets the line without `sha=`). A reviewer may run `git merge-base`, which step 3 already told it to, and the prompt no longer cites one repo's suite timing. (MOD-596, #904)
+
 ## 0.9.85 — 2026-12-08
 
 ### Added
