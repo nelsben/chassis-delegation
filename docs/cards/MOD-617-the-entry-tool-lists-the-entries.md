@@ -187,6 +187,18 @@ CHANGELOG.md, a new `## Unreleased` heading with `### Added` under it, above `##
 - The hand-back gives in full: the changed `view` branch and the new constant in hooks/lib/allow.ts, the signature of every export of hooks/lib/entries.ts, and the `entryWith` function.
 - The validate, node, typecheck and test gates are green.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs (tests/node/entries.node.mjs: seven comments, one per kind, become seven entries; fails now because hooks/lib/entries.ts does not exist)
+- Red test: failed before the change (.delegation/MOD-617/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 4 s · verify pass reused at merge
+- Gate node: pass · 2976 pass, 0 fail, 1589 skipped (engine tests: claude plugin test runs them) · 11 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2705 pass, 0 fail, Ran 2705 tests across 153 files. [127.59s] · 2.1 min · verify pass reused at merge
+- Test files changed: 5 (tests/allow.test.ts, tests/background.test.ts, tests/entry.test.ts, tests/hooks2-init.test.ts, tests/node/entries.node.mjs); tests added: 24
+- Worker ran:
+  - none beyond the gate and the red test.
+
 ## Review
 
 Brain review (Fable 5.2): read the allowlist hunk, the whole of hooks/lib/entries.ts and the removed test lines at 809bc40. The owner agreed to the one new read form on 2026-12-10. hooks/lib/allow.ts: the view branch passes `number,state,comments` through a constant of its own, kept out of `VIEW_FIELDS`, so `isMergeIssueView` is unchanged and the form is refused while a merge runs (asserted under the merge-time config). The reader holds every rule as decided: the first line must be one of the seven labels, a middle dot and a title; a comment counts only when it is not hidden, its author is the owner, a member or a collaborator, and its url carries a comment id; hidden wins as the reason; order is by creation time with ties kept; a question or scope change is open until a later counted entry names its id in an `Answers:` line. `entryWith` runs the one gh command through the mod's own `run` and holds no rule of its own. Two existing test lines changed, both as the card names (the exact tool list gains `entry`; the tool count is 10); tests/allow.test.ts gained lines only. hooks/register.ts is 676,027 bytes. Gates: validate, node 2976 pass, typecheck, engine suite 2705 pass. Reviewer: 26 confirmed, 1 unverifiable (the worker's own note that the suite ran once), 0 refuted. Attempt 1. Five worker choices, all within the card: type names; the six repo lines copied from `treeWith`; an `Answers:` value with a space is not an answer; a missing creation time sorts first; `issue` is taken as a number only.
