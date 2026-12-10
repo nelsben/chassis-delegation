@@ -140,6 +140,19 @@ One new export beside `ROUTINE_POSTURE`: `PLAN_FIRST_POSTURE`, the text `A reque
 - `hooks/register.ts` stays under the ceiling that `tests/node/regsize.node.mjs` checks
 - The gates pass
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-628/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 17 s
+- Gate node: pass · 3057 pass, 0 fail, 1640 skipped (engine tests: claude plugin test runs them) · 32 s
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 11 s
+- Gate test: pass · 2756 pass, 0 fail, Ran 2756 tests across 156 files. [153.30s] · 4.1 min
+- Test files changed: 4 (tests/node/focus.node.mjs, tests/node/planstate.node.mjs, tests/plan.test.ts, tests/routine.test.ts); tests added: 22
+- Worker ran:
+  - engine tests `tests/plan.test.ts` (3 command cases, 3 state-section cases) and 2 posture cases in `tests/routine.test.ts` -> all pass
+  - the first full engine run failed everywhere because a local named `exists` in `register.ts` shadowed the imported helper; I renamed it and the whole suite passe
+
 ## Review
 
 Brain review (Opus 5.5): read the register.ts diff (knownChecks shared by tree import and the plan folder read, planFolder newest 20, planSnapshotLines behind planRoutine with a 60 s cache per root, the plan command before the tree branches, the posture line strict and planRoutine only) and planstate.ts through the reviewer's full read. Reviewer: 20 confirmed, 1 unverifiable (an earlier failed engine run, not part of the work). Hygiene scan clean. register.ts 691,932 bytes before the rebase over MOD-627.
