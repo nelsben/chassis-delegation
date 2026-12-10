@@ -156,6 +156,17 @@ The example (made-up names), used by the first test and in the guide:
 - docs/guide.md has the two tables of the new fields in its Tree import section, and CHANGELOG.md the entry in Decided.
 - validate, the node suite, the typecheck and the engine suite pass.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-625/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 5 s
+- Gate node: pass · 3015 pass, 0 fail, 1619 skipped (engine tests: claude plugin test runs them) · 17 s
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 4 s
+- Gate test: pass · 2735 pass, 0 fail, Ran 2735 tests across 155 files. [230.57s] · 3.8 min
+- Test files changed: 2 (tests/landtree.test.ts, tests/node/landtree.node.mjs); tests added: 9
+- Attempts: 3
+
 ## Review
 
 Brain review (Fable 5.2): read the parser diff at 5d02518. Version 1 or 2; a version 1 file with a new field is refused by name and otherwise parses to today's value; a version 2 file is read strictly, the item unknown-field test now by the field's own name (the first review found that `constructor` passed; fixed in attempt 2 with node cases). Field placement, key form and uniqueness, the two-field entries and the top-level lists are as decided; the plan carries `version: 2`. `setIssueAt` is untouched and the engine test shows a filing run keeps the new fields. Two changes of the card's own text during review, both mine: the error says `an epic`, and the unknown-field rule names own names only; the brief was brought in line before the last re-judge. Attempt 3 added the second guide table the Done-when asked for. Final review: 6 confirmed, 0 refuted, 1 unverifiable. Gate green at the sha.
