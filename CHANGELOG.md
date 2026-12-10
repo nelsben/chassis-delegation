@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Version 2 plan files.** A plan file that says `"version": 2` may give an item a `key`, an epic or feature an `outcome` and an `out_of_scope` list, an epic, feature or story a list of `acceptance` lines that each name a check, a task its `checks`, and a story or task an `after` list. The file may also hold the `decisions` made and the `open_questions`. Version 1 files are read as before. (MOD-625, #960)
 - **The entry tool, reading.** `entry` with `list: true` prints the entries recorded on an issue: comments whose first line is `Decision ·`, `Discovery ·`, `Design ·`, `Question ·`, `Scope change ·`, `Update ·` or `Link ·`, written by someone with write access to the repo. One read form is added to the list of gh commands the mod may run: an issue's number, state and comments. (MOD-617, #945)
 - **Brain dollars per turn in the scorecard.** `node bin/evidence.mjs --scorecard` prints, for each model and effort the main assistant ran on, its dollars, its turns and dollars per turn. `--from` and `--to` limit it to a window. (MOD-618, #947)
 - **A focus epic per session** (where the repo file's `early` list names `planRoutine`). The tree tool with `focus: true`, or `/delegation focus <n>`, makes an epic the session's focus. The main assistant then sees one line each turn: the epic, how many of its stories are done, what is in flight, the open questions and the age of the last update, and the epics other sessions on the machine are on. (MOD-619, MOD-620, #948, #950)
