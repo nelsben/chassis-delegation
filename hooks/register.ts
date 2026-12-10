@@ -5419,9 +5419,14 @@ async function focusRefresh($: Host): Promise<void> {
   if (!due) return
   focusReading = true
   try {
-    await workData($, false)
+    try {
+      await workData($, false)
+    } catch {
+      focusFailedAt = t
+      return
+    }
     const repo = workCache?.repo
-    if (workCache === undefined || repo === undefined || repo !== landRepo) {
+    if (workCache === undefined || repo === undefined || repo !== landRepo || (workFail !== undefined && workFail.repo === repo)) {
       focusFailedAt = t
       return
     }
