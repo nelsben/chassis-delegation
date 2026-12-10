@@ -395,7 +395,7 @@ The mod's own gh writes pass its allowlist as exact shapes, each bound to the se
 - `gh issue comment <1-9 digits> --repo <landRepo> --body-file <file under .delegation/status/>` (MOD-200: the started and verdict comments).
 - `gh issue close <1-9 digits> --repo <landRepo> --comment <text not starting with ->` (MOD-200: merge finish and `land --supersedes`).
 
-The two MOD-200 shapes also pass while `/delegation merge` runs, beside the one read-only `gh issue view`; every other gh is still refused then. There is no `gh issue edit` shape, and the Project is never written beyond the item-add.
+The two MOD-200 shapes also pass while `/delegation merge` runs, beside the one read-only `gh issue view`; every other gh is still refused then. There is no `gh issue edit` shape, and the Project is never written beyond the item-add. A second read-only view, `gh issue view <1-9 digits> --repo <landRepo> --json number,state,comments` (MOD-617: the entry tool), passes outside `/delegation merge` only.
 
 ### repo=here: the main checkout
 
