@@ -213,6 +213,12 @@ export const PREMIUM_POSTURE: readonly string[] = [
   'Do not edit source or run the test suite yourself.',
 ]
 
+/** MOD-623 (#956): the routine's two lines, shown after the advisor line where the repo file's early list names planRoutine. */
+export const ROUTINE_POSTURE: readonly string[] = [
+  'Project work: for each message from the person, (1) place it: an item of the focus epic, another epic, or not project work; (2) answer it or do it; (3) record an outcome with the entry tool on the item it concerns; (4) file new work under its parent as backlog and do not start it; (5) if it changes the plan, amend the plan file; if it widens approved work, write a Scope change entry and wait.',
+  'Record outcomes, not conversation. A question that was answered and changed nothing gets no entry.',
+]
+
 export const WRITE_TOOLS: readonly string[] = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
 
 /** Families delegateOnly restricts: the frontier and the premium. A Sonnet or Haiku brain is never restricted. */
