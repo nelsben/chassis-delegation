@@ -127,6 +127,16 @@ An epic's status update is written when someone remembers. Nothing says one is d
 - The existing tests named in Decided are changed as stated and no other existing expectation changes
 - The gates pass
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-634/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 4 s
+- Gate node: pass · 3094 pass, 0 fail, 1643 skipped (engine tests: claude plugin test runs them) · 16 s
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 6 s
+- Gate test: pass · 2759 pass, 0 fail, Ran 2759 tests across 157 files. [227.31s] · 3.8 min
+- Test files changed: 4 (tests/entry.test.ts, tests/focus.test.ts, tests/node/entries.node.mjs, tests/node/focus.node.mjs); tests added: 8
+
 ## Review
 
 Brain review (Opus 5.5): updateDue and the focus line read in full and match the card. The first review refuted one claim: an unreadable ledger was not treated as a failed read. The cause was the card's own clause, because ledgerOf is shared and never throws. The card and brief were narrowed (a cards read failure is a failed read; the ledger reads as no rows), the attempt was re-verified at the same sha, and the second review found 22 confirmed and none refuted. Card-text note: the Tests bullet listed the set-aside accept row among rows that do not count. Decided makes it count toward days but not as landed, and the code follows Decided. Hygiene scan clean. Accept.
