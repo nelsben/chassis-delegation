@@ -19,7 +19,7 @@ import { addDrive, callKind, driveCall, driveLines, driveOutput, driveSpeaks, dr
 import { askedField, askSpawn, reportAskText, reportEndFollowed, REPORT_ASKED_NOTE } from './lib/reportask'
 import { earlyOn } from './lib/early'
 import { planCheckLines, planProblems } from './lib/plancheck'
-import { filedIn, planHold, planLines, planList, planSlug, planStart, planState, type PlanHold, type PlanState } from './lib/planstate'
+import { approvalKey, approvalOf, approvalSum, filedIn, ownerRefusal, planApprovals, planHold, planLines, planList, planSlug, planStart, planState, type ApprovalRecord, type PlanHold, type PlanState } from './lib/planstate'
 import { parseSetupArgs, repoRules, rulesOfText, type Rules } from './lib/rules'
 import { endedNote, endedOf, interruptCapNext, interruptedText, interruptKey, interruptQuiet, INTERRUPT_NEXT, INTERRUPT_REASON } from './lib/turnend'
 import { extractPause, heldByBackground, heldByOwnRun, isBackgroundStart, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
@@ -233,7 +233,7 @@ import { clearFocus, focusCounts, focusLine, focusTitle, noFocusLine, otherFocus
 import { actionLine, askedOn, findItem, parseWorkIssues, updatedText, workAction, workActivity, workBoard, workModel, workRows, workText, WORK_LIST_LIMIT, WORK_TTL_MS, type WorkAsked, type WorkCard, type BoardCol, type WorkIssue, type WorkModel, type WorkState } from './lib/work'
 import { workTree, type WorkHandlers, type WorkView } from './lib/workpane'
 import { cardsComment, childrenComment, doneComment, epicLines, epicsOf, isReopened, landedFor, partialOf, mergedCards, parseReconcileArgs, reconcileAllText, reconcileOf, reconcileText, type ReconSub, type Reconciled } from './lib/reconcile'
-import { TREE_IMPORT_TOOL, countsLine, parseTreeImportArgs, parseTreeImportTool, parseTreePlan, planFileOf, rateLimited, setIssueAt, TREE_BATCH_DEFAULT, treeCounts, treeLines, type TreeNode } from './lib/landtree'
+import { TREE_IMPORT_TOOL, countsLine, parseTreeImportArgs, parseTreeImportTool, parseTreePlan, flatten, planFileOf, rateLimited, setApprovedAt, setIssueAt, TREE_BATCH_DEFAULT, treeCounts, treeLines, type TreeNode } from './lib/landtree'
 import { doneBeforeFiling, withClosedLine, doneTasks, freeName, issueLineOf, issueUrlOf, planKey, subIssuesOf, withoutIssueLine, LAND_TOOL, landedBody, openCards, parentHint, parseLandArgs, parseLandTool, parseProject, type LandArgs, type LandCard } from './lib/land'
 import { suggest as suggestPair, suggestionLine, wouldApplyOf } from './lib/adaptive'
 import { cachedState, rememberState, landedTail, matchPlanned, openCandidates, MATCH_POOL, type StateCache, plannedFromLanded, plannedFromPlan, suggestionLine as plannedLine, type Planned, issueLinkCheck } from './lib/issuematch'
@@ -5876,7 +5876,7 @@ async function addToProject($: Host, root: string, url: string, skip = false): P
 const knownChecks = (): string[] => [...Object.keys(cfg.gateMap).filter(k => !k.startsWith('_')), 'person']
 
 /** MOD-628: the newest 20 plan files of `<root>/.delegation/plans`, each with its state; a file that is not a version 2 plan file is left out. A missing folder is no plans. */
-async function planFolder($: Host, root: string): Promise<{ file: string; mtimeMs: number; state: PlanState }[]> {
+async function planFolder($: Host, root: string): Promise<{ file: string; mtimeMs: number; state: PlanState; approvals: ReturnType<typeof planApprovals> }[]> {
   const dir = `${root}/.delegation/plans`
   let entries: Awaited<ReturnType<Host['fs']['list']>>
   try {
@@ -5884,12 +5884,13 @@ async function planFolder($: Host, root: string): Promise<{ file: string; mtimeM
   } catch {
     return []
   }
-  const out: { file: string; mtimeMs: number; state: PlanState }[] = []
+  const out: { file: string; mtimeMs: number; state: PlanState; approvals: ReturnType<typeof planApprovals> }[] = []
   for (const e of entries.filter(x => x.kind === 'file' && x.name.endsWith('.json')).sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, 20)) {
     const text = await readText($, `${dir}/${e.name}`)
     if (text === undefined) continue
-    const state = planState(text, knownChecks(), () => [], repoRules(cfg))
-    if (state !== undefined) out.push({ file: e.name, mtimeMs: e.mtimeMs, state })
+    const records = await approvalRecordsOf($, `${dir}/${e.name}`, text)
+    const state = planState(text, knownChecks(), () => [], repoRules(cfg), records)
+    if (state !== undefined) out.push({ file: e.name, mtimeMs: e.mtimeMs, state, approvals: planApprovals(text, records) })
   }
   return out
 }
@@ -5904,26 +5905,100 @@ async function planHoldOf($: Host, root: string, scope: readonly string[]): Prom
     return undefined
   }
   const plans: { file: string; source: string }[] = []
+  const records = new Map<string, (n: TreeNode) => ApprovalRecord | undefined>()
   for (const e of entries.filter(x => x.kind === 'file' && x.name.endsWith('.json')).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
     const source = await readText($, `${dir}/${e.name}`)
-    if (source !== undefined) plans.push({ file: `.delegation/plans/${e.name}`, source })
+    if (source === undefined) continue
+    plans.push({ file: `.delegation/plans/${e.name}`, source })
+    records.set(`.delegation/plans/${e.name}`, await approvalRecordsOf($, `${dir}/${e.name}`, source))
   }
-  // approval arrives with the next card, so until then no item is approved
-  return planHold(plans, scope, () => false)
+  return planHold(plans, scope, (n, file) => approvalOf(n, records.get(file)?.(n)) === 'approved')
+}
+
+/** MOD-630: the stored approval of each epic and feature of a plan file, read once; the answer is a plain lookup by item. A record needs a string sum and a string on. */
+async function approvalRecordsOf($: Host, absFile: string, source: string): Promise<(n: TreeNode) => ApprovalRecord | undefined> {
+  const parsed = parseTreePlan(source)
+  const found = new Map<string, ApprovalRecord>()
+  if (!('errors' in parsed)) {
+    for (const n of flatten(parsed.plan.items)) {
+      if ((n.type !== 'epic' && n.type !== 'feature') || n.key === undefined) continue
+      let v: unknown
+      try {
+        v = await $.store.get(approvalKey(absFile, n.key))
+      } catch {
+        continue
+      }
+      const r = v as { sum?: unknown; on?: unknown } | null | undefined
+      if (typeof r === 'object' && r !== null && typeof r.sum === 'string' && typeof r.on === 'string') found.set(n.key, { sum: r.sum, on: r.on })
+    }
+  }
+  return n => (n.key === undefined ? undefined : found.get(n.key))
+}
+
+/** MOD-629, MOD-630: a plan file named as the person typed it: a name with no `/` is in .delegation/plans, else the path goes through planFileOf. undefined when it is not a file directly in .delegation/plans. */
+function planNamed(root: string, file: string): { path: string; name: string; rel: string } | undefined {
+  const path = planFileOf(root, file.includes('/') ? file : `.delegation/plans/${file}`)
+  const plans = `${root.replace(/\/+$/, '')}/.delegation/plans/`
+  if (path === undefined || path.slice(plans.length).includes('/')) return undefined
+  const name = path.slice(plans.length)
+  return { path, name, rel: `.delegation/plans/${name}` }
+}
+
+/** MOD-630: `/delegation plan approve <file> [<key> ...]`: the person's approval of a version 2 plan's epics and features, written into the file and the store. */
+async function planApproveWith($: Host, root: string, file: string, keys: string[], origin: { kind: string } | undefined): Promise<string> {
+  const refused = ownerRefusal(origin)
+  if (refused !== undefined) return refused
+  const named = planNamed(root, file)
+  if (named === undefined) return `plan approve: ${file} is not a plan file in .delegation/plans`
+  const { path, rel } = named
+  const source = await readText($, path)
+  if (source === undefined) return `plan approve: ${rel} does not exist`
+  let raw: unknown
+  try {
+    raw = JSON.parse(source)
+  } catch {
+    return [`plan approve: ${rel} does not parse:`, '  not valid JSON'].join('\n')
+  }
+  if ((raw as { version?: unknown } | null)?.version !== 2) return `plan approve: ${rel} is not a version 2 plan file`
+  const parsed = parseTreePlan(source)
+  if ('errors' in parsed) return [`plan approve: ${rel} does not parse:`, ...parsed.errors.map(e => `  ${e}`)].join('\n')
+  const items = flatten(parsed.plan.items).filter(n => n.type === 'epic' || n.type === 'feature')
+  for (const k of keys) if (!items.some(n => n.key === k)) return `plan approve: "${k}" is no epic or feature key in ${rel}`
+  const targets = keys.length === 0 ? items : items.filter(n => n.key !== undefined && keys.includes(n.key))
+  const keyless = targets.find(n => n.key === undefined)
+  if (keyless !== undefined) return `plan approve: refused: ${keyless.at} "${keyless.title}" has no key; give every epic and feature a key`
+  if (targets.length === 0) return `plan approve: ${rel} has no epic or feature to approve`
+  const setting = repoRules(cfg)
+  const problems = planProblems(parsed.plan, knownChecks(), () => [])
+  const out: string[] = problems.length > 0 ? planCheckLines(parsed.plan, problems, setting) : []
+  if (setting === 'strict' && problems.length > 0) return [...out, `plan approve: refused: ${rel} fails its check; nothing approved`].join('\n')
+  const d = new Date(await now($))
+  const on = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const done: string[] = []
+  for (const n of targets) {
+    const sum = approvalSum(n)
+    setApprovedAt(raw, n.idx, { on, sum })
+    await storeSet($, approvalKey(path, n.key as string), { sum, on })
+    done.push(`approved: ${n.key} "${n.title}" · sum ${sum}`)
+  }
+  await $.fs.write(path, `${JSON.stringify(raw, null, 2)}\n`)
+  return [...out, ...done, `file it: /delegation tree import ${rel} --confirm`].join('\n')
 }
 
 /** MOD-629: what `/delegation plan drop <file>` prints: the check, then the one command to run. It writes and moves nothing. */
 async function planDropWith($: Host, root: string, file: string): Promise<string> {
-  const path = planFileOf(root, file.includes('/') ? file : `.delegation/plans/${file}`)
+  const named = planNamed(root, file)
+  if (named === undefined) return `plan drop: ${file} is not a plan file in .delegation/plans`
+  const { path, name, rel } = named
   const plans = `${root.replace(/\/+$/, '')}/.delegation/plans/`
-  if (path === undefined || path.slice(plans.length).includes('/')) return `plan drop: ${file} is not a plan file in .delegation/plans`
-  const name = path.slice(plans.length)
-  const rel = `.delegation/plans/${name}`
   const text = await readText($, path)
   if (text === undefined) return `plan drop: ${rel} does not exist`
   const filed = filedIn(text)
   if (filed.length > 0) return `plan drop: refused: ${rel} has filed items (${filed.map(n => `#${n}`).join(', ')}); a plan with a filed item is not dropped`
   if (await exists($, `${plans}dropped/${name}`)) return `plan drop: refused: .delegation/plans/dropped/${name} exists; rename the plan file first`
+  // a dropped plan's approvals go with it
+  const prefix = approvalKey(path, '')
+  for (const k of await $.store.keys()) if (k.startsWith(prefix)) await $.store.delete(k)
   return [`plan drop: run this to set ${rel} aside (nothing is filed or deleted):`, '```sh', `mkdir -p '${plans}dropped' && mv '${path}' '${plans}dropped/'`, '```'].join('\n')
 }
 
@@ -11794,6 +11869,8 @@ export const register: Register = (on, opts) => {
       const sentence = arg.slice('plan'.length).trim()
       const dropFile = /^drop\s+(\S+\.json)$/.exec(sentence)?.[1]
       if (dropFile !== undefined) return { text: await planDropWith($, root, dropFile) }
+      const approve = /^approve\s+(\S+\.json)((?:\s+\S+)*)$/.exec(sentence)
+      if (approve !== null) return { text: await planApproveWith($, root, approve[1] as string, (approve[2] ?? '').split(/\s+/).filter(k => k !== ''), e.origin) }
       const plans = await planFolder($, root)
       if (sentence === '') return { text: planList(plans).join('\n') }
       const slug = planSlug(sentence)
@@ -11856,7 +11933,7 @@ export const register: Register = (on, opts) => {
       return { text: [`This screen does not show a mod's panes (${why}), so here is the dashboard as text. In Claude Code in a terminal, /delegation dashboard opens it as a live pane.`, '', dashboardText(view), ...driveLines(await readDrive($))].join('\n') }
     }
     if (arg === '' || arg === 'status') return { text: await statusReport($) }
-    return { text: 'usage: /delegation [setup [--scaffold] [--strict|--loose]|update|debrief|debrief ingest <note.md>|dashboard|work [refresh|text]|land <type> <title>|tree <n>|tree import <file>|focus [<n>|none]|plan [<a sentence>|drop <file>]|lesson <domain> [text|--pending|--approve <n>|--reject <n>]|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish]]' }
+    return { text: 'usage: /delegation [setup [--scaffold] [--strict|--loose]|update|debrief|debrief ingest <note.md>|dashboard|work [refresh|text]|land <type> <title>|tree <n>|tree import <file>|focus [<n>|none]|plan [<a sentence>|approve <file> [<key>...]|drop <file>]|lesson <domain> [text|--pending|--approve <n>|--reject <n>]|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish]]' }
   })
   on('tool.call', { tool: 'mcp__chassis-delegation__card' as never }, async ($, e) => (await landSeen($, 'card'), { result: await runCard($, e as unknown as Record<string, unknown>) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__verdict' as never }, async ($, e) => (await landSeen($, 'verdict'), { result: await runVerdictSafe($, e as unknown as Record<string, unknown>) }))

@@ -27,6 +27,8 @@ export type TreeNode = {
   outOfScope?: string[]
   checks?: string[]
   after?: string[]
+  /** MOD-630: the owner's approval of an epic or feature. */
+  approved?: { on: string; sum: string }
   children: TreeNode[]
   /** The item path in the file, such as `items[2].children[0]`. */
   at: string
@@ -50,6 +52,7 @@ const V2_ITEM_FIELDS: Record<string, readonly TreeType[]> = {
   out_of_scope: ['epic', 'feature'],
   checks: ['task', 'bug'],
   after: ['story', 'task', 'bug', 'spike'],
+  approved: ['epic', 'feature'],
 }
 const BASE_ITEM_FIELDS = ['type', 'title', 'paths', 'note', 'close', 'issue', 'children']
 const KEY_RE = /^[a-z0-9][a-z0-9-]{0,39}$/
@@ -194,6 +197,11 @@ export function parseTreePlan(source: string): { plan: TreePlan } | { errors: st
           if (l === undefined) errors.push(`${at}: out_of_scope must be a list of text`)
           else if (l.length > 0) extra.outOfScope = l
         }
+        if (has('approved')) {
+          const a = it.approved as { on?: unknown; sum?: unknown } | null
+          if (isObj(a) && typeof a.on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.on) && typeof a.sum === 'string' && /^[0-9a-f]{12}$/.test(a.sum)) extra.approved = { on: a.on, sum: a.sum }
+          else errors.push(`${at}: "approved" must be { "on": "YYYY-MM-DD", "sum": "<12 hex>" }`)
+        }
         if (has('checks')) {
           const l = textList(it.checks)
           if (l === undefined) errors.push(`${at}: checks must be a list of text`)
@@ -310,6 +318,20 @@ export function setIssueAt(raw: unknown, idx: readonly number[], n: number): boo
   }
   if (!node) return false
   node.issue = n
+  return true
+}
+
+/** MOD-630: puts `approved` on the item at the index path in the parsed (raw) file. */
+export function setApprovedAt(raw: unknown, idx: readonly number[], value: { on: string; sum: string }): boolean {
+  let list = (raw as { items?: unknown } | null)?.items
+  let node: Record<string, unknown> | undefined
+  for (const i of idx) {
+    if (!Array.isArray(list) || !isObj(list[i])) return false
+    node = list[i] as Record<string, unknown>
+    list = node.children
+  }
+  if (!node) return false
+  node.approved = value
   return true
 }
 
