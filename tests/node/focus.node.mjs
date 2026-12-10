@@ -66,3 +66,55 @@ describe('MOD-619: focus helpers', () => {
     expect(focusTitle('x'.repeat(130))).toBe('x'.repeat(120))
   })
 })
+
+describe('MOD-620: focus line', () => {
+  const iss = (number, type, parent, closed = false) => ({ number, title: 't' + number, closed, type, ...(parent !== undefined ? { parent } : {}) })
+  test('focusCounts: stories two levels under the epic; a story under another epic is not counted', async () => {
+    const { focusCounts } = await F()
+    const issues = [iss(12, 'epic'), iss(13, 'feature', 12), iss(14, 'story', 13, true), iss(15, 'story', 13), iss(16, 'story', 99), iss(99, 'epic'), iss(17, 'task', 15)]
+    expect(focusCounts(issues, 12)).toEqual({ done: 1, total: 2, word: 'stories', under: [13, 14, 15, 17] })
+  })
+  test('focusCounts: the items form, 0 of 0 items, and a parent loop ends', async () => {
+    const { focusCounts } = await F()
+    const issues = [iss(12, 'epic'), iss(13, 'task', 12, true), iss(14, 'task', 12), iss(15, 'task', 14)]
+    expect(focusCounts(issues, 12)).toEqual({ done: 1, total: 2, word: 'items', under: [13, 14, 15] })
+    expect(focusCounts([iss(12, 'epic')], 12)).toEqual({ done: 0, total: 0, word: 'items', under: [] })
+    const loop = [iss(12, 'epic'), iss(20, 'task', 21), iss(21, 'task', 20)]
+    expect(focusCounts(loop, 12)).toEqual({ done: 0, total: 0, word: 'items', under: [] })
+  })
+  test('focusAge: four forms and edges', async () => {
+    const { focusAge } = await F()
+    const D = 24 * 3600_000
+    expect(focusAge(undefined, 5)).toBe('no update yet')
+    expect(focusAge(0, D - 1)).toBe('last update today')
+    expect(focusAge(0, D)).toBe('last update 1 day ago')
+    expect(focusAge(0, 2 * D - 1)).toBe('last update 1 day ago')
+    expect(focusAge(0, 2 * D)).toBe('last update 2 days ago')
+    expect(focusAge(0, 3 * D + 5)).toBe('last update 3 days ago')
+  })
+  test('focusLine: the worked example, items, no update, others, no facts, long title', async () => {
+    const { focusLine, noFocusLine } = await F()
+    const D = 24 * 3600_000
+    const f = { issue: 12, title: 'Checkout rework', at: 0 }
+    const facts = { issue: 12, done: 4, total: 9, word: 'stories', under: [], openQuestions: 1, lastUpdateAt: 0, readAt: 3 * D }
+    expect(focusLine(f, facts, 2, [], 3 * D)).toBe('- focus: #12 Checkout rework \u00b7 4 of 9 stories done \u00b7 in flight: 2 \u00b7 open questions: 1 \u00b7 last update 3 days ago')
+    expect(focusLine(f, { ...facts, word: 'items', lastUpdateAt: undefined }, 0, [], 3 * D)).toBe('- focus: #12 Checkout rework \u00b7 4 of 9 items done \u00b7 in flight: 0 \u00b7 open questions: 1 \u00b7 no update yet')
+    expect(focusLine(f, undefined, 0, [], 0)).toBe('- focus: #12 Checkout rework')
+    expect(focusLine(f, undefined, 0, [15, 20], 0)).toBe('- focus: #12 Checkout rework \u00b7 other sessions: #15, #20')
+    expect(focusLine({ ...f, title: 'x'.repeat(80) }, undefined, 0, [], 0)).toBe('- focus: #12 ' + 'x'.repeat(59) + '\u2026')
+    expect(noFocusLine([])).toBe('- focus: none. At the first project message, pick one: the tree tool with focus: true')
+    expect(noFocusLine([15])).toBe('- focus: none. At the first project message, pick one: the tree tool with focus: true \u00b7 other sessions: #15')
+  })
+  test('composeSection: the focus line follows the posture lines and is never dropped', async () => {
+    const { composeSection, emptySnapshot } = await import('../../hooks/lib/compaction.ts')
+    expect(composeSection(emptySnapshot())).toBeUndefined()
+    const s = { ...emptySnapshot(), focus: '- focus: #1 x' }
+    const a = composeSection(s, ['- p1', '- p2'])
+    expect(a.text.split('\n').slice(0, 4)).toEqual([a.text.split('\n')[0], '- p1', '- p2', '- focus: #1 x'])
+    expect(composeSection(s)).toBeDefined()
+    const many = { ...s, running: Array.from({ length: 60 }, (_, i) => ({ task: 'T-' + i, tier: 'standard', agentId: 'a' + i })) }
+    const b = composeSection(many, ['- p1']).text.split('\n')
+    expect(b.length <= 40).toBe(true)
+    expect(b).toContain('- focus: #1 x')
+  })
+})

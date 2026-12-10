@@ -227,7 +227,7 @@ import { INIT_FILES, PLUGIN_MANIFEST, PLUGIN_CARD_DIR, cardsLocalLine, initPlan,
 import { releasePlan, rewriteBlocked, stillBlockedLine } from './lib/blocked'
 import { ENTRY_TOOL, entriesOf, entriesText } from './lib/entries'
 import { TREE_TOOL, hasEpicLabel, isEpicView, treeOf, treeText, type TreeCard } from './lib/tree'
-import { clearFocus, focusTitle, otherFocuses, othersLine, ownFocus, parseFocuses, setFocus, touchFocus, type Focuses } from './lib/focus'
+import { clearFocus, focusCounts, focusLine, focusTitle, noFocusLine, otherFocuses, othersLine, ownFocus, parseFocuses, setFocus, touchFocus, FOCUS_FACTS_MS, FOCUS_RETRY_MS, type FocusFacts, type Focuses } from './lib/focus'
 import { actionLine, askedOn, findItem, parseWorkIssues, updatedText, workAction, workActivity, workBoard, workModel, workRows, workText, WORK_LIST_LIMIT, WORK_TTL_MS, type WorkAsked, type WorkCard, type BoardCol, type WorkIssue, type WorkModel, type WorkState } from './lib/work'
 import { workTree, type WorkHandlers, type WorkView } from './lib/workpane'
 import { cardsComment, childrenComment, doneComment, epicLines, epicsOf, isReopened, landedFor, partialOf, mergedCards, parseReconcileArgs, reconcileAllText, reconcileOf, reconcileText, type ReconSub, type Reconciled } from './lib/reconcile'
@@ -3470,6 +3470,13 @@ async function snapshot($: Host, opts: { retire?: boolean } = {}): Promise<State
     const open = openProposals(latest.proposals, latest.statuses)
     if (open > 0) s.proposalsOpen = open
   }
+  // MOD-620 (#950): the focus line, behind planRoutine
+  try {
+    const line = await focusSnapshotLine($, sid, live.workers, t)
+    if (line !== undefined) s.focus = line
+  } catch (err) {
+    debug($, `focus line failed: ${String(err)}`)
+  }
   return s
 }
 
@@ -5343,7 +5350,12 @@ async function focusWith($: Host, input: { focus?: unknown; issue?: unknown; all
       return [own ? `focus: #${own.issue} ${own.title}` : 'focus: none', ...(other ? [other] : [])].join('\n')
     }
     if (own === undefined) return 'focus: none'
-    await focusWrite($, root, clearFocus(all, sid, at))
+    try {
+      await focusWrite($, root, clearFocus(all, sid, at))
+    } catch (err) {
+      return `tree: the focus could not be written: ${String(err).slice(0, 200)}`
+    }
+    focusChanged()
     return `focus cleared: #${own.issue} ${own.title}`
   }
   if (input.issue === undefined || extra) return 'tree: focus: true goes with issue and nothing else'
@@ -5359,6 +5371,7 @@ async function focusWith($: Host, input: { focus?: unknown; issue?: unknown; all
   } catch (err) {
     return `tree: the focus could not be written: ${String(err).slice(0, 200)}`
   }
+  focusChanged()
   const other = othersLine(otherFocuses(all, sid, at))
   return [`focus: #${n} ${title}`, ...(other ? [other] : []), '', r.text].join('\n')
 }
@@ -5372,11 +5385,101 @@ async function focusTouch($: Host): Promise<void> {
     if (sid === '') return
     const root = await rootKey($)
     const touched = touchFocus(await focusRead($, root), sid, await now($))
-    if (touched !== undefined) await focusWrite($, root, touched)
+    if (touched !== undefined) {
+      await focusWrite($, root, touched)
+      focusChanged()
+    }
   } catch (err) {
     debug($, `focus touch failed: ${String(err)}`)
   }
 }
+/** MOD-620 (#950): the facts of the focus line, held in memory; a stale flag, the time of the last good and the last failed read, and a flag while a read runs. */
+let focusFacts: FocusFacts | undefined
+let focusStale = false
+let focusGoodAt: number | undefined
+let focusFailedAt: number | undefined
+let focusReading = false
+/** The focus changed or the session's own entry was written: the facts are read again at the next turn end, and the line is rebuilt. */
+function focusChanged(): void {
+  focusStale = true
+  snapChanged()
+}
+
+/** MOD-620: at a main-loop turn end, read what the focus line shows (see FOCUS_FACTS_MS). A failure keeps the old facts and tries again after FOCUS_RETRY_MS. */
+async function focusRefresh($: Host): Promise<void> {
+  await loadRepoConfig($)
+  if (!earlyOn(cfg, 'planRoutine') || focusReading) return
+  const sid = await sessionIdOf($)
+  if (sid === '') return
+  const t = await now($)
+  if (focusFailedAt !== undefined && t - focusFailedAt < FOCUS_RETRY_MS) return
+  const root = await rootKey($)
+  const own = ownFocus(await focusRead($, root), sid, t)
+  const due = focusGoodAt === undefined || focusStale || (own !== undefined && focusFacts?.issue !== own.issue) || t - focusGoodAt >= FOCUS_FACTS_MS
+  if (!due) return
+  focusReading = true
+  try {
+    await workData($, false)
+    const repo = workCache?.repo
+    if (workCache === undefined || repo === undefined || repo !== landRepo) {
+      focusFailedAt = t
+      return
+    }
+    if (own === undefined) {
+      focusFacts = undefined
+    } else {
+      const got = await entryRead($, root, repo, own.issue, 20000)
+      if ('fail' in got || got.read === undefined) {
+        focusFailedAt = t
+        return
+      }
+      const read = got.read
+      if (String(read.state ?? '').toUpperCase() === 'CLOSED') {
+        try {
+          await focusWrite($, root, clearFocus(await focusRead($, root), sid, t))
+        } catch {
+          focusFailedAt = t
+          return
+        }
+        focusFacts = undefined
+        await appendRow($, `focus cleared: #${own.issue} is closed`)
+      } else {
+        const at = read.lastUpdate === undefined ? Number.NaN : Date.parse(read.lastUpdate.at)
+        focusFacts = { issue: own.issue, ...focusCounts(workCache.issues, own.issue), openQuestions: read.entries.filter(e => e.kind === 'question' && e.open).length, ...(Number.isFinite(at) ? { lastUpdateAt: at } : {}), readAt: t }
+      }
+    }
+    focusGoodAt = t
+    focusFailedAt = undefined
+    focusStale = false
+    snapChanged()
+  } finally {
+    focusReading = false
+  }
+}
+
+/** MOD-620: the focus line of the state section, from the held facts, the record file and the issue list in memory. No host command runs. */
+async function focusSnapshotLine($: Host, sid: string, workers: readonly { spawn: SpawnRecord }[], t: number): Promise<string | undefined> {
+  if (!earlyOn(cfg, 'planRoutine') || sid === '') return undefined
+  const root = await rootKey($)
+  const text = await readText($, `${root}/.delegation/focus.json`)
+  const all = text === undefined ? {} : parseFocuses(text)
+  const own = ownFocus(all, sid, t)
+  const others = otherFocuses(all, sid, t).map(o => o.issue)
+  if (own === undefined) return workCache !== undefined && workCache.repo === landRepo && workCache.issues.some(i => i.type === 'epic' && !i.closed) ? noFocusLine(others) : undefined
+  const facts = focusFacts?.issue === own.issue ? focusFacts : undefined
+  let inFlight = 0
+  if (facts !== undefined && workers.length > 0) {
+    const mine = new Set([own.issue, ...facts.under])
+    const byCard = new Map<string, number | undefined>()
+    for (const { card: c } of await indexedCards($, cardDirPath(root, cfg.cardDir))) byCard.set(c.id, issueRef(c.fields.issue, landRepo))
+    for (const w of workers) {
+      const issue = byCard.get(w.spawn.task)
+      if ((!w.spawn.repo || trimRepo(w.spawn.repo) === root) && issue !== undefined && mine.has(issue)) inFlight += 1
+    }
+  }
+  return focusLine(own, facts, inFlight, others, t)
+}
+
 /** MOD-619: run a handler, then touch the focus whatever it returned. */
 async function withFocusTouch<T>($: Host, run: () => Promise<T>): Promise<T> {
   try {
@@ -5398,17 +5501,23 @@ async function entryWith($: Host, input: { issue?: unknown; list?: unknown }): P
   landRepo = ownerRepo ?? ''
   sessionRoot = root
   if (!ownerRepo) return `entry: origin is not a GitHub remote (${(origin ?? '').trim() || 'no url'})`
-  const r = await run($, ['gh', 'issue', 'view', String(n), '--repo', ownerRepo, '--json', 'number,state,comments'], { cwd: root, timeoutMs: 60000 })
-  if (!r.ok) return `entry: gh did not run: ${r.why.trim().slice(0, 400)}`
-  if (r.exitCode !== 0) return `entry: gh issue view failed: ${(r.stderr || r.stdout).trim().slice(0, 400) || '(nothing on stderr)'}`
+  const got = await entryRead($, root, ownerRepo, n, 60000)
+  if ('fail' in got) return got.fail
+  return got.read === undefined ? "entry: gh's answer has no comments list" : entriesText(got.read)
+}
+
+/** MOD-620: the entry tool's one read-only gh issue view, parsed with entriesOf; the failure texts are the entry tool's. */
+async function entryRead($: Host, root: string, ownerRepo: string, n: number, timeoutMs: number): Promise<{ fail: string } | { read: ReturnType<typeof entriesOf> }> {
+  const r = await run($, ['gh', 'issue', 'view', String(n), '--repo', ownerRepo, '--json', 'number,state,comments'], { cwd: root, timeoutMs })
+  if (!r.ok) return { fail: `entry: gh did not run: ${r.why.trim().slice(0, 400)}` }
+  if (r.exitCode !== 0) return { fail: `entry: gh issue view failed: ${(r.stderr || r.stdout).trim().slice(0, 400) || '(nothing on stderr)'}` }
   let json: unknown
   try {
     json = JSON.parse(r.stdout)
   } catch {
-    return 'entry: gh printed something that is not JSON'
+    return { fail: 'entry: gh printed something that is not JSON' }
   }
-  const read = entriesOf(json)
-  return read === undefined ? "entry: gh's answer has no comments list" : entriesText(read)
+  return { read: entriesOf(json) }
 }
 
 /**
@@ -11436,6 +11545,12 @@ export const register: Register = (on, opts) => {
       await flushDrive($, u ? r => brainWindow(brainTurn(r, u, brainEffort, steps), brainWindowCache) : undefined)
       armIdle($)
       await flushWakes($)
+      // MOD-620 (#950): the focus line's facts are read at the end of the main assistant's turn
+      try {
+        await focusRefresh($)
+      } catch (err) {
+        debug($, `focus read failed: ${String(err)}`)
+      }
     }
     await noteUsage($)
     armRetire($)
