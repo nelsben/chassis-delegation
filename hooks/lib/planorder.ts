@@ -1,5 +1,6 @@
 // MOD-632: the plan items a card's item waits on, read from the plan files. Pure: no I/O.
-import { parseTreePlan, flatten, type TreeNode } from './landtree'
+import { parseTreePlan, flatten, orderError, type TreeNode } from './landtree'
+import { contained } from './scopetree'
 
 export type PlanWait = { key: string; title: string; issue?: number }
 export type PlanWaits = { file: string; title: string; waits: PlanWait[]; notes: string[] }
@@ -52,4 +53,48 @@ export function planWaits(plans: readonly { file: string; source: string }[], is
     return { file, title: item.title, waits, notes }
   }
   return undefined
+}
+
+export type PlanParent = { kind: 'file'; file: string; idx: number[]; owner: TreeNode; parent: TreeNode } | { kind: 'refuse'; line: string }
+
+const CHILD_TYPES = new Set(['story', 'task', 'bug', 'spike'])
+
+/** MOD-633: the plan item a new issue hangs under, when its owner is approved: `file` to file it without confirm, `refuse` when a path sits outside the owner's paths, undefined for every other case. */
+export function planParent(plans: readonly { file: string; source: string }[], parent: number, type: string, paths: readonly string[], approved: (n: TreeNode, file: string) => boolean): PlanParent | undefined {
+  for (const { file, source } of plans) {
+    const parsed = parseTreePlan(source)
+    if (!('plan' in parsed) || parsed.plan.version !== 2) continue
+    const item = flatten(parsed.plan.items).find(n => n.issue === parent)
+    if (item === undefined) continue
+    const chain = pathTo(parsed.plan.items, item) ?? [item]
+    const owner = [...chain].reverse().find(n => n.type === 'feature') ?? [...chain].reverse().find(n => n.type === 'epic')
+    if (owner === undefined || !approved(owner, file)) return undefined
+    if (!CHILD_TYPES.has(type) || orderError(item.type, type) !== undefined) return undefined
+    if (owner.paths.length > 0) {
+      const out = paths.find(p => !contained(p, owner.paths))
+      if (out !== undefined) {
+        const num = owner.issue !== undefined ? ` (#${owner.issue})` : ''
+        const key = owner.key !== undefined ? ` ${owner.key}` : ''
+        return { kind: 'refuse', line: `land refused: ${out} sits outside the approved ${owner.type} "${owner.title}"${num} in ${file}; widen its paths and ask the owner to approve it again (/delegation plan approve ${file}${key})` }
+      }
+    }
+    return { kind: 'file', file, idx: item.idx, owner, parent: item }
+  }
+  return undefined
+}
+
+/** MOD-633: appends `child` to the children of the item at the index path in the parsed (raw) file, making the list when it is missing. */
+export function addChildAt(raw: unknown, idx: readonly number[], child: Record<string, unknown>): boolean {
+  const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+  let list = (raw as { items?: unknown } | null)?.items
+  let node: Record<string, unknown> | undefined
+  for (const i of idx) {
+    if (!Array.isArray(list) || !isObj(list[i])) return false
+    node = list[i] as Record<string, unknown>
+    list = node.children
+  }
+  if (!node) return false
+  if (!Array.isArray(node.children)) node.children = []
+  ;(node.children as unknown[]).push(child)
+  return true
 }
