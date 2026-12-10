@@ -124,7 +124,7 @@ describe('MOD-629: the plan hold', () => {
     const file = `${CARD_FOLDER}/OPS-9-the-ninth.md`
     world(on as never, { files: { [REPO_FILE]: JSON.stringify({ gateMap: { test: 'npm test' }, domains: ['ops'] }), [`${PLANS}/save.json`]: saving(), [file]: board }, dirs: { [CARD_FOLDER]: ['README.md', 'OPS-9-the-ninth.md'], [PLANS]: ['save.json'] }, store: { 'delegation.agentTypes': ['general-purpose'] } })
     await $.session.start(sessionStart)
-    expect(resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))).toBe(`/dispatch OPS-9: ${LINE}`)
+    expect(resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))).toBe(`/dispatch OPS-9: refused — ${LINE}`)
   })
 
   test('/delegation plan drop prints the sh block with both quoted paths and leaves the file; after the move the card is written and the plan is not listed', O, async ($, on) => {
