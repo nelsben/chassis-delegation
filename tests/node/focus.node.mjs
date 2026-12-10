@@ -117,4 +117,16 @@ describe('MOD-620: focus line', () => {
     expect(b.length <= 40).toBe(true)
     expect(b).toContain('- focus: #1 x')
   })
+  test('MOD-624: composeSection puts lead directly after the focus line, or after the posture lines, and keeps it', async () => {
+    const { composeSection, emptySnapshot } = await import('../../hooks/lib/compaction.ts')
+    const s = { ...emptySnapshot(), focus: '- focus: #1 x', lead: '- lead: record' }
+    const a = composeSection(s, ['- p1']).text.split('\n')
+    expect(a.slice(1, 4)).toEqual(['- p1', '- focus: #1 x', '- lead: record'])
+    const b = composeSection({ ...s, focus: undefined }, ['- p1', '- p2']).text.split('\n')
+    expect(b.slice(1, 4)).toEqual(['- p1', '- p2', '- lead: record'])
+    const many = { ...s, running: Array.from({ length: 60 }, (_, i) => ({ task: 'T-' + i, tier: 'standard', agentId: 'a' + i })) }
+    const c = composeSection(many, ['- p1']).text.split('\n')
+    expect(c.length <= 40).toBe(true)
+    expect(c).toContain('- lead: record')
+  })
 })

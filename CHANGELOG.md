@@ -8,6 +8,7 @@
 - **Brain dollars per turn in the scorecard.** `node bin/evidence.mjs --scorecard` prints, for each model and effort the main assistant ran on, its dollars, its turns and dollars per turn. `--from` and `--to` limit it to a window. (MOD-618, #947)
 - **A focus epic per session** (where the repo file's `early` list names `planRoutine`). The tree tool with `focus: true`, or `/delegation focus <n>`, makes an epic the session's focus. The main assistant then sees one line each turn: the epic, how many of its stories are done, what is in flight, the open questions and the age of the last update, and the epics other sessions on the machine are on. (MOD-619, MOD-620, #948, #950)
 - **A planning skill and a routine for project work.** The plugin ships a skill, `planning`: how to interview, slice stories, write an acceptance line and write an update. Where `planRoutine` is named, the main assistant's state section also carries a five-step routine for each message: place it, answer it, record the outcome, file new work without starting it, amend the plan or ask for a scope change. (MOD-623, #956)
+- **One reminder to record an outcome** (where `planRoutine` is named). When the person describes work or states a decision and the turn records nothing, the main assistant's next turn carries one line asking it to record the outcome on the focus epic or to say it is not project work. It takes the place of the two reminders about landing an issue there. Each raise and what followed is counted like any other reminder. (MOD-624, #957)
 
 ## 0.9.88 — 2026-12-09
 

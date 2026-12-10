@@ -35,3 +35,20 @@ export function parentNudge(parent: number, issue: number, siblings: readonly { 
   }
   return undefined
 }
+
+const DECISION = /(?<![\w-])(?:decided|decision|agreed|approved|go with|we will|instead of)(?![\w-])/i
+
+/** MOD-624: true for a prompt that states a decision. No minimum length; an issue number does not rule it out. */
+export function statesDecision(text: string): boolean {
+  const t = text.trim()
+  return !t.startsWith('/') && DECISION.test(t)
+}
+
+/** MOD-624: the prompt carries work or a decision. */
+export const outcomeSignal = (text: string): boolean => describesWork(text) || statesDecision(text)
+
+/** MOD-624: the line asking the main assistant to record an outcome. */
+export function outcomeLine(focus?: number): string {
+  if (focus === undefined) return 'lead: pick a focus epic (tree tool, focus: true) and record this there, or say it is not project work'
+  return `lead: record this on #${focus} (decision, discovery or design) or say it is not project work`
+}

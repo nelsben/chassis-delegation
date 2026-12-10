@@ -24,7 +24,7 @@ import { extractPause, heldByBackground, heldByOwnRun, isBackgroundStart, pauseC
 import { bandTree, nudgeBandTree } from './lib/band'
 import { lockHeld, writeWithRetry } from './lib/storewrite'
 import { RELOAD_CAPS, restoreReload, snapshotReload, type ReloadSnapshot } from './lib/reloadstate'
-import { describesWork, nudgeLine, parentNudge } from './lib/landnudge'
+import { describesWork, nudgeLine, outcomeLine, outcomeSignal, parentNudge } from './lib/landnudge'
 import { bashCommits, bashWrites, inTempFolder, emptyBrain, brainCompacted, brainEdit, brainFamily, brainLine, brainSummary, brainTurn, brainWindow, delegateDecision, DELEGATE_DENY, isRestricted, PREMIUM_POSTURE, ROUTINE_POSTURE, toolPath, warnRow, WRITE_TOOLS, brainStamp, type BrainRecord, type BrainFamily, type BrainStamp } from './lib/brain'
 import { paneTree, type PaneTable } from './lib/pane'
 import { attempts as attemptsOf, dashboardText, isActive, liveView, pickScheme, SAMPLE_LIVE_MS, sampleEvery, sampleMoved, sessionRecords, spendSeries, workersUsd as workersUsdOf, type LiveView, type SpendPoint } from './lib/live'
@@ -1243,13 +1243,22 @@ let landPending: { text: string; at: number } | undefined
 /** The nudge lines the band shows: the prompt one, and the parent one a merge finish set. */
 let landLine: string | undefined
 let parentLine: string | undefined
+/** MOD-624 (planRoutine): this turn's prompt carried the signal and nothing has recorded yet; and the outcome line now shown (no dash). */
+let outcomePending = false
+let outcomeShown: string | undefined
 
 /** A land, land_plan, card, dispatch, verdict or merge call was seen: the turn is driving work, so the prompt nudge clears (MOD-210). The parent line is cleared by all but verdict and merge (a merge finish sets it after). */
 async function landSeen($: Host, tool: 'land' | 'land_plan' | 'card' | 'dispatch' | 'verdict' | 'merge') {
   await settleReminders($, { on: 'tool', tool })
-  const had = landLine !== undefined || parentLine !== undefined
+  const recorded = tool === 'land' || tool === 'land_plan' || tool === 'card'
+  const had = landLine !== undefined || parentLine !== undefined || (recorded && outcomeShown !== undefined)
   landPending = undefined
   landLine = undefined
+  if (recorded) {
+    outcomePending = false
+    outcomeShown = undefined
+    snapChanged()
+  }
   if (tool !== 'verdict' && tool !== 'merge') parentLine = undefined
   if (had) redraw($)
 }
@@ -3470,6 +3479,7 @@ async function snapshot($: Host, opts: { retire?: boolean } = {}): Promise<State
     const open = openProposals(latest.proposals, latest.statuses)
     if (open > 0) s.proposalsOpen = open
   }
+  if (outcomeShown !== undefined) s.lead = `- ${outcomeShown}`
   // MOD-620 (#950): the focus line, behind planRoutine
   try {
     const line = await focusSnapshotLine($, sid, live.workers, t)
@@ -4576,7 +4586,7 @@ async function finishRecord($: Host, o: { root: string; session: string; cards: 
     }
   }
   // MOD-201: a finish that leaves an ancestor with open sub-issues sets the lead (MOD-286: the first one left open); one that closes them all sets none
-  if (cardIssue !== undefined && cardParent !== undefined) {
+  if (cardIssue !== undefined && cardParent !== undefined && !earlyOn(cfg, 'planRoutine')) {
     const left = parentNudge(cardParent, cardIssue, siblings, above)
     await settleReminders($, { on: 'lineSet', name: 'parentNudge' })
     parentLine = left ? nudgeLine('parent', left) : undefined
@@ -11538,6 +11548,25 @@ export const register: Register = (on, opts) => {
         await raiseReminder($, 'landNudge')
         redraw($)
       }
+      // MOD-624: the outcome line, after the turn-end settle so the turn that raised it never settles it
+      if (outcomeShown !== undefined || outcomePending) {
+        const was = outcomeShown !== undefined
+        outcomeShown = undefined
+        if (outcomePending) {
+          outcomePending = false
+          let n: number | undefined
+          try {
+            const sid = await sessionIdOf($)
+            n = sid === '' ? undefined : ownFocus(await focusRead($, await rootKey($)), sid, await now($))?.issue
+          } catch {
+            n = undefined
+          }
+          outcomeShown = outcomeLine(n)
+          await raiseReminder($, 'recordOutcome')
+        }
+        snapChanged()
+        if (was || outcomeShown !== undefined) redraw($)
+      }
       await freshSessionGuard($)
       reminderClosed = true
       // GH-113: the brain's own turn, priced apart from the workers'
@@ -11618,7 +11647,9 @@ export const register: Register = (on, opts) => {
       await settleReminders($, { on: 'prompt' })
       const had = landLine !== undefined
       landLine = undefined
-      landPending = describesWork(e.text) ? { text: e.text.slice(0, 80), at: await now($) } : undefined
+      await loadRepoConfig($)
+      if (earlyOn(cfg, 'planRoutine')) outcomePending = outcomeSignal(e.text)
+      else landPending = describesWork(e.text) ? { text: e.text.slice(0, 80), at: await now($) } : undefined
       if (had) redraw($)
     }
     return next(e)
@@ -11927,7 +11958,7 @@ export const register: Register = (on, opts) => {
     try {
       const view = cfg.dashboardBand ? (await liveModel($)).view : undefined
       const live = view && isActive(view) ? view : undefined
-      const nudge = landLine ?? parentLine
+      const nudge = outcomeShown ?? landLine ?? parentLine
       if (!live && !nudge) return next(e)
       const p = { surface: e.surface, t: $.ui.resolve(e) } as PaneTable
       const scheme = pickScheme(e)

@@ -29,6 +29,8 @@ export type StateSnapshot = {
   waiting?: string
   /** MOD-620 (#950): the finished focus line (planRoutine); printed after the posture lines, counted in the reserve. */
   focus?: string
+  /** MOD-624: the outcome line (planRoutine); printed directly after the focus line, counted in the reserve. */
+  lead?: string
   debrief?: { at: number; agentId?: string; path?: string; finishedAt?: number }
   /** PRs the workers' reports named. */
   prs: string[]
@@ -160,7 +162,9 @@ export function composeSection(s: StateSnapshot, posture: readonly string[] = []
   // MOD-31: while a post-findings question waits, one more posture line
   const lines0 = s.postAsk ? [...acting, askPosture(s.postAsk.count, s.postAsk.repo)] : acting
   // MOD-620: the focus line is the last posture line
-  const lines = s.focus ? [...lines0, s.focus] : lines0
+  const lines1 = s.focus ? [...lines0, s.focus] : lines0
+  // MOD-624: the outcome line follows the focus line
+  const lines = s.lead ? [...lines1, s.lead] : lines1
   const quiet = isEmptyState(s) && (s.proposalsOpen ?? 0) === 0
   if (quiet && lines.length === 0) return undefined
   const body = quiet && s.recent.length === 0 ? [HEADER, '- nothing running, nothing owed.'] : renderState(s, lines.length)
