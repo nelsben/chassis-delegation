@@ -110,3 +110,10 @@ describe('MOD-329: tree shows blocked cards', () => {
     expect(out.includes('blocked')).toBe(false)
   })
 })
+
+describe('MOD-632: a card blocked by a plan', () => {
+  test('a card whose blocked_by came from the plan is released when its blocker merges', async () => {
+    const { releasePlan } = await import('../../hooks/lib/blocked.ts')
+    expect(releasePlan('OPS-9', [card('OPS-9', { status: 'merged' }), blocked('OPS-2', ['OPS-9'])], new Set())).toEqual([{ id: 'OPS-2', action: 'release' }])
+  })
+})

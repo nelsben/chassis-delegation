@@ -4,6 +4,7 @@
 
 ### Added
 
+- **A plan's order reaches its cards.** A card cut for a plan item that has an `after` list is written blocked on the cards of the items it waits for, and is released when they merge. (MOD-632, #974)
 - **`/delegation plan <a sentence>`** prints where the plan file goes and the steps of planning; with no sentence it lists the plan files and where each stands. With `planRoutine`, the state section shows the newest three open plans. (MOD-628, #965)
 - **Version 2 plan files.** A plan file that says `"version": 2` may give an item a `key`, an epic or feature an `outcome` and an `out_of_scope` list, an epic, feature or story a list of `acceptance` lines that each name a check, a task its `checks`, and a story or task an `after` list. The file may also hold the `decisions` made and the `open_questions`. Version 1 files are read as before. (MOD-625, #960)
 - **The entry tool, reading.** `entry` with `list: true` prints the entries recorded on an issue: comments whose first line is `Decision ·`, `Discovery ·`, `Design ·`, `Question ·`, `Scope change ·`, `Update ·` or `Link ·`, written by someone with write access to the repo. One read form is added to the list of gh commands the mod may run: an issue's number, state and comments. (MOD-617, #945)

@@ -236,6 +236,7 @@ import { cardsComment, childrenComment, doneComment, epicLines, epicsOf, isReope
 import { TREE_IMPORT_TOOL, countsLine, parseTreeImportArgs, parseTreeImportTool, parseTreePlan, flatten, planFileOf, rateLimited, setApprovedAt, setIssueAt, TREE_BATCH_DEFAULT, treeCounts, treeLines, type TreeNode } from './lib/landtree'
 import { doneBeforeFiling, withClosedLine, doneTasks, freeName, issueLineOf, issueUrlOf, planKey, subIssuesOf, withoutIssueLine, LAND_TOOL, landedBody, openCards, parentHint, parseLandArgs, parseLandTool, parseProject, type LandArgs, type LandCard } from './lib/land'
 import { suggest as suggestPair, suggestionLine, wouldApplyOf } from './lib/adaptive'
+import { planWaits, type PlanWait } from './lib/planorder'
 import { cachedState, rememberState, landedTail, matchPlanned, openCandidates, MATCH_POOL, type StateCache, plannedFromLanded, plannedFromPlan, suggestionLine as plannedLine, type Planned, issueLinkCheck } from './lib/issuematch'
 import { choiceLine, cleanReason, historyLine, pairHistory, reasonsCut, type ClassOf } from './lib/choice'
 import { classOfCardText } from './lib/classof'
@@ -6919,7 +6920,7 @@ async function takeEngineTurn($: Host, label: string, progressKey?: string, maxW
 /** MOD-525: the three helpers of this file that the listing code in ./lib/outside calls, bound to `$` and passed as one parameter. */
 const outsideDeps = ($: Host): OutsideDeps => ({ cardRepo: repo => cardRepo($, repo), sessionRootOf: () => sessionRootOf($), storeSet: (key, value) => storeSet($, key, value) })
 /** MOD-607: the helpers hooks/lib/cardrun.ts calls, bound to this call's engine interface; `cfg` and `hostPlatform` are read when called. */
-const cardDeps = ($: Host): CardDeps => ({ run: (argv, init) => run($, argv, init), loadRepoConfig: () => loadRepoConfig($), sessionIdOf: () => sessionIdOf($), ledgerAt: root => ledgerAt($, root), indexedCards: dir => indexedCards($, dir), plannedFor: (root, scope, dirs) => plannedFor($, root, scope, dirs), planHold: (root, scope) => planHoldOf($, root, scope), storeSet: (key, value) => storeSet($, key, value), cardRepo: repo => cardRepo($, repo), seatLine: action => seatLine($, action), runDispatch: parsed => runDispatch($, parsed), classOfFor: (root, rows) => classOfFor($, root, rows), choiceLines: (rows, c) => choiceLines(rows, c), cfg: () => cfg, hostPlatform: () => hostPlatform })
+const cardDeps = ($: Host): CardDeps => ({ run: (argv, init) => run($, argv, init), loadRepoConfig: () => loadRepoConfig($), sessionIdOf: () => sessionIdOf($), ledgerAt: root => ledgerAt($, root), indexedCards: dir => indexedCards($, dir), plannedFor: (root, scope, dirs) => plannedFor($, root, scope, dirs), planWaits: (root, issue) => planWaitsOf($, root, issue), planHold: (root, scope) => planHoldOf($, root, scope), storeSet: (key, value) => storeSet($, key, value), cardRepo: repo => cardRepo($, repo), seatLine: action => seatLine($, action), runDispatch: parsed => runDispatch($, parsed), classOfFor: (root, rows) => classOfFor($, root, rows), choiceLines: (rows, c) => choiceLines(rows, c), cfg: () => cfg, hostPlatform: () => hostPlatform })
 /** MOD-606: the helpers hooks/lib/postfindings.ts calls, bound to this call's engine interface; `cfg` is read when it is called, never copied. */
 const postDeps = ($: Host): PostDeps => ({ run: (argv, init) => run($, argv, init), loadRepoConfig: () => loadRepoConfig($), redactRules: () => redactRules($), sessionIdOf: () => sessionIdOf($), recordDebrief: (sid, home) => recordDebrief($, sid, home), namesIn: (folder, ext) => namesIn($, folder, ext), harnessMine: (folder, names, sid, home) => harnessMine($, folder, names, sid, home), cfg: () => cfg })
 /** MOD-608: the helpers hooks/lib/retireprobe.ts calls, bound to this call's engine interface. */
@@ -9911,6 +9912,48 @@ async function runSetup($: Host, viaTool = false, pathIn?: string, scaffold = fa
  * summary and header, and `dispatch: true` dispatches each lane in order (the
  * lanes that hold one resource then run one at a time, the queue seeing to it).
  */
+/** MOD-632: the state of one issue, from the ten-minute cache or one `gh issue view`; undefined when the read failed (a failed read is never kept). Sets landRepo, as the allowlist needs. */
+async function issueStateOf($: Host, root: string, ownerRepo: string, n: number, at: number): Promise<string | undefined> {
+  landRepo = ownerRepo // MOD-339: the allowlist passes the issue view only with landRepo set, as the tree and land paths do
+  const hit = cachedState(issueStates, ownerRepo, n, at)
+  if (hit !== undefined) return hit
+  const r = await run($, ['gh', 'issue', 'view', String(n), '--repo', ownerRepo, '--json', 'number,title,state,labels,body,subIssues'], { cwd: root, timeoutMs: 15000 })
+  if (!r.ok || r.exitCode !== 0) return undefined
+  try {
+    const state = (JSON.parse(r.stdout) as { state?: unknown } | null)?.state
+    if (typeof state === 'string') {
+      rememberState(issueStates, ownerRepo, n, state, at)
+      return state
+    }
+  } catch {
+    // not JSON: the candidate is kept
+  }
+  return undefined
+}
+
+/** MOD-632: what the plan files say the card for `issue` waits on, each wait with whether its issue is closed (a failed read, or no origin, counts as open). */
+async function planWaitsOf($: Host, root: string, issue: number): Promise<{ file: string; title: string; waits: (PlanWait & { closed: boolean })[]; notes: string[] } | undefined> {
+  const dir = `${root}/.delegation/plans`
+  let entries: Awaited<ReturnType<Host['fs']['list']>>
+  try {
+    entries = await $.fs.list(dir)
+  } catch {
+    return undefined
+  }
+  const plans: { file: string; source: string }[] = []
+  for (const e of entries.filter(x => x.kind === 'file' && x.name.endsWith('.json')).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+    const source = await readText($, `${dir}/${e.name}`)
+    if (source !== undefined) plans.push({ file: `.delegation/plans/${e.name}`, source })
+  }
+  const r = planWaits(plans, issue)
+  if (r === undefined) return undefined
+  const ownerRepo = r.waits.some(w => w.issue !== undefined) ? ownerRepoOf(gitConfigValue((await readText($, `${root}/.git/config`)) ?? '', 'remote "origin"', 'url') ?? '') : undefined
+  const at = await now($)
+  const waits: (PlanWait & { closed: boolean })[] = []
+  for (const w of r.waits) waits.push({ ...w, closed: w.issue !== undefined && ownerRepo ? (await issueStateOf($, root, ownerRepo, w.issue, at)) === 'CLOSED' : false })
+  return { ...r, waits }
+}
+
 /**
  * MOD-287: the planned tasks a card with this scope is matched against: the landed files and plan files the mod filed, less any
  * issue a card or a ledger row already names. Empty when the scope is empty. MOD-339: a candidate whose
@@ -9960,25 +10003,10 @@ async function plannedFor($: Host, root: string, scope: readonly string[], cardD
   const states = new Map<number, string>()
   const ownerRepo = ownerRepoOf(gitConfigValue((await readText($, `${root}/.git/config`)) ?? '', 'remote "origin"', 'url') ?? '')
   if (ownerRepo) {
-    landRepo = ownerRepo // MOD-339: the allowlist passes the issue view only with landRepo set, as the tree and land paths do
     const at = await now($) // MOD-350: a state read inside ten minutes is not read again; a failed read is never kept
     for (const c of pool) {
-      const hit = cachedState(issueStates, ownerRepo, c.number, at)
-      if (hit !== undefined) {
-        states.set(c.number, hit)
-        continue
-      }
-      const r = await run($, ['gh', 'issue', 'view', String(c.number), '--repo', ownerRepo, '--json', 'number,title,state,labels,body,subIssues'], { cwd: root, timeoutMs: 15000 })
-      if (!r.ok || r.exitCode !== 0) continue
-      try {
-        const state = (JSON.parse(r.stdout) as { state?: unknown } | null)?.state
-        if (typeof state === 'string') {
-          states.set(c.number, state)
-          rememberState(issueStates, ownerRepo, c.number, state, at)
-        }
-      } catch {
-        // not JSON: the candidate is kept
-      }
+      const state = await issueStateOf($, root, ownerRepo, c.number, at)
+      if (state !== undefined) states.set(c.number, state)
     }
   }
   return openCandidates(pool, states)
