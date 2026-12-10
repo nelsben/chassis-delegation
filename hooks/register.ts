@@ -19,6 +19,7 @@ import { addDrive, callKind, driveCall, driveLines, driveOutput, driveSpeaks, dr
 import { askedField, askSpawn, reportAskText, reportEndFollowed, REPORT_ASKED_NOTE } from './lib/reportask'
 import { earlyOn } from './lib/early'
 import { planCheckLines, planProblems } from './lib/plancheck'
+import { planLines, planList, planSlug, planStart, planState, type PlanState } from './lib/planstate'
 import { parseSetupArgs, repoRules, rulesOfText, type Rules } from './lib/rules'
 import { endedNote, endedOf, interruptCapNext, interruptedText, interruptKey, interruptQuiet, INTERRUPT_NEXT, INTERRUPT_REASON } from './lib/turnend'
 import { extractPause, heldByBackground, heldByOwnRun, isBackgroundStart, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
@@ -26,7 +27,7 @@ import { bandTree, nudgeBandTree } from './lib/band'
 import { lockHeld, writeWithRetry } from './lib/storewrite'
 import { RELOAD_CAPS, restoreReload, snapshotReload, type ReloadSnapshot } from './lib/reloadstate'
 import { describesWork, nudgeLine, outcomeLine, outcomeSignal, parentNudge } from './lib/landnudge'
-import { bashCommits, bashWrites, inTempFolder, emptyBrain, brainCompacted, brainEdit, brainFamily, brainLine, brainSummary, brainTurn, brainWindow, delegateDecision, DELEGATE_DENY, isRestricted, PREMIUM_POSTURE, ROUTINE_POSTURE, toolPath, warnRow, WRITE_TOOLS, brainStamp, type BrainRecord, type BrainFamily, type BrainStamp } from './lib/brain'
+import { bashCommits, bashWrites, inTempFolder, emptyBrain, brainCompacted, brainEdit, brainFamily, brainLine, brainSummary, brainTurn, brainWindow, delegateDecision, DELEGATE_DENY, isRestricted, PREMIUM_POSTURE, PLAN_FIRST_POSTURE, ROUTINE_POSTURE, toolPath, warnRow, WRITE_TOOLS, brainStamp, type BrainRecord, type BrainFamily, type BrainStamp } from './lib/brain'
 import { paneTree, type PaneTable } from './lib/pane'
 import { attempts as attemptsOf, dashboardText, isActive, liveView, pickScheme, SAMPLE_LIVE_MS, sampleEvery, sampleMoved, sessionRecords, spendSeries, workersUsd as workersUsdOf, type LiveView, type SpendPoint } from './lib/live'
 import { metricsFromRecords } from './lib/metrics'
@@ -3488,6 +3489,9 @@ async function snapshot($: Host, opts: { retire?: boolean } = {}): Promise<State
   } catch (err) {
     debug($, `focus line failed: ${String(err)}`)
   }
+  // MOD-628: the open plans, behind planRoutine
+  const plans = await planSnapshotLines($)
+  if (plans.length > 0) s.plans = plans
   return s
 }
 
@@ -6037,6 +6041,46 @@ async function planWith($: Host, parsedIn: ReturnType<typeof parsePlan>): Promis
  * with the land shapes, writes each issue number back into the file after its create (the file is the manifest a re-run reads
  * first), stops after 20 creates, and paces creates at least 1 s apart.
  */
+/** MOD-628: the checks this repo has: its gate map ids and `person`. The plan check and the plan states both use them. */
+const knownChecks = (): string[] => [...Object.keys(cfg.gateMap).filter(k => !k.startsWith('_')), 'person']
+
+/** MOD-628: the newest 20 plan files of `<root>/.delegation/plans`, each with its state; a file that is not a version 2 plan file is left out. A missing folder is no plans. */
+async function planFolder($: Host, root: string): Promise<{ file: string; mtimeMs: number; state: PlanState }[]> {
+  const dir = `${root}/.delegation/plans`
+  let entries: Awaited<ReturnType<Host['fs']['list']>>
+  try {
+    entries = await $.fs.list(dir)
+  } catch {
+    return []
+  }
+  const out: { file: string; mtimeMs: number; state: PlanState }[] = []
+  for (const e of entries.filter(x => x.kind === 'file' && x.name.endsWith('.json')).sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, 20)) {
+    const text = await readText($, `${dir}/${e.name}`)
+    if (text === undefined) continue
+    const state = planState(text, knownChecks(), () => [], repoRules(cfg))
+    if (state !== undefined) out.push({ file: e.name, mtimeMs: e.mtimeMs, state })
+  }
+  return out
+}
+
+/** MOD-628: the plan lines of the state section, read from the folder at most once in PLAN_READ_MS for one root. A read that throws gives no lines and is tried again after the same wait. */
+const PLAN_READ_MS = 60_000
+let planRead: { at: number; root: string; lines: string[] } | undefined
+async function planSnapshotLines($: Host): Promise<string[]> {
+  if (!earlyOn(cfg, 'planRoutine')) return []
+  const root = await rootKey($)
+  const t = await now($)
+  if (planRead !== undefined && planRead.root === root && t - planRead.at < PLAN_READ_MS) return planRead.lines
+  let lines: string[] = []
+  try {
+    lines = planLines(await planFolder($, root))
+  } catch (err) {
+    debug($, `plan lines failed: ${String(err)}`)
+  }
+  planRead = { at: t, root, lines }
+  return lines
+}
+
 async function treeImportWith($: Host, a: ReturnType<typeof parseTreeImportArgs>): Promise<string> {
   if ('error' in a) return a.error
   await loadRepoConfig($)
@@ -6060,7 +6104,7 @@ async function treeImportWith($: Host, a: ReturnType<typeof parseTreeImportArgs>
   let planFails = 0
   if (plan.version === 2) {
     const setting = repoRules(cfg)
-    const problems = planProblems(plan, [...Object.keys(cfg.gateMap).filter(k => !k.startsWith('_')), 'person'], () => [])
+    const problems = planProblems(plan, knownChecks(), () => [])
     preview.push(...planCheckLines(plan, problems, setting))
     if (setting === 'strict') planFails = problems.length
   }
@@ -11880,6 +11924,18 @@ export const register: Register = (on, opts) => {
       if (/^\d+$/.test(word)) return { text: await focusWith($, { issue: Number(word), focus: true }) }
       return { text: 'usage: /delegation focus [<n>|none]' }
     }
+    if (arg === 'plan' || arg.startsWith('plan ')) {
+      await loadRepoConfig($)
+      const root = await rootKey($)
+      const sentence = arg.slice('plan'.length).trim()
+      const plans = await planFolder($, root)
+      if (sentence === '') return { text: planList(plans).join('\n') }
+      const slug = planSlug(sentence)
+      const file = `${slug}.json`
+      const listed = plans.find(p => p.file === file)
+      const already = listed?.state.text ?? ((await exists($, `${root}/.delegation/plans/${file}`)) ? 'not a version 2 plan file' : undefined)
+      return { text: planStart(slug, already).join('\n') }
+    }
     if (arg === 'tree import' || arg.startsWith('tree import ')) return { text: await treeImportWith($, parseTreeImportArgs(arg.slice('tree import'.length))) }
     if (arg === 'tree reconcile' || arg.startsWith('tree reconcile ')) return { text: await reconcileWith($, parseReconcileArgs(arg.slice('tree reconcile'.length))) }
     if (arg === 'tree' || arg.startsWith('tree ')) return { text: await treeWith($, arg.slice('tree'.length).trim()) }
@@ -11934,7 +11990,7 @@ export const register: Register = (on, opts) => {
       return { text: [`This screen does not show a mod's panes (${why}), so here is the dashboard as text. In Claude Code in a terminal, /delegation dashboard opens it as a live pane.`, '', dashboardText(view), ...driveLines(await readDrive($))].join('\n') }
     }
     if (arg === '' || arg === 'status') return { text: await statusReport($) }
-    return { text: 'usage: /delegation [setup [--scaffold] [--strict|--loose]|update|debrief|debrief ingest <note.md>|dashboard|work [refresh|text]|land <type> <title>|tree <n>|tree import <file>|focus [<n>|none]|lesson <domain> [text|--pending|--approve <n>|--reject <n>]|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish]]' }
+    return { text: 'usage: /delegation [setup [--scaffold] [--strict|--loose]|update|debrief|debrief ingest <note.md>|dashboard|work [refresh|text]|land <type> <title>|tree <n>|tree import <file>|focus [<n>|none]|plan [<a sentence>]|lesson <domain> [text|--pending|--approve <n>|--reject <n>]|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish]]' }
   })
   on('tool.call', { tool: 'mcp__chassis-delegation__card' as never }, async ($, e) => (await landSeen($, 'card'), { result: await runCard($, e as unknown as Record<string, unknown>) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__verdict' as never }, async ($, e) => (await landSeen($, 'verdict'), { result: await runVerdictSafe($, e as unknown as Record<string, unknown>) }))
@@ -12083,7 +12139,7 @@ export const register: Register = (on, opts) => {
     try {
       // MOD-367: one brainSeat answer for the premium posture and the advisor line, which closes the posture for every brain
       const family = await brainSeat($, e.model)
-      const posture = [...(cfg.delegateOnly !== 'off' && family === 'fable' ? PREMIUM_POSTURE : []), brainAdvisorLine(family), ...(earlyOn(cfg, 'planRoutine') ? ROUTINE_POSTURE : [])]
+      const posture = [...(cfg.delegateOnly !== 'off' && family === 'fable' ? PREMIUM_POSTURE : []), brainAdvisorLine(family), ...(earlyOn(cfg, 'planRoutine') ? [...ROUTINE_POSTURE, ...(repoRules(cfg) === 'strict' ? [PLAN_FIRST_POSTURE] : [])] : [])]
       section = composeSection(await composeSnapshot($), posture, !cfg.wakeOnVerdict)
     } catch (err) {
       debug($, `delegation state section not built: ${String(err)}`)

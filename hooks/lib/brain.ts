@@ -219,6 +219,9 @@ export const ROUTINE_POSTURE: readonly string[] = [
   'Record outcomes, not conversation. A question that was answered and changed nothing gets no entry.',
 ]
 
+/** MOD-628: the plan-first line, shown after the two routine lines in a strict repo where the early list names planRoutine. */
+export const PLAN_FIRST_POSTURE = 'A request larger than one task, with no epic, is planned first: write a plan file and check it before any card.'
+
 export const WRITE_TOOLS: readonly string[] = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
 
 /** Families delegateOnly restricts: the frontier and the premium. A Sonnet or Haiku brain is never restricted. */

@@ -129,4 +129,19 @@ describe('MOD-620: focus line', () => {
     expect(c.length <= 40).toBe(true)
     expect(c).toContain('- lead: record')
   })
+  test('MOD-628: composeSection puts plans after the lead, else after the focus line, else last among the posture lines, and keeps them', async () => {
+    const { composeSection, emptySnapshot } = await import('../../hooks/lib/compaction.ts')
+    const plans = ['- plan: a.json \u00b7 not checked', '- plan: b.json \u00b7 filed']
+    const s = { ...emptySnapshot(), focus: '- focus: #1 x', lead: '- lead: record', plans }
+    const a = composeSection(s, ['- p1']).text.split('\n')
+    expect(a.slice(1, 6)).toEqual(['- p1', '- focus: #1 x', '- lead: record', ...plans])
+    const b = composeSection({ ...s, lead: undefined }, ['- p1']).text.split('\n')
+    expect(b.slice(1, 5)).toEqual(['- p1', '- focus: #1 x', ...plans])
+    const c = composeSection({ ...s, lead: undefined, focus: undefined }, ['- p1', '- p2']).text.split('\n')
+    expect(c.slice(1, 5)).toEqual(['- p1', '- p2', ...plans])
+    const many = { ...s, running: Array.from({ length: 60 }, (_, i) => ({ task: 'T-' + i, tier: 'standard', agentId: 'a' + i })) }
+    const d = composeSection(many, ['- p1']).text.split('\n')
+    expect(d.length <= 40).toBe(true)
+    for (const p of plans) expect(d).toContain(p)
+  })
 })
