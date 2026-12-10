@@ -205,145 +205,8 @@ describe('MOD-200: land --supersedes', () => {
   })
 })
 
-describe('MOD-193: land_plan', () => {
-  const planTool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land_plan', ...input } as never)
-  const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
-  const repoFile = (project?: string) => ({ [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], cardDir: 'docs/cards', ...(project ? { project } : {}) }) })
-  const fake = (failAt?: number) => {
-    let n = 49
-    let creates = 0
-    return async (argv: string[]) => {
-      if (argv[0] !== 'gh') return undefined
-      if (argv[2] !== 'create') return { exitCode: 0, stdout: '' }
-      creates++
-      if (creates === failAt) return { exitCode: 1, stdout: '', stderr: 'boom: rate limited' }
-      n++
-      return { exitCode: 0, stdout: `https://github.com/o/r/issues/${n}\n` }
-    }
-  }
-  const plan = (over: Record<string, unknown> = {}) => ({
-    feature: { title: 'Export rework', paths: ['src/export/**'] },
-    tasks: [
-      { title: 'Fix header', paths: ['src/export/a.ts'] },
-      { title: 'Fix footer', type: 'bug', paths: ['src/export/b.ts'] },
-    ],
-    ...over,
-  })
-  const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh')
-
-  test('MOD-244: a second call with no card changed reads no card; a changed card is read again', async ($, on) => {
-    const w = world(on, { files: { ...files(), ...repoFile('o/1'), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: fake() })
-    for (const n of ['MOD-1-a.md', 'MOD-2-b.md', 'MOD-3-c.md']) w.mtimes.set(`${CARDS}/${n}`, 1000)
-    await $.session.start(sessionStart)
-    const cardReads = () => w.reads.filter(p => p.startsWith(`${CARDS}/`)).length
-    await planTool($, plan())
-    expect(cardReads()).toBeGreaterThan(0)
-    const before = cardReads()
-    await planTool($, plan())
-    expect(cardReads()).toBe(before)
-    w.mtimes.set(`${CARDS}/MOD-3-c.md`, 2000)
-    await planTool($, plan())
-    expect(cardReads()).toBe(before + 1)
-  })
-
-  test('without confirm: bodies written, no gh, the tree shown', async ($, on) => {
-    const w = world(on, { files: { ...files(), ...repoFile('o/1'), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: fake() })
-    await $.session.start(sessionStart)
-    const out = text(await planTool($, plan()))
-    expect(gh(w)).toEqual([])
-    expect(w.files.get(`${LANDED}/export-rework.md`) ?? '').toContain('```scope\nsrc/export/**\n```')
-    expect(w.files.get(`${LANDED}/fix-header.md`) ?? '').toContain('```scope\nsrc/export/a.ts\n```')
-    expect(w.files.has(`${LANDED}/fix-footer.md`)).toBe(true)
-    expect(out).toContain('feature: Export rework [src/export/**]')
-    expect(out).toContain('  task: Fix header [src/export/a.ts]')
-    expect(out).toContain('nothing filed: call land_plan again with confirm: true once the person says yes')
-  })
-
-  test('with confirm: feature first, tasks under it, then item-add per issue', async ($, on) => {
-    const w = world(on, { files: { ...files(), ...repoFile('o/1'), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: fake() })
-    await $.session.start(sessionStart)
-    await planTool($, plan())
-    const out = text(await planTool($, plan({ confirm: true })))
-    const u = (n: number) => `https://github.com/o/r/issues/${n}`
-    expect(gh(w)).toEqual([
-      ['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'Export rework', '--label', 'type:feature', '--body-file', `${LANDED}/export-rework.md`],
-      ['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'Fix header', '--label', 'type:task', '--parent', '50', '--body-file', `${LANDED}/fix-header.md`],
-      ['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'Fix footer', '--label', 'type:bug', '--parent', '50', '--body-file', `${LANDED}/fix-footer.md`],
-      ['gh', 'project', 'item-add', '1', '--owner', 'o', '--url', u(50)],
-      ['gh', 'project', 'item-add', '1', '--owner', 'o', '--url', u(51)],
-      ['gh', 'project', 'item-add', '1', '--owner', 'o', '--url', u(52)],
-    ])
-    expect([...w.files.keys()].filter(k => k.startsWith(LANDED))).toHaveLength(3)
-    expect(w.files.get(`${LANDED}/export-rework.md`) ?? '').toContain(`issue: #50 ${u(50)}`)
-    expect(out).toContain(`filed #50 ${u(50)} Export rework`)
-    expect(out).toContain(`filed #52 ${u(52)} Fix footer`)
-    expect(out).toContain('added to project o/1')
-    expect(out).toContain('tree: #50 with 2 tasks')
-  })
-
-  test('a task path outside the feature paths refuses before any gh or write', async ($, on) => {
-    const w = world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: fake() })
-    await $.session.start(sessionStart)
-    const out = text(await planTool($, plan({ tasks: [{ title: 'Stray one', paths: ['docs/other.md'] }], confirm: true })))
-    expect(out).toContain('Stray one')
-    expect(out).toContain('docs/other.md')
-    expect(out).toContain('src/export/**')
-    expect(gh(w)).toEqual([])
-    expect([...w.files.keys()].some(k => k.startsWith(LANDED))).toBe(false)
-  })
-
-  test('the second create failing lists #50 and #51, names the failed task and stops', async ($, on) => {
-    const w = world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: fake(3) })
-    await $.session.start(sessionStart)
-    const out = text(await planTool($, plan({ tasks: [{ title: 'T one', paths: ['src/export/a.ts'] }, { title: 'T two', paths: ['src/export/b.ts'] }, { title: 'T three', paths: ['src/export/c.ts'] }], confirm: true })))
-    expect(out).toContain('filed #50')
-    expect(out).toContain('filed #51')
-    expect(out).toContain('not filed: T two')
-    expect(out).toContain('not filed: T three')
-    expect(out).toContain('boom: rate limited')
-    expect(gh(w).filter((a: string[]) => a[2] === 'create')).toHaveLength(3)
-  })
-
-  test('MOD-198: a retry after a failed create reuses the filed feature, files the rest and adds the first call\'s issues to the project', async ($, on) => {
-    let mode: 'fail' | 'ok' = 'fail'
-    let creates = 0
-    let n = 49
-    const run = async (argv: string[]) => {
-      if (argv[0] !== 'gh') return undefined
-      if (argv[2] === 'view') return { exitCode: 0, stdout: JSON.stringify({ number: Number(argv[3]), state: 'OPEN' }) }
-      if (argv[2] !== 'create') return { exitCode: 0, stdout: '' }
-      creates++
-      if (mode === 'fail' && creates === 2) return { exitCode: 1, stdout: '', stderr: 'boom: rate limited' }
-      n++
-      return { exitCode: 0, stdout: `https://github.com/o/r/issues/${n}\n` }
-    }
-    const w = world(on, { files: { ...files(), ...repoFile('o/1'), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run })
-    await $.session.start(sessionStart)
-    const u = (k: number) => `https://github.com/o/r/issues/${k}`
-    const first = text(await planTool($, plan({ confirm: true })))
-    expect(first).toContain('not filed: Fix header')
-    expect(gh(w).filter((a: string[]) => a[1] === 'project')).toEqual([['gh', 'project', 'item-add', '1', '--owner', 'o', '--url', u(50)]])
-    expect(first).toContain('added to project o/1')
-    mode = 'ok'
-    w.runs.length = 0
-    const out = text(await planTool($, plan({ confirm: true })))
-    expect(gh(w).filter((a: string[]) => a[2] === 'create')).toEqual([
-      ['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'Fix header', '--label', 'type:task', '--parent', '50', '--body-file', `${LANDED}/fix-header.md`],
-      ['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'Fix footer', '--label', 'type:bug', '--parent', '50', '--body-file', `${LANDED}/fix-footer.md`],
-    ])
-    expect([...w.files.keys()].filter(k => k.startsWith(LANDED) && /-2\.md$/.test(k))).toEqual([])
-    const lines = out.split('\n')
-    const at = lines.indexOf(`already filed #50 ${u(50)} Export rework`)
-    expect(at).toBeGreaterThan(-1)
-    expect(lines[at + 1]).toBe(`filed #51 ${u(51)} Fix header`)
-    expect(lines[at + 2]).toBe(`filed #52 ${u(52)} Fix footer`)
-    expect(out).toContain('tree: #50 with 2 tasks')
-  })
-})
-
 describe('MOD-204: land hardening', () => {
   const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
-  const planTool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land_plan', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
   const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh')
 
@@ -357,15 +220,6 @@ describe('MOD-204: land hardening', () => {
     expect(create[create.indexOf('--title') + 1].includes('Globex')).toBe(false)
     expect(create[create.indexOf('--title') + 1]).toContain('export drops a row')
     expect([...w.files.keys()].some(k => k.toLowerCase().includes('globex'))).toBe(false)
-  })
-
-  test('a land_plan title holding a redact-list word is redacted before gh', { options: { redact: 'globex' } }, async ($, on) => {
-    const w = world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: async argv => (argv[0] === 'gh' ? { exitCode: 0, stdout: 'https://github.com/o/r/issues/50\n' } : undefined) })
-    await $.session.start(sessionStart)
-    await planTool($, { feature: { title: 'Globex rework', paths: ['src/export/**'] }, tasks: [{ title: 'Fix header', paths: ['src/export/a.ts'] }], confirm: true })
-    const titles = gh(w).filter((a: string[]) => a[2] === 'create').map((a: string[]) => a[a.indexOf('--title') + 1])
-    expect(titles.length).toBe(2)
-    expect(titles.some((t: string) => t.includes('Globex'))).toBe(false)
   })
 
   test('the body lists only the open cards whose scope holds a path, and no section without a path', async ($, on) => {
@@ -385,7 +239,23 @@ describe('MOD-204: land hardening', () => {
     }
   })
 
-  test('MOD-259: the overlap list of a landed plan leaves out a parked card and a merged card, and keeps an open one', async ($, on) => {
+  test('MOD-244: a second call with no card changed reads no card; a changed card is read again', async ($, on) => {
+    const w = world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs() })
+    for (const n of ['MOD-1-a.md', 'MOD-2-b.md', 'MOD-3-c.md']) w.mtimes.set(`${CARDS}/${n}`, 1000)
+    await $.session.start(sessionStart)
+    const cardReads = () => w.reads.filter(p => p.startsWith(`${CARDS}/`)).length
+    const call = (title: string) => tool($, { type: 'bug', title, paths: ['src/export/a.ts'], dryRun: true })
+    await call('First')
+    expect(cardReads()).toBeGreaterThan(0)
+    const before = cardReads()
+    await call('Second')
+    expect(cardReads()).toBe(before)
+    w.mtimes.set(`${CARDS}/MOD-3-c.md`, 2000)
+    await call('Third')
+    expect(cardReads()).toBe(before + 1)
+  })
+
+  test('MOD-259: the overlap list of a landed issue leaves out a parked card and a merged card, and keeps an open one', async ($, on) => {
     const CARD_FILES = {
       [`${CARDS}/MOD-1-a.md`]: card('MOD-1', 'queued', 'src/export/**'),
       [`${CARDS}/MOD-4-d.md`]: card('MOD-4', 'parked', 'src/export/**'),
@@ -393,48 +263,15 @@ describe('MOD-204: land hardening', () => {
     }
     const w = world(on, { files: { ...files(), ...CARD_FILES, ...gitCfg('https://github.com/o/r.git') }, dirs: { [CARDS]: ['MOD-1-a.md', 'MOD-4-d.md', 'MOD-5-e.md'] } })
     await $.session.start(sessionStart)
-    await planTool($, { feature: { title: 'Export rework', paths: ['src/export/**'] }, tasks: [{ title: 'Fix header', paths: ['src/export/a.ts'] }] })
+    await tool($, { type: 'task', title: 'Fix header', paths: ['src/export/a.ts'] })
     const bodies = [...w.files.entries()].filter(([k]) => k.startsWith(LANDED) && k.endsWith('.md')).map(([, v]) => v)
-    expect(bodies.length).toBe(2)
+    expect(bodies.length).toBe(1)
     for (const b of bodies) {
       expect(b).toContain('## Landed from')
       expect(b).toContain('- MOD-1 Card MOD-1')
       expect(b.includes('MOD-4')).toBe(false)
       expect(b.includes('MOD-5')).toBe(false)
     }
-  })
-
-  test('a retry after a partial failure reuses the filed items even when the open cards changed', async ($, on) => {
-    let creates = 0
-    let n = 49
-    let fail = true
-    let views = 0
-    const run = async (argv: string[]) => {
-      if (argv[0] !== 'gh') return undefined
-      if (argv[2] === 'view') {
-        views++
-        return { exitCode: 0, stdout: JSON.stringify({ number: Number(argv[3]), state: 'OPEN', subIssues: [{ number: 51, title: 'Fix header', state: 'OPEN' }] }) }
-      }
-      if (argv[2] !== 'create') return { exitCode: 0, stdout: '' }
-      creates++
-      if (fail && creates === 3) return { exitCode: 1, stdout: '', stderr: 'boom' }
-      n++
-      return { exitCode: 0, stdout: `https://github.com/o/r/issues/${n}\n` }
-    }
-    const w = world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run })
-    await $.session.start(sessionStart)
-    const input = { feature: { title: 'Export rework', paths: ['src/export/**'] }, tasks: [{ title: 'Fix header', paths: ['src/export/a.ts'] }, { title: 'Fix footer', paths: ['src/export/b.ts'] }], confirm: true }
-    await planTool($, input)
-    expect(creates).toBe(3)
-    // between the calls the overlapping card changes its title
-    w.files.set(`${CARDS}/MOD-1-a.md`, card('MOD-1', 'queued', 'src/export/**', 'parent: 9').replace('title: Card MOD-1', 'title: A renamed card'))
-    fail = false
-    const out = text(await planTool($, input))
-    expect(creates).toBe(4)
-    expect(views).toBeGreaterThan(0)
-    expect(out).toContain('already filed #50')
-    expect(out).toContain('already filed #51')
-    expect([...w.files.keys()].filter(k => k.startsWith(LANDED) && /(export-rework|fix-header)-\d\.md$/.test(k))).toEqual([])
   })
 
   test('a closed issue is filed anew', async ($, on) => {
@@ -448,10 +285,10 @@ describe('MOD-204: land hardening', () => {
     }
     const w = world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run })
     await $.session.start(sessionStart)
-    const input = { feature: { title: 'Export rework', paths: ['src/export/**'] }, tasks: [{ title: 'Fix header', paths: ['src/export/a.ts'] }], confirm: true }
-    await planTool($, input)
-    await planTool($, input)
-    expect(gh(w).filter((a: string[]) => a[2] === 'create').length).toBe(4)
+    const input = { type: 'task', title: 'Fix header', paths: ['src/export/a.ts'], confirm: true }
+    await tool($, input)
+    await tool($, input)
+    expect(gh(w).filter((a: string[]) => a[2] === 'create').length).toBe(2)
   })
 })
 
@@ -523,7 +360,6 @@ describe('MOD-588: land shows first', () => {
 
 // MOD-207: land resume is keyed to the plan; preview runs no gh; confirm reuses the preview file.
 describe('MOD-207: land resume keyed to the plan', () => {
-  const planTool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land_plan', ...input } as never)
   const landTool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
   const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh')
@@ -553,71 +389,6 @@ describe('MOD-207: land resume keyed to the plan', () => {
     return { run, issues }
   }
   const setup = (on: any, run: any) => world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run })
-  const planA = (over: Record<string, unknown> = {}) => ({ feature: { title: 'Export rework', paths: ['src/export/**'] }, tasks: [{ title: 'Fix header', paths: ['src/export/a.ts'] }, { title: 'Fix footer', paths: ['src/export/b.ts'] }], confirm: true, ...over })
-
-  test('two plans with different features and a task of the same title: the second files a new task', async ($, on) => {
-    const g = sim()
-    const w = setup(on, g.run)
-    await $.session.start(sessionStart)
-    await planTool($, planA())
-    w.runs.length = 0
-    const out = text(await planTool($, { feature: { title: 'Import rework', paths: ['src/import/**'] }, tasks: [{ title: 'Fix header', paths: ['src/import/a.ts'] }], confirm: true }))
-    expect(creates(w)).toHaveLength(2)
-    expect(creates(w)[1]).toEqual(['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'Fix header', '--label', 'type:task', '--parent', '53', '--body-file', `${LANDED}/fix-header-2.md`])
-    expect(out.includes('already filed')).toBe(false)
-  })
-
-  test('two features with the same title and different paths: the second files a new feature', async ($, on) => {
-    const g = sim()
-    const w = setup(on, g.run)
-    await $.session.start(sessionStart)
-    await planTool($, planA())
-    w.runs.length = 0
-    const out = text(await planTool($, { feature: { title: 'Export rework', paths: ['src/export/sub/**'] }, tasks: [{ title: 'Fix header', paths: ['src/export/sub/a.ts'] }], confirm: true }))
-    expect(creates(w)).toHaveLength(2)
-    expect(creates(w)[0]).toEqual(['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'Export rework', '--label', 'type:feature', '--body-file', `${LANDED}/export-rework-2.md`])
-    expect(out.includes('already filed')).toBe(false)
-    expect(w.files.get(`${LANDED}/export-rework-2.md`) ?? '').toMatch(/^plan: export-rework-[0-9a-f]{8}$/m)
-  })
-
-  test('a partial-failure retry of the same plan reuses its filed items', async ($, on) => {
-    const g = sim({ failCreateAt: 3 })
-    const w = setup(on, g.run)
-    await $.session.start(sessionStart)
-    const first = text(await planTool($, planA()))
-    expect(first).toContain('not filed: Fix footer')
-    w.runs.length = 0
-    const out = text(await planTool($, planA()))
-    expect(out).toContain('already filed #50')
-    expect(out).toContain('already filed #51')
-    expect(creates(w)).toEqual([['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'Fix footer', '--label', 'type:task', '--parent', '50', '--body-file', `${LANDED}/fix-footer.md`]])
-    expect(gh(w).filter((a: string[]) => a[2] === 'view')).toHaveLength(1)
-  })
-
-  test('a land_plan preview runs no gh and says may reuse', async ($, on) => {
-    const g = sim()
-    const w = setup(on, g.run)
-    await $.session.start(sessionStart)
-    await planTool($, planA())
-    w.runs.length = 0
-    const out = text(await planTool($, planA({ confirm: false })))
-    expect(gh(w)).toEqual([])
-    expect(out).toContain('may reuse #50 (checked on confirm)')
-    expect(out).toContain('may reuse #51 (checked on confirm)')
-  })
-
-  test('every landed plan file carries the plan: line before the issue: line', async ($, on) => {
-    const g = sim()
-    const w = setup(on, g.run)
-    await $.session.start(sessionStart)
-    await planTool($, planA())
-    const lines = (w.files.get(`${LANDED}/fix-header.md`) ?? '').trimEnd().split('\n')
-    expect(lines[lines.length - 1]).toMatch(/^issue: #51 /)
-    // MOD-287 / MOD-499: the title, type and parent lines sit between the plan line and the issue line; the plan line still comes before the issue line
-    const at = lines.findIndex(l => /^plan: /.test(l))
-    expect(lines[at]).toMatch(/^plan: export-rework-[0-9a-f]{8}$/)
-    expect(lines.slice(at + 1, -1).every(l => /^(title|type|parent): /.test(l))).toBe(true)
-  })
 
   test('land preview then confirm leaves exactly one landed file and files from it', async ($, on) => {
     const g = sim()
@@ -649,7 +420,6 @@ describe('MOD-207: land resume keyed to the plan', () => {
 
 describe('MOD-218: same-repo land, dotfolders, project precedence', () => {
   const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
-  const planTool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land_plan', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
   const repoFile = (project?: string) => ({ [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], cardDir: 'docs/cards', ...(project ? { project } : {}) }) })
   const run = async (argv: string[]) => (argv[0] === 'gh' ? { exitCode: 0, stdout: argv[2] === 'create' ? 'https://github.com/o/acme-app/issues/42\n' : '' } : undefined)
@@ -665,14 +435,6 @@ describe('MOD-218: same-repo land, dotfolders, project precedence', () => {
     expect(create[create.indexOf('--title') + 1]).toBe('acme-app drops a row')
     const body = w.files.get(`${LANDED}/acme-app-drops-a-row.md`) ?? ''
     expect(body).toContain('config in ~/.globex/x and acme-app, <redacted>')
-  })
-
-  test('land_plan keeps the repo name too', { options: { redact: 'globex' } }, async ($, on) => {
-    const w = world(on, { files: { ...files(), ...origin }, dirs: dirs(), run })
-    await $.session.start(sessionStart)
-    await planTool($, { feature: { title: 'acme-app rework', paths: ['src/export/**'], note: 'see ~/.globex/' }, tasks: [{ title: 'Fix acme-app header', paths: ['src/export/a.ts'] }], confirm: true })
-    const titles = gh(w).filter((a: string[]) => a[2] === 'create').map((a: string[]) => a[a.indexOf('--title') + 1])
-    expect(titles).toEqual(['acme-app rework', 'Fix acme-app header'])
   })
 
   test('a repo-level project beats a user-level one', { options: { project: 'u/9' } }, async ($, on) => {
@@ -716,129 +478,26 @@ describe('MOD-218: same-repo land, dotfolders, project precedence', () => {
     expect(gh(w).some((a: string[]) => a[2] === 'create')).toBe(true)
     expect(adds(w)).toEqual([])
   })
-
-  test('land_plan with project: false adds nothing', async ($, on) => {
-    const w = world(on, { files: { ...files(), ...repoFile('o/1'), ...origin }, dirs: dirs(), run })
-    await $.session.start(sessionStart)
-    await planTool($, { feature: { title: 'Rework', paths: ['src/export/**'] }, tasks: [{ title: 'Fix header', paths: ['src/export/a.ts'] }], confirm: true, project: false })
-    expect(adds(w)).toEqual([])
-  })
 })
 
-describe('MOD-213: land_plan parent and no-path items', () => {
-  const planTool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land_plan', ...input } as never)
+describe('MOD-214: an item filed already done is closed at once with its evidence', () => {
+  const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
   const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh')
-  const creates = (w: any) => gh(w).filter((a: string[]) => a[2] === 'create')
+  const closes = (w: any) => gh(w).filter((a: string[]) => a[2] === 'close')
+  // numbers from 50; gh issue view answers OPEN
   const fake = () => {
     let n = 49
     return async (argv: string[]) => {
       if (argv[0] !== 'gh') return undefined
+      if (argv[2] === 'view') return { exitCode: 0, stdout: JSON.stringify({ number: Number(argv[3]), state: 'OPEN', subIssues: [] }) }
+      if (argv[2] === 'close') return { exitCode: 0, stdout: '' }
       if (argv[2] !== 'create') return { exitCode: 0, stdout: '' }
       n++
       return { exitCode: 0, stdout: `https://github.com/o/r/issues/${n}\n` }
     }
   }
   const setup = (on: any) => world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: fake() })
-  const base = (over: Record<string, unknown> = {}) => ({ feature: { title: 'Export epic', type: 'epic', paths: ['src/export/**'] }, tasks: [{ title: 'Fix header', paths: ['src/export/a.ts'] }], ...over })
-
-  test('a top item with a parent files under it; the preview says under #n and runs no gh', async ($, on) => {
-    const w = setup(on)
-    await $.session.start(sessionStart)
-    const pre = text(await planTool($, base({ feature: { title: 'Export epic', type: 'epic', paths: ['src/export/**'] }, parent: 7 })))
-    expect(pre).toContain('under #7')
-    expect(gh(w)).toEqual([])
-    await planTool($, base({ parent: 7, confirm: true }))
-    expect(creates(w)[0]).toEqual(['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'Export epic', '--label', 'type:epic', '--parent', '7', '--body-file', `${LANDED}/export-epic.md`])
-    expect(creates(w)[1]).toContain('50')
-  })
-
-  test('the same plan under a different parent files a new top issue', async ($, on) => {
-    const w = setup(on)
-    await $.session.start(sessionStart)
-    await planTool($, base({ parent: 7, confirm: true }))
-    w.runs.length = 0
-    await planTool($, base({ parent: 8, confirm: true }))
-    expect(creates(w)).toHaveLength(2)
-    expect(creates(w)[0]).toContain('8')
-    expect(creates(w)[0]).toContain(`${LANDED}/export-epic-2.md`)
-  })
-
-  test('a bad parent is refused', async ($, on) => {
-    const w = setup(on)
-    await $.session.start(sessionStart)
-    expect(text(await planTool($, base({ parent: 0, confirm: true })))).toContain('parent')
-    expect(text(await planTool($, base({ parent: 1.5, confirm: true })))).toContain('parent')
-    expect(gh(w)).toEqual([])
-  })
-
-  test('a story with paths: [] is accepted and its body says scope none; preview shows scope: none', async ($, on) => {
-    const w = setup(on)
-    await $.session.start(sessionStart)
-    const out = text(await planTool($, base({ tasks: [{ title: 'Process story', type: 'story', paths: [] }, { title: 'Left out', type: 'story' }] })))
-    expect(out).toContain('scope: none')
-    const body = w.files.get(`${LANDED}/process-story.md`) ?? ''
-    expect(body).toContain('scope: none')
-    expect(body).not.toContain('```scope')
-  })
-
-  test('a task with no paths is still refused', async ($, on) => {
-    const w = setup(on)
-    await $.session.start(sessionStart)
-    const out = text(await planTool($, base({ tasks: [{ title: 'Bare task', paths: [] }], confirm: true })))
-    expect(out).toContain('needs at least one path')
-    expect(gh(w)).toEqual([])
-  })
-
-  test('a child path outside a parent that has paths is still refused; children of a no-path parent are accepted', async ($, on) => {
-    const w = setup(on)
-    await $.session.start(sessionStart)
-    expect(text(await planTool($, base({ tasks: [{ title: 'Stray', paths: ['docs/x.md'] }], confirm: true })))).toContain('outside the feature paths')
-    expect(gh(w)).toEqual([])
-    const out = text(await planTool($, base({ feature: { title: 'Loose epic', type: 'epic' }, tasks: [{ title: 'Anywhere', paths: ['docs/x.md'] }], confirm: true })))
-    expect(out).toContain('tree: #50 with 1 tasks')
-    expect(creates(w)).toHaveLength(2)
-  })
-
-  test('a plan with no tasks files just the top issue, under its parent', async ($, on) => {
-    const w = setup(on)
-    await $.session.start(sessionStart)
-    const out = text(await planTool($, { feature: { title: 'Lonely epic', type: 'epic', paths: [] }, parent: 3, confirm: true }))
-    expect(creates(w)).toEqual([['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'Lonely epic', '--label', 'type:epic', '--parent', '3', '--body-file', `${LANDED}/lonely-epic.md`]])
-    expect(out).toContain('tree: #50 with 0 tasks')
-    const none = text(await planTool($, { feature: { title: 'Empty tasks', paths: ['a/**'] }, tasks: [] }))
-    expect(none).toContain('nothing filed')
-  })
-})
-
-describe('MOD-214: an item filed already done is closed at once with its evidence', () => {
-  const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
-  const planTool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land_plan', ...input } as never)
-  const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
-  const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh')
-  const closes = (w: any) => gh(w).filter((a: string[]) => a[2] === 'close')
-  const creates = (w: any) => gh(w).filter((a: string[]) => a[2] === 'create')
-  // numbers from 50; `states` answers gh issue view per number (OPEN unless set); `failClose` numbers refuse to close
-  const fake = (states: Record<number, string> = {}, failClose: number[] = [], subs: { number: number; state: string }[] = []) => {
-    let n = 49
-    return async (argv: string[]) => {
-      if (argv[0] !== 'gh') return undefined
-      if (argv[2] === 'view') return { exitCode: 0, stdout: JSON.stringify({ number: Number(argv[3]), state: states[Number(argv[3])] ?? 'OPEN', subIssues: subs }) }
-      if (argv[2] === 'close') return failClose.includes(Number(argv[3])) ? { exitCode: 1, stdout: '', stderr: 'no permission' } : { exitCode: 0, stdout: '' }
-      if (argv[2] !== 'create') return { exitCode: 0, stdout: '' }
-      n++
-      return { exitCode: 0, stdout: `https://github.com/o/r/issues/${n}\n` }
-    }
-  }
-  const setup = (on: any, run = fake()) => world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run })
-  const plan = (closeTasks: (string | undefined)[], closeFeature: string | undefined = 'shipped in v1', over: Record<string, unknown> = {}) => ({
-    feature: { title: 'Export rework', paths: ['src/export/**'], ...(closeFeature ? { close: closeFeature } : {}) },
-    tasks: [
-      { title: 'Fix header', paths: ['src/export/a.ts'], ...(closeTasks[0] ? { close: closeTasks[0] } : {}) },
-      { title: 'Fix footer', paths: ['src/export/b.ts'], ...(closeTasks[1] ? { close: closeTasks[1] } : {}) },
-    ],
-    ...over,
-  })
 
   test('land --closed files, then closes with the redacted comment and writes a closed: line', { options: { redact: 'globex' } }, async ($, on) => {
     const w = setup(on)
@@ -861,84 +520,11 @@ describe('MOD-214: an item filed already done is closed at once with its evidenc
     expect(closes(w)).toEqual([])
   })
 
-  test('land_plan with every child closed closes the children, then the parent', async ($, on) => {
+  test('land preview marks the item (filed closed: ...) and runs no gh', async ($, on) => {
     const w = setup(on)
     await $.session.start(sessionStart)
-    const out = text(await planTool($, plan(['in v1', 'in v2'], 'whole thing in v2', { confirm: true })))
-    expect(closes(w).map((a: string[]) => a[3])).toEqual(['51', '52', '50'])
-    expect(closes(w)[2][7]).toBe('done before filing: whole thing in v2')
-    expect(out).not.toContain('left open')
-    expect(w.files.get(`${LANDED}/fix-header.md`) ?? '').toMatch(/closed: \d{4}-/)
-  })
-
-  test('one open child keeps the parent open and the result says so', async ($, on) => {
-    const w = setup(on)
-    await $.session.start(sessionStart)
-    const out = text(await planTool($, plan(['in v1', undefined], 'all of it', { confirm: true })))
-    expect(closes(w).map((a: string[]) => a[3])).toEqual(['51'])
-    expect(out).toContain('#50 left open: 1 open children')
-  })
-
-  test('a child with close under a parent without close leaves the parent open', async ($, on) => {
-    const w = setup(on)
-    await $.session.start(sessionStart)
-    const out = text(await planTool($, plan(['in v1', 'in v2'], '', { confirm: true })))
-    expect(closes(w).map((a: string[]) => a[3])).toEqual(['51', '52'])
-    expect(out).not.toContain('left open')
-  })
-
-  test('the preview marks the item (filed closed: ...) and runs no gh', async ($, on) => {
-    const w = setup(on)
-    await $.session.start(sessionStart)
-    const out = text(await planTool($, plan(['in v1', undefined])))
-    expect(out).toContain('  task: Fix header [src/export/a.ts] (filed closed: in v1)')
-    expect(out).toContain('(filed closed: shipped in v1)')
-    expect(out).not.toContain('Fix footer [src/export/b.ts] (filed')
-    expect(gh(w)).toEqual([])
     const land = text(await tool($, { type: 'story', title: 'Old export', closed: 'in v1', dryRun: true }))
     expect(land).toContain('(filed closed: in v1)')
     expect(gh(w)).toEqual([])
-  })
-
-  test('a retry closes a reused item that is still open, and leaves a closed one as is', async ($, on) => {
-    const states: Record<number, string> = {}
-    const failing = [51]
-    const inner = fake(states, [], [{ number: 51, state: 'OPEN' }, { number: 52, state: 'OPEN' }])
-    const run = async (argv: string[]) => {
-      if (argv[0] === 'gh' && argv[2] === 'close' && failing.includes(Number(argv[3]))) return { exitCode: 1, stdout: '', stderr: 'no permission' }
-      if (argv[0] === 'gh' && argv[2] === 'view') return { exitCode: 0, stdout: JSON.stringify({ number: Number(argv[3]), state: states[Number(argv[3])] ?? 'OPEN', subIssues: [{ number: 51, state: states[51] ?? 'OPEN' }, { number: 52, state: states[52] ?? 'OPEN' }] }) }
-      return inner(argv)
-    }
-    const w = setup(on, run)
-    await $.session.start(sessionStart)
-    const input = plan(['in v1', 'in v2'], '', { confirm: true })
-    const first = text(await planTool($, input))
-    expect(first).toContain('close #51 failed: no permission')
-    expect(closes(w).map((a: string[]) => a[3])).toEqual(['51', '52'])
-    states[52] = 'CLOSED'
-    failing.length = 0
-    w.runs.length = 0
-    const out = text(await planTool($, input))
-    expect(creates(w)).toEqual([])
-    expect(closes(w).map((a: string[]) => a[3])).toEqual(['51'])
-    expect(out).toContain('already filed #51')
-    expect(out).not.toContain('failed')
-  })
-
-  test('a failed close is reported once, not retried, and no closed: line is written', async ($, on) => {
-    const w = setup(on, fake({}, [51]))
-    await $.session.start(sessionStart)
-    const out = text(await planTool($, plan(['in v1', undefined], '', { confirm: true })))
-    expect(out.split('\n').filter(l => l.startsWith('close #51 failed'))).toHaveLength(1)
-    expect(closes(w)).toHaveLength(1)
-    expect(w.files.get(`${LANDED}/fix-header.md`) ?? '').not.toContain('closed:')
-  })
-
-  test('a close that is not text is refused before anything is written', async ($, on) => {
-    const w = setup(on)
-    await $.session.start(sessionStart)
-    const out = text(await planTool($, plan([], '', { feature: { title: 'Export rework', paths: ['src/export/**'], close: 5 } })))
-    expect(out).toContain('close')
-    expect([...w.files.keys()].some(k => k.startsWith(LANDED))).toBe(false)
   })
 })

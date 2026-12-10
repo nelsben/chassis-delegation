@@ -138,7 +138,7 @@ describe('5B: /delegation setup --scaffold', () => {
     await $.session.start(sessionStart)
     expect(w.commands).toContain('delegation')
     expect(w.tools).not.toContain('init')
-    expect(w.tools).toHaveLength(10)
+    expect(w.tools).toHaveLength(9)
     const out = await $.command.run(delegation('setup --scaffold'))
     expect(out.text).toContain('✗ ')
     expect(out.text).toContain(`chassis-delegation scaffold in ${ROOT}:`)

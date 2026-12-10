@@ -17,6 +17,10 @@
 
 - An issue filed from a version 2 plan carries the item's outcome, acceptance lines and out-of-scope list in its body. (MOD-627, #963)
 
+### Removed
+
+- **The `land_plan` tool.** A feature and its tasks are filed from a plan file with tree import, which can also carry the outcome, the acceptance lines and the order. (MOD-631, #971)
+
 ## 0.9.88 — 2026-12-09
 
 ### Fixed

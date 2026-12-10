@@ -131,53 +131,6 @@ describe('MOD-190: open cards, parent hint, slug file', () => {
   })
 })
 
-describe('MOD-193: parsePlan', () => {
-  const ok = () => ({ feature: { title: ' Big  thing ', paths: ['src/**'] }, tasks: [{ title: 'A', paths: ['src/a.ts'] }, { title: 'B', type: 'bug', paths: ['src/x/b.ts'], note: 'n' }] })
-  test('a good plan is normalised with the default types', async () => {
-    const { parsePlan } = await lib()
-    const p = parsePlan(ok())
-    expect(p.error).toBe(undefined)
-    expect(p.feature).toEqual({ title: 'Big thing', type: 'feature', paths: ['src/**'] })
-    expect(p.tasks.map(t => t.type)).toEqual(['task', 'bug'])
-    expect(p.tasks[1].note).toBe('n')
-    expect(p.confirm).toBe(false)
-    expect(parsePlan({ ...ok(), confirm: true }).confirm).toBe(true)
-  })
-  test('a stray task path names the task, the path and the feature paths', async () => {
-    const { parsePlan } = await lib()
-    const r = parsePlan({ ...ok(), tasks: [{ title: 'Stray', paths: ['docs/z.md'] }] })
-    expect(r.error).toContain('Stray')
-    expect(r.error).toContain('docs/z.md')
-    expect(r.error).toContain('src/**')
-    expect(r.error.includes('\n')).toBe(false)
-  })
-  test('bad shapes are one-line errors', async () => {
-    const { parsePlan } = await lib()
-    const bad = [
-      {}, { ...ok(), feature: { title: '', paths: ['a'] } }, { ...ok(), feature: { title: 'F', paths: ['a'] }, parent: 0 },
-      { ...ok(), feature: { title: 'F', type: 'bug', paths: ['src/**'] } }, { ...ok(), tasks: 'x' },
-      { ...ok(), tasks: Array.from({ length: 31 }, (_, i) => ({ title: `t${i}`, paths: ['src/a'] })) },
-      { ...ok(), tasks: [{ title: 'A', type: 'epic', paths: ['src/a'] }] }, { ...ok(), tasks: [{ title: 'A', paths: [] }] },
-    ]
-    for (const b of bad) {
-      const r = parsePlan(b)
-      expect(typeof r.error).toBe('string')
-      expect(r.error.includes('\n')).toBe(false)
-    }
-  })
-})
-
-describe('MOD-284: the order of a land_plan tree', () => {
-  test('epic > task and feature > bug are accepted', async () => {
-    const { parsePlan } = await lib()
-    const epic = parsePlan({ feature: { title: 'E', type: 'epic', paths: ['src/**'] }, tasks: [{ title: 'T', paths: ['src/a.ts'] }] })
-    expect(epic.error).toBe(undefined)
-    const bug = parsePlan({ feature: { title: 'F', paths: ['src/**'] }, tasks: [{ title: 'B', type: 'bug', paths: ['src/a.ts'] }] })
-    expect(bug.error).toBe(undefined)
-    expect(bug.tasks.map(t => t.type)).toEqual(['bug'])
-  })
-})
-
 describe('MOD-198: issueLineOf', () => {
   test('reads the number and url back; the last matching line wins; else undefined', async () => {
     const { issueLineOf } = await lib()
@@ -226,7 +179,7 @@ describe('MOD-218: redact leaves dotfolder segments and the same repo alone', ()
     const rules = { repo: 'acme-app', origin: 'https://github.com/o/acme-app.git', sameRepo: true, words: ['globex'], userEmail: 'a@b.io' }
     expect(redact('acme-app o/acme-app https://github.com/o/acme-app.git Globex a@b.io /Users/x/y', rules)).toBe('acme-app o/acme-app https://github.com/o/acme-app.git <redacted> <person> <home>/y')
   })
-  test('parseLandArgs takes --no-project; land_plan and the tool take project: false', async () => {
+  test('parseLandArgs takes --no-project; the land tool takes project: false', async () => {
     const { parseLandArgs, parseLandTool } = await lib()
     expect(parseLandArgs('bug T --no-project')).toEqual({ type: 'bug', title: 'T', paths: [], noProject: true })
     expect(parseLandTool({ type: 'bug', title: 'T', project: false }).noProject).toBe(true)
@@ -269,5 +222,13 @@ describe('MOD-287: the landed tail', () => {
     expect(withoutIssueLine(withClosedLine(titled, '2026-11-01T10:00:00.000Z'))).toBe(body)
     const old = `${body}issue: #5 https://github.com/acme/widgets/issues/5\n`
     expect(withoutIssueLine(old)).toBe(body)
+  })
+})
+
+describe('MOD-631: the plan-argument tool leaves', () => {
+  test('MOD-631: land.ts exports no LAND_PLAN_TOOL and no parsePlan', async () => {
+    const m = await lib()
+    expect(m.LAND_PLAN_TOOL).toBe(undefined)
+    expect(m.parsePlan).toBe(undefined)
   })
 })

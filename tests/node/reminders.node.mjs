@@ -123,9 +123,9 @@ describe('MOD-529: the outcome row', () => {
 })
 
 describe('MOD-529: which waiting raises an event settles', () => {
-  test('the lead line: a land, land_plan or card call is followed; the next prompt is not', async () => {
+  test('the lead line: a land or card call is followed; the next prompt is not', async () => {
     const { settle } = await R()
-    for (const tool of ['land', 'land_plan', 'card']) {
+    for (const tool of ['land', 'card']) {
       const r = settle(wait([], 'landNudge', 'a'), { on: 'tool', tool })
       expect(r.outcomes).toEqual([{ name: 'landNudge', rid: 'a', followed: true }])
       expect(r.waiting).toEqual([])
@@ -141,9 +141,9 @@ describe('MOD-529: which waiting raises an event settles', () => {
       expect(r).toEqual({ waiting: [], outcomes: [] })
     }
   })
-  test('the parent line: a land, land_plan or card call is followed, the next prompt is not, a dispatch drops it, a verdict or merge leaves it', async () => {
+  test('the parent line: a land or card call is followed, the next prompt is not, a dispatch drops it, a verdict or merge leaves it', async () => {
     const { settle } = await R()
-    for (const tool of ['land', 'land_plan', 'card']) expect(settle(wait([], 'parentNudge', 'a'), { on: 'tool', tool }).outcomes).toEqual([{ name: 'parentNudge', rid: 'a', followed: true }])
+    for (const tool of ['land', 'card']) expect(settle(wait([], 'parentNudge', 'a'), { on: 'tool', tool }).outcomes).toEqual([{ name: 'parentNudge', rid: 'a', followed: true }])
     expect(settle(wait([], 'parentNudge', 'a'), { on: 'prompt' }).outcomes).toEqual([{ name: 'parentNudge', rid: 'a', followed: false }])
     expect(settle(wait([], 'parentNudge', 'a'), { on: 'tool', tool: 'dispatch' })).toEqual({ waiting: [], outcomes: [] })
     for (const tool of ['verdict', 'merge']) {
@@ -356,7 +356,7 @@ describe('MOD-624: recordOutcome settles', () => {
     const e = REMINDERS.find(r => r.name === 'recordOutcome')
     expect(e).toMatchObject({ audience: 'brain', limited: false })
     expect(e.followed).toContain('"it is not project work"')
-    for (const tool of ['card', 'land', 'land_plan']) expect(settle(wait([], 'recordOutcome', 'a'), { on: 'tool', tool }).outcomes).toEqual([{ name: 'recordOutcome', rid: 'a', followed: true }])
+    for (const tool of ['card', 'land']) expect(settle(wait([], 'recordOutcome', 'a'), { on: 'tool', tool }).outcomes).toEqual([{ name: 'recordOutcome', rid: 'a', followed: true }])
     for (const tool of ['dispatch', 'verdict', 'merge']) expect(settle(wait([], 'recordOutcome', 'a'), { on: 'tool', tool })).toEqual({ waiting: wait([], 'recordOutcome', 'a'), outcomes: [] })
     const l = wait([], 'recordOutcome', 'a')
     expect(settle(l, { on: 'prompt' })).toEqual({ waiting: l, outcomes: [] })
