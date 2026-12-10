@@ -18,6 +18,7 @@ import { SEAT_WARN_MS, clashingCard, idClashWarning, noteSeat, otherBrains, pars
 import { addDrive, callKind, driveCall, driveLines, driveOutput, driveSpeaks, driveStep, driveTurn, emptyDrive, emptyWatch, ranBefore, commandKey, freshSessionRow, stampKind, DRIVE_THRESHOLD_TOKENS, FRESH_SESSION_TOKENS, type DriveRecord, type StampKind, type Watch } from './lib/drive'
 import { askedField, askSpawn, reportAskText, reportEndFollowed, REPORT_ASKED_NOTE } from './lib/reportask'
 import { earlyOn } from './lib/early'
+import { planCheckLines, planProblems } from './lib/plancheck'
 import { parseSetupArgs, repoRules, rulesOfText, type Rules } from './lib/rules'
 import { endedNote, endedOf, interruptCapNext, interruptedText, interruptKey, interruptQuiet, INTERRUPT_NEXT, INTERRUPT_REASON } from './lib/turnend'
 import { extractPause, heldByBackground, heldByOwnRun, isBackgroundStart, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
@@ -6055,7 +6056,16 @@ async function treeImportWith($: Host, a: ReturnType<typeof parseTreeImportArgs>
   sessionRoot = root
   const total = treeCounts(plan)
   const preview = [`plan: ${a.file}${plan.parent !== undefined ? ` under #${plan.parent}` : ''}`, ...treeLines(plan), countsLine(total)]
+  // MOD-626: a version 2 file is checked for whether it can be built from; a strict repo files nothing that fails
+  let planFails = 0
+  if (plan.version === 2) {
+    const setting = repoRules(cfg)
+    const problems = planProblems(plan, [...Object.keys(cfg.gateMap).filter(k => !k.startsWith('_')), 'person'], () => [])
+    preview.push(...planCheckLines(plan, problems, setting))
+    if (setting === 'strict') planFails = problems.length
+  }
   if (a.dryRun || !a.confirm) return [...preview, a.dryRun ? 'nothing filed: dry run' : 'nothing filed: call tree_import again with confirm: true once the person says yes'].join('\n')
+  if (planFails > 0) return [...preview, `tree import: refused: the plan fails its check (${planFails} problem${planFails === 1 ? '' : 's'}); nothing filed`].join('\n')
   if (!ownerRepo) return [...preview, `origin is not a GitHub remote (${(origin ?? '').trim() || 'no url'}); nothing can be filed`].join('\n')
   let raw: unknown
   try {
