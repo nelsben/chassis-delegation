@@ -5,7 +5,6 @@ import { test, world, sessionStart, ROOT, SCRATCH } from './harness'
 const TOOL = 'mcp__chassis-delegation__card'
 const CARD_FOLDER = `${ROOT}/agents/tasks`
 const PLANS = `${ROOT}/.delegation/plans`
-const FILE = `${CARD_FOLDER}/OPS-1-write-on-quit.md`
 const resultText = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
 const GIT_CFG = `${ROOT}/.git/config`
 const given = { title: 'Write on quit', why: 'Quit loses the file.', doneWhen: ['quit saves'], scope: ['src/quit/**'], redTest: 'npm test', issue: 21 }
@@ -21,6 +20,7 @@ const viewOf = (state: string) => (argv: string[]) => {
   if (argv[0] !== 'gh' || argv[1] !== 'issue' || argv[2] !== 'view') return undefined
   return { exitCode: 0, stdout: JSON.stringify({ number: Number(argv[3]), title: 'T', state }) }
 }
+const written = (w: { files: Map<string, string> }): string => [...w.files].find(([k]) => k.startsWith(`${CARD_FOLDER}/`) && k.endsWith('-write-on-quit.md'))?.[1] ?? ''
 const setup = (on: never, opts: { board?: string; state?: string; plan?: string }) => {
   const files: Record<string, string> = {
     [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ gateMap: { test: 'npm test' } }),
@@ -40,7 +40,7 @@ describe('MOD-632: a plan item with an after list', () => {
     const w = setup(on as never, { board: 'queued' })
     await $.session.start(sessionStart)
     const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
-    const text = w.files.get(FILE) ?? ''
+    const text = written(w)
     expect(text).toContain('status: blocked')
     expect(text).toContain('blocked_by: [OPS-9]')
     expect(out).toContain('note: the plan .delegation/plans/save.json orders this item after #20 "Save format"')
@@ -50,7 +50,7 @@ describe('MOD-632: a plan item with an after list', () => {
     const w = setup(on as never, { board: 'merged' })
     await $.session.start(sessionStart)
     const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
-    expect(w.files.get(FILE) ?? '').toContain('status: queued')
+    expect(written(w)).toContain('status: queued')
     expect(out).toContain('note: blockedBy OPS-9 already merged; not a blocker')
   })
 
@@ -59,14 +59,14 @@ describe('MOD-632: a plan item with an after list', () => {
     await $.session.start(sessionStart)
     const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
     expect(out).toBe('card refused: this item waits on #20 "Save format", which has no card yet; cut that card first')
-    expect(w.files.has(FILE)).toBe(false)
+    expect(written(w)).toBe('')
   })
 
   test('no card for the waited-on issue, which is closed: written queued', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = setup(on as never, { state: 'CLOSED' })
     await $.session.start(sessionStart)
     await $.tool.call({ tool: TOOL, ...given } as never)
-    expect(w.files.get(FILE) ?? '').toContain('status: queued')
+    expect(written(w)).toContain('status: queued')
   })
 
   test('a waited-on item the file holds no issue for refuses the card', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
@@ -74,13 +74,13 @@ describe('MOD-632: a plan item with an after list', () => {
     await $.session.start(sessionStart)
     const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
     expect(out).toBe('card refused: this item waits on "Save format", which is not filed yet; file the plan first (/delegation tree import .delegation/plans/save.json --dry-run)')
-    expect(w.files.has(FILE)).toBe(false)
+    expect(written(w)).toBe('')
   })
 
   test('a caller blockedBy for the same issue names the blocker once', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = setup(on as never, { board: 'queued' })
     await $.session.start(sessionStart)
     await $.tool.call({ tool: TOOL, ...given, blockedBy: ['#20'] } as never)
-    expect(w.files.get(FILE) ?? '').toContain('blocked_by: [OPS-9]\n')
+    expect(written(w)).toContain('blocked_by: [OPS-9]\n')
   })
 })
