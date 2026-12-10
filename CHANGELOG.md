@@ -6,7 +6,7 @@
 
 - **The entry tool, reading.** `entry` with `list: true` prints the entries recorded on an issue: comments whose first line is `Decision ·`, `Discovery ·`, `Design ·`, `Question ·`, `Scope change ·`, `Update ·` or `Link ·`, written by someone with write access to the repo. One read form is added to the list of gh commands the mod may run: an issue's number, state and comments. (MOD-617, #945)
 - **Brain dollars per turn in the scorecard.** `node bin/evidence.mjs --scorecard` prints, for each model and effort the main assistant ran on, its dollars, its turns and dollars per turn. `--from` and `--to` limit it to a window. (MOD-618, #947)
-- **A focus epic per session, the record** (where the repo file's `early` list names `planRoutine`). The tree tool with `issue` and `focus: true`, or `/delegation focus <n>`, makes an open epic the session's focus; `focus: false`, or `/delegation focus none`, clears it. It is kept in `.delegation/focus.json`, one entry per session, and dropped after 24 hours without use. Nothing reads it yet. (MOD-619, #948)
+- **A focus epic per session** (where the repo file's `early` list names `planRoutine`). The tree tool with `focus: true`, or `/delegation focus <n>`, makes an epic the session's focus. The main assistant then sees one line each turn: the epic, how many of its stories are done, what is in flight, the open questions and the age of the last update, and the epics other sessions on the machine are on. (MOD-619, MOD-620, #948, #950)
 
 ## 0.9.88 — 2026-12-09
 

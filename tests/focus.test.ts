@@ -1,7 +1,7 @@
 // MOD-619 (#948): a session's focus epic: the record, the tree tool's focus input and /delegation focus, behind planRoutine.
 import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
-import { world, sessionStart, ROOT, NOW } from './harness'
+import { world, sessionStart, composeInput, mainTurn, turnInput, ROOT, NOW } from './harness'
 
 const HOUR = 60 * 60_000
 const ME = 'mine-session-0001'
@@ -113,5 +113,133 @@ describe('MOD-619: focus', () => {
     await w.clock.advance(2 * HOUR)
     await $.tool.call({ tool: 'mcp__chassis-delegation__entry', issue: 12, list: true } as never)
     expect(record(w)[ME]?.at).toBe(NOW + 2 * HOUR)
+  })
+})
+
+// MOD-620 (#950): the focus line of the state section.
+const iss = (number: number, type: string, parent?: number, state = 'OPEN') => ({ number, title: `Item ${number}`, state, labels: [{ name: `type:${type}` }], ...(parent !== undefined ? { parent: { number: parent } } : {}) })
+const LIST = JSON.stringify([iss(12, 'epic'), iss(13, 'story', 12, 'CLOSED'), iss(14, 'story', 12), iss(15, 'story', 12), iss(16, 'story', 12, 'CLOSED')])
+const comment = (id: number, first: string, at: string) => ({ body: first, createdAt: at, url: `https://github.com/acme/acme-app/issues/12#issuecomment-${id}`, authorAssociation: 'OWNER', isMinimized: false })
+const ENTRIES = JSON.stringify({ number: 12, state: 'OPEN', comments: [comment(1, 'Update \u00b7 first', '2026-12-01T10:00:00Z'), comment(2, 'Question \u00b7 which way?', '2026-12-02T10:00:00Z')] })
+const LIST_ARGV = ['gh', 'issue', 'list', '--repo', 'acme/acme-app', '--state', 'all', '--limit', '300', '--json', 'number,title,state,labels,parent']
+const ENTRY_ARGV = ['gh', 'issue', 'view', '12', '--repo', 'acme/acme-app', '--json', 'number,state,comments']
+const sect = async ($: any) => (await $.prompt.compose(composeInput(['Agent']))).sections.at(-1)?.text ?? ''
+const focusOf = (t: string) => t.split('\n').find(l => l.startsWith('- focus:'))
+const gh = (w: { runs: { argv: string[] }[] }) => w.runs.map(r => r.argv).filter(a => a[0] === 'gh')
+const live = (answers: { view?: () => unknown; list?: string } = {}) =>
+  async (argv: string[]) => {
+    if (argv[0] !== 'gh') return undefined
+    if (argv[2] === 'list') return { exitCode: 0, stdout: answers.list ?? LIST }
+    if (argv[2] === 'view' && argv[3] === '12' && argv.includes('number,state,comments')) return (answers.view?.() as never) ?? { exitCode: 0, stdout: ENTRIES }
+    return { exitCode: 0, stdout: view(12) }
+  }
+const withWorld = (on: any, run: any, early = ['planRoutine'], files: Record<string, string> = {}) =>
+  world(on, { sessionId: ME, files: { [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], early }), [`${ROOT}/.git/config`]: gitCfg, ...files }, run })
+const LINE = '- focus: #12 Export rework \u00b7 2 of 4 stories done \u00b7 in flight: 0 \u00b7 open questions: 1 \u00b7 last update'
+
+describe('MOD-620: the focus line', () => {
+  test('a turn end reads the list and the entries; the section holds the line; a compose runs nothing; a second turn end runs nothing; 30 minutes later reads; an entry call reads at the next turn end', async ($, on) => {
+    const w = withWorld(on, live())
+    await $.session.start(sessionStart)
+    await tool($, { issue: 12, focus: true })
+    await $.turn.complete(mainTurn())
+    expect(gh(w).filter(a => a[2] === 'list').length).toBe(1)
+    expect(gh(w).some(a => a.join(' ') === ENTRY_ARGV.join(' '))).toBe(true)
+    const first = await sect($)
+    expect(focusOf(first)).toBe(`${LINE} today`)
+    const n = w.runs.length
+    await sect($)
+    expect(w.runs.length).toBe(n)
+    await $.turn.complete(mainTurn())
+    expect(w.runs.length).toBe(n)
+    await w.clock.advance(31 * 60_000)
+    await $.turn.complete(mainTurn())
+    expect(w.runs.length).toBeGreaterThan(n)
+    const m = w.runs.length
+    await $.tool.call({ tool: 'mcp__chassis-delegation__entry', issue: 12, list: true } as never)
+    const k = w.runs.length
+    await $.turn.complete(mainTurn())
+    expect(w.runs.length).toBeGreaterThan(k)
+    expect(k).toBeGreaterThan(m)
+  })
+
+  test('a failed view keeps the line, sends no row, and a turn end two minutes later runs no command', async ($, on) => {
+    let fail = false
+    const w = withWorld(on, live({ view: () => (fail ? { exitCode: 1, stdout: '', stderr: 'boom' } : undefined) }))
+    await $.session.start(sessionStart)
+    await tool($, { issue: 12, focus: true })
+    await $.turn.complete(mainTurn())
+    const before = focusOf(await sect($))
+    fail = true
+    await w.clock.advance(31 * 60_000)
+    await $.turn.complete(mainTurn())
+    const failedRuns = w.runs.length
+    expect(focusOf(await sect($))?.split(' \u00b7 ').slice(0, 4)).toEqual(before?.split(' \u00b7 ').slice(0, 4))
+    expect(w.appended.some(a => a.text.startsWith('focus cleared'))).toBe(false)
+    await w.clock.advance(2 * 60_000)
+    await $.turn.complete(mainTurn())
+    expect(w.runs.length).toBe(failedRuns)
+  })
+
+  test('a closed epic is cleared with one row and the next section does not name it', async ($, on) => {
+    const w = withWorld(on, live({ view: () => ({ exitCode: 0, stdout: JSON.stringify({ number: 12, state: 'closed', comments: [] }) }) }))
+    await $.session.start(sessionStart)
+    await tool($, { issue: 12, focus: true })
+    await $.turn.complete(mainTurn())
+    expect(record(w)[ME]).toBeUndefined()
+    expect(w.appended.filter(a => a.text === 'focus cleared: #12 is closed').length).toBe(1)
+    expect(await sect($)).not.toContain('#12')
+  })
+
+  test('another session\'s entry ends the line with other sessions', async ($, on) => {
+    withWorld(on, live(), ['planRoutine'], { [FILE]: JSON.stringify({ [OTHER]: { issue: 15, title: 'Other', at: NOW } }) })
+    await $.session.start(sessionStart)
+    await tool($, { issue: 12, focus: true })
+    await $.turn.complete(mainTurn())
+    expect(focusOf(await sect($))?.endsWith(' \u00b7 other sessions: #15')).toBe(true)
+  })
+
+  test('no focus: the none line with an open epic in the list, no line without one', async ($, on) => {
+    withWorld(on, live())
+    await $.session.start(sessionStart)
+    await $.turn.complete(mainTurn())
+    expect(focusOf(await sect($))).toBe('- focus: none. At the first project message, pick one: the tree tool with focus: true')
+  })
+  test('no focus and no open epic: no focus line', async ($, on) => {
+    withWorld(on, live({ list: JSON.stringify([iss(13, 'story'), iss(12, 'epic', undefined, 'CLOSED')]) }))
+    await $.session.start(sessionStart)
+    await $.turn.complete(mainTurn())
+    expect(focusOf(await sect($))).toBeUndefined()
+  })
+
+  test('a worker\'s turn end starts no read', async ($, on) => {
+    const w = withWorld(on, live())
+    await $.session.start(sessionStart)
+    await tool($, { issue: 12, focus: true })
+    const n = gh(w).length
+    await $.turn.complete(turnInput('agent-1', 'Done.'))
+    expect(gh(w).length).toBe(n)
+  })
+
+  test('without planRoutine a turn end runs nothing and the section has no focus line', async ($, on) => {
+    const w = withWorld(on, live(), [])
+    await $.session.start(sessionStart)
+    await $.turn.complete(mainTurn())
+    expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
+    expect(focusOf(await sect($))).toBeUndefined()
+  })
+
+  test('focus: false with a write error answers with the written line', async ($, on) => {
+    const w = withWorld(on, live())
+    await $.session.start(sessionStart)
+    await tool($, { issue: 12, focus: true })
+    const orig = Map.prototype.set
+    Object.defineProperty(w.files, 'set', {
+      value(k: string, v: string) {
+        if (k === FILE) throw new Error('disk full')
+        return orig.call(this, k, v)
+      },
+    })
+    expect(text(await tool($, { focus: false }))).toContain('tree: the focus could not be written: ')
   })
 })

@@ -27,6 +27,8 @@ export type StateSnapshot = {
   owedOlder?: string[]
   /** MOD-556 (#825): the one line that counts passed cards with no closing record this session does not already show as owed (`waiting: <n> passed with no closing record, oldest <age>`); left out when there are none. */
   waiting?: string
+  /** MOD-620 (#950): the finished focus line (planRoutine); printed after the posture lines, counted in the reserve. */
+  focus?: string
   debrief?: { at: number; agentId?: string; path?: string; finishedAt?: number }
   /** PRs the workers' reports named. */
   prs: string[]
@@ -156,7 +158,9 @@ export function composeSection(s: StateSnapshot, posture: readonly string[] = []
   // MOD-64: wakes off and a worker running or awaiting its verdict: the brain waits for the verdict itself, in the hand-back turn
   const acting = verdictTool && (s.running.length > 0 || s.pending.length > 0) ? [...acting0, VERDICT_POSTURE] : acting0
   // MOD-31: while a post-findings question waits, one more posture line
-  const lines = s.postAsk ? [...acting, askPosture(s.postAsk.count, s.postAsk.repo)] : acting
+  const lines0 = s.postAsk ? [...acting, askPosture(s.postAsk.count, s.postAsk.repo)] : acting
+  // MOD-620: the focus line is the last posture line
+  const lines = s.focus ? [...lines0, s.focus] : lines0
   const quiet = isEmptyState(s) && (s.proposalsOpen ?? 0) === 0
   if (quiet && lines.length === 0) return undefined
   const body = quiet && s.recent.length === 0 ? [HEADER, '- nothing running, nothing owed.'] : renderState(s, lines.length)

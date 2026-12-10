@@ -1,4 +1,5 @@
-// MOD-619 (#948): the session focus record: which open epic each session of a repo is on. Pure; imports nothing.
+// MOD-619 (#948): the session focus record: which open epic each session of a repo is on. Pure; imports only a type.
+import type { WorkIssue } from './work'
 
 /** One session's focus: the epic's number, its title and the time of the session's last use. */
 export type Focus = { issue: number; title: string; at: number }
@@ -77,3 +78,55 @@ export const otherFocuses = (all: Focuses, sessionId: string, at: number): Focus
 
 /** `other sessions: #15, #20`, or '' with none. */
 export const othersLine = (others: readonly Focus[]): string => (others.length === 0 ? '' : `other sessions: ${others.map(o => `#${o.issue}`).join(', ')}`)
+
+/** MOD-620 (#950): the facts of the focus line are read at most this often (30 minutes), and a failed read is not tried again for FOCUS_RETRY_MS (5 minutes). */
+export const FOCUS_FACTS_MS = 30 * 60 * 1000
+export const FOCUS_RETRY_MS = 5 * 60 * 1000
+/** The facts the line shows, read at a turn end. */
+export type FocusFacts = { issue: number; done: number; total: number; word: 'stories' | 'items'; under: number[]; openQuestions: number; lastUpdateAt?: number; readAt: number }
+
+const CHAIN_STEPS = 16
+
+/** The epic's progress from the issue list: every issue whose parent chain reaches the epic (16 steps, loop-safe) is `under`; stories count when there are any, else the direct sub-issues. */
+export const focusCounts = (issues: readonly WorkIssue[], epic: number): { done: number; total: number; word: 'stories' | 'items'; under: number[] } => {
+  const byNum = new Map<number, WorkIssue>()
+  for (const i of issues) if (!byNum.has(i.number)) byNum.set(i.number, i)
+  const reaches = (start: WorkIssue): boolean => {
+    const seen = new Set<number>([start.number])
+    let cur = start.parent
+    for (let step = 0; step < CHAIN_STEPS && cur !== undefined; step++) {
+      if (cur === epic) return true
+      if (seen.has(cur)) return false
+      seen.add(cur)
+      cur = byNum.get(cur)?.parent
+    }
+    return false
+  }
+  const under = [...byNum.values()].filter(i => i.number !== epic && reaches(i)).sort((a, b) => a.number - b.number)
+  const nums = under.map(i => i.number)
+  const stories = under.filter(i => i.type === 'story')
+  if (stories.length > 0) return { done: stories.filter(i => i.closed).length, total: stories.length, word: 'stories', under: nums }
+  const direct = under.filter(i => i.parent === epic)
+  return { done: direct.filter(i => i.closed).length, total: direct.length, word: 'items', under: nums }
+}
+
+/** `no update yet`, `last update today`, `last update 1 day ago`, `last update <n> days ago`. */
+export const focusAge = (lastUpdateAt: number | undefined, at: number): string => {
+  if (lastUpdateAt === undefined) return 'no update yet'
+  const days = Math.max(0, Math.floor((at - lastUpdateAt) / FOCUS_KEEP_MS))
+  return days === 0 ? 'last update today' : days === 1 ? 'last update 1 day ago' : `last update ${days} days ago`
+}
+
+const SEP = ' \u00b7 '
+const othersTail = (others: readonly number[]): string => (others.length === 0 ? '' : `${SEP}other sessions: ${others.map(n => `#${n}`).join(', ')}`)
+
+/** The state section's focus line. */
+export const focusLine = (focus: Focus, facts: FocusFacts | undefined, inFlight: number, others: readonly number[], at: number): string => {
+  const title = focus.title.length > 60 ? `${focus.title.slice(0, 59)}\u2026` : focus.title
+  const head = `- focus: #${focus.issue} ${title}`
+  const body = facts === undefined ? '' : `${SEP}${facts.done} of ${facts.total} ${facts.word} done${SEP}in flight: ${inFlight}${SEP}open questions: ${facts.openQuestions}${SEP}${focusAge(facts.lastUpdateAt, at)}`
+  return head + body + othersTail(others)
+}
+
+/** The line for a session with no focus while the repo has an open epic. */
+export const noFocusLine = (others: readonly number[]): string => `- focus: none. At the first project message, pick one: the tree tool with focus: true${othersTail(others)}`
