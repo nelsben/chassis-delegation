@@ -9102,7 +9102,7 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
   // MOD-629: a card with no issue whose scope overlaps an unfiled item of a plan that is not approved is refused (not a replay; not a card for another repo or for none)
   if (!replay && issueRef(card.fields.issue) === undefined && (card.repo ?? '').trim().toLowerCase() !== 'none' && !isRepoPath((card.repo ?? '').trim())) {
     const hold = await planHoldOf($, root, card.scope)
-    if (hold !== undefined) return `/dispatch ${id}: ${planHoldLine(hold)}`
+    if (hold !== undefined) return `/dispatch ${id}: refused — ${planHoldLine(hold)}`
   }
   const linkCheck = replay ? {} : issueLinkCheck(repoRules(cfg) === 'strict' ? 'require' : 'hint', { title: card.title, scope: card.scope, repo: card.repo, hasIssue: issueRef(card.fields.issue) !== undefined, matched: plannedHits.length > 0 })
   if (linkCheck.refuse !== undefined) return `/dispatch ${id}: refused — ${[linkCheck.refuse, ...plannedHits.map(plannedLine)].join('\n')}`
