@@ -180,16 +180,43 @@ export function withoutIssueLine(text: string): string {
 }
 
 /** The Markdown issue body: the note, the scope block when paths were given, and the open cards that overlap those paths. Redact it before it is written. */
-export function landedBody(o: { note?: string; supersedes?: number; paths: readonly string[]; /** MOD-213: a plan item with no paths says `scope: none` in place of the paths list. */ noScope?: boolean; cards: readonly { id: string; title: string; scope?: readonly string[] }[]; defaultBranch: string }): string {
+export function landedBody(o: { note?: string; supersedes?: number; paths: readonly string[]; /** MOD-213: a plan item with no paths says `scope: none` in place of the paths list. */ noScope?: boolean; /** MOD-627: a version 2 plan item's outcome, acceptance lines and out-of-scope list, written above the scope block. */ outcome?: string; acceptance?: readonly { line: string; check: string }[]; outOfScope?: readonly string[]; cards: readonly { id: string; title: string; scope?: readonly string[] }[]; defaultBranch: string }): string {
   const parts: string[] = []
+  const one = (t: string): string => t.replace(/\s+/g, ' ').trim()
   if (o.note && o.note.trim() !== '') parts.push(o.note.trim())
   if (o.supersedes !== undefined) parts.push(`supersedes: #${o.supersedes}`)
+  if (o.outcome !== undefined && one(o.outcome) !== '') parts.push(`## Outcome\n\n${one(o.outcome)}`)
+  const acc = (o.acceptance ?? []).map(a => `- ${one(a.line)} [check: ${one(a.check)}]`)
+  if (acc.length > 0) parts.push(`## Acceptance\n\n${acc.join('\n')}`)
+  const out = (o.outOfScope ?? []).map(one).filter(t => t !== '').map(t => `- ${t}`)
+  if (out.length > 0) parts.push(`## Out of scope\n\n${out.join('\n')}`)
   if (o.paths.length > 0) parts.push(`## Scope\n\n\`\`\`scope\n${o.paths.join('\n')}\n\`\`\``)
   else if (o.noScope) parts.push('## Scope\n\nscope: none')
   // MOD-204: only the open cards whose scope holds one of the paths; no section when none does or there are no paths
   const overlap = o.cards.filter(c => o.paths.some(p => contained(p, c.scope ?? [])))
   if (overlap.length > 0) parts.push(`## Landed from\n\nOpen cards:\n\n${overlap.map(c => `- ${c.id} ${c.title}`.trimEnd()).join('\n')}\n\nDefault branch: ${o.defaultBranch}`)
   return `${parts.join('\n\n')}\n`
+}
+
+/** MOD-627: reads the Outcome, Acceptance and Out of scope sections back out of an issue body that `landedBody` wrote. A section runs from its heading line to the next `## ` line. */
+export function planSections(body: string): { outcome?: string; acceptance: { line: string; check: string }[]; outOfScope: string[] } {
+  const sections = new Map<string, string[]>()
+  let cur: string[] | undefined
+  for (const l of body.split('\n')) {
+    if (l.startsWith('## ')) {
+      cur = ['## Outcome', '## Acceptance', '## Out of scope'].includes(l) && !sections.has(l) ? [] : undefined
+      if (cur) sections.set(l, cur)
+    } else cur?.push(l)
+  }
+  const out: { outcome?: string; acceptance: { line: string; check: string }[]; outOfScope: string[] } = { acceptance: [], outOfScope: [] }
+  const outcome = (sections.get('## Outcome') ?? []).join('\n').trim()
+  if (outcome !== '') out.outcome = outcome
+  for (const l of sections.get('## Acceptance') ?? []) {
+    const m = /^- (.*) \[check: ([^\]]*)\]\s*$/.exec(l)
+    if (m && (m[1] as string).trim() !== '') out.acceptance.push({ line: (m[1] as string).trim(), check: (m[2] as string).trim() })
+  }
+  for (const l of sections.get('## Out of scope') ?? []) if (l.startsWith('- ')) out.outOfScope.push(l.slice(2).trim())
+  return out
 }
 
 /** The task ids with an accepted or merged ledger row (the same rule the card tool reads siblings by). MOD-575: with `setAside` false a set-aside row does not count (its work is not on the default branch; the blocked checks read that set). */

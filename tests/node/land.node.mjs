@@ -60,6 +60,36 @@ describe('MOD-190: landedBody', () => {
   })
 })
 
+describe('MOD-627: outcome, acceptance and out of scope in the body', () => {
+  const OUT = 'A player who quits mid-level returns to the same room with the same inventory.'
+  const epic = { note: 'The save work.', outcome: OUT, acceptance: [{ line: 'Quit and relaunch returns the player to the same room', check: 'person' }], outOfScope: ['Cloud sync', 'Multiple save slots'], paths: ['game/save/**', 'game/ui/menu/**'], noScope: true, cards: [], defaultBranch: 'main' }
+  test('the epic body holds the note, Outcome, Acceptance, Out of scope, Scope in that order', async () => {
+    const { landedBody, planSections } = await lib()
+    const body = landedBody(epic)
+    expect(body).toBe(`The save work.\n\n## Outcome\n\n${OUT}\n\n## Acceptance\n\n- Quit and relaunch returns the player to the same room [check: person]\n\n## Out of scope\n\n- Cloud sync\n- Multiple save slots\n\n## Scope\n\n\`\`\`scope\ngame/save/**\ngame/ui/menu/**\n\`\`\`\n`)
+    expect(planSections(body)).toEqual({ outcome: OUT, acceptance: [{ line: 'Quit and relaunch returns the player to the same room', check: 'person' }], outOfScope: ['Cloud sync', 'Multiple save slots'] })
+  })
+  test('an item with only an outcome has no Acceptance or Out of scope heading', async () => {
+    const { landedBody } = await lib()
+    const body = landedBody({ outcome: OUT, paths: [], cards: [], defaultBranch: 'main' })
+    expect(body).toBe(`## Outcome\n\n${OUT}\n`)
+    expect(body.includes('## Acceptance') || body.includes('## Out of scope')).toBe(false)
+  })
+  test('an outcome over two lines is written on one', async () => {
+    const { landedBody } = await lib()
+    expect(landedBody({ outcome: 'First half\n  second half. ', paths: [], cards: [], defaultBranch: 'main' })).toBe('## Outcome\n\nFirst half second half.\n')
+  })
+  test('an acceptance line with [check: a] in the middle is read back with the check at the end', async () => {
+    const { landedBody, planSections } = await lib()
+    const body = landedBody({ acceptance: [{ line: 'Mentions [check: a] in the middle', check: 'unit' }], paths: [], cards: [], defaultBranch: 'main' })
+    expect(planSections(body).acceptance).toEqual([{ line: 'Mentions [check: a] in the middle', check: 'unit' }])
+  })
+  test('a body with none of the sections gives empty lists', async () => {
+    const { landedBody, planSections } = await lib()
+    expect(planSections(landedBody({ note: 'x', paths: ['a/**'], cards: [], defaultBranch: 'main' }))).toEqual({ acceptance: [], outOfScope: [] })
+  })
+})
+
 describe('MOD-190: open cards, parent hint, slug file', () => {
   test('openCards drops merged cards and cards with an accepted or merged ledger row', async () => {
     const { openCards, doneTasks } = await lib()
