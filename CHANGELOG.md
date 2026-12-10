@@ -12,6 +12,10 @@
 - **One reminder to record an outcome** (where `planRoutine` is named). When the person describes work or states a decision and the turn records nothing, the main assistant's next turn carries one line asking it to record the outcome on the focus epic or to say it is not project work. It takes the place of the two reminders about landing an issue there. Each raise and what followed is counted like any other reminder. (MOD-624, #957)
 - **The plan check.** The dry run of a version 2 plan file now says whether the plan can be built from: every epic has an outcome and an acceptance line, every story has an acceptance line, every line names a check the repo has and holds no hedge word, the order has no loop, and no open question blocks. In a strict repo a plan that fails is not filed; in a loose repo each problem is a warning. (MOD-626, #962)
 
+### Changed
+
+- An issue filed from a version 2 plan carries the item's outcome, acceptance lines and out-of-scope list in its body. (MOD-627, #963)
+
 ## 0.9.88 — 2026-12-09
 
 ### Fixed

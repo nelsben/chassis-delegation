@@ -6124,7 +6124,7 @@ async function treeImportWith($: Host, a: ReturnType<typeof parseTreeImportArgs>
       const name = freeName(slugOf(n.title), taken)
       taken.add(name)
       file = `${folder}/${name}`
-      const body = `${redact(landedBody({ ...(n.note !== undefined ? { note: n.note } : {}), paths: n.paths, noScope: true, cards: [], defaultBranch: def }), rules)}plan: ${key}\n`
+      const body = `${redact(landedBody({ ...(n.note !== undefined ? { note: n.note } : {}), paths: n.paths, noScope: true, ...(n.outcome !== undefined ? { outcome: n.outcome } : {}), ...(n.acceptance !== undefined ? { acceptance: n.acceptance } : {}), ...(n.outOfScope !== undefined ? { outOfScope: n.outOfScope } : {}), cards: [], defaultBranch: def }), rules)}plan: ${key}\n`
       try {
         await $.fs.write(file, body)
       } catch (err) {

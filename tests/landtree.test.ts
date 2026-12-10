@@ -127,6 +127,28 @@ describe('MOD-215: tree import', () => {
     expect(saved.decisions).toEqual(v2.decisions)
   })
 
+  test('MOD-627: a version 2 epic body holds its sections above Scope; a task body holds none', async ($, on) => {
+    const g = sim()
+    const v2 = {
+      version: 2,
+      items: [{
+        type: 'epic', key: 'alpha', title: 'Alpha', paths: ['src/**'], outcome: 'Alpha works.', out_of_scope: ['Beta things'],
+        acceptance: [{ line: 'Alpha runs', check: 'person' }],
+        children: [{ type: 'task', key: 'gamma', title: 'Gamma', paths: ['src/a.ts'], checks: ['person'] }],
+      }],
+    }
+    const w = setup(on, g.run, v2)
+    await $.session.start(sessionStart)
+    await importTool($, { file: rel, confirm: true })
+    const epic = w.files.get(`${LANDED}/alpha.md`) ?? ''
+    expect(epic).toContain('## Outcome\n\nAlpha works.')
+    expect(epic).toContain('## Acceptance\n\n- Alpha runs [check: person]')
+    expect(epic).toContain('## Out of scope\n\n- Beta things')
+    expect(epic.indexOf('## Out of scope')).toBeLessThan(epic.indexOf('## Scope'))
+    const task = w.files.get(`${LANDED}/gamma.md`) ?? ''
+    expect(task.includes('## Outcome') || task.includes('## Acceptance') || task.includes('## Out of scope')).toBe(false)
+  })
+
   test('a re-run after a partial failure files only the missing items', async ($, on) => {
     const g = sim({ failCreateAt: 3 })
     const w = setup(on, g.run)

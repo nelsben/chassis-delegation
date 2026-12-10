@@ -391,7 +391,7 @@ At the top level a version 2 file may also hold two fields:
 | `decisions` | a list of `{ "text", "why" }`, both text and not empty |
 | `open_questions` | a list of `{ "text", "blocks" }`, `text` not empty, `blocks` true or false |
 
-A version 2 file is read strictly: a field that is not named here or above is an error (`items[0]: unknown field "outcom"`), and so is a new field on a type it does not go on, a malformed value and a key used twice. A field that is absent or `null` is the same as not given, and an empty list is left off where the field goes on the item's type. The import checks what the fields hold (see The plan check), and the filed issue's body is the same as for a version 1 file.
+A version 2 file is read strictly: a field that is not named here or above is an error (`items[0]: unknown field "outcom"`), and so is a new field on a type it does not go on, a malformed value and a key used twice. A field that is absent or `null` is the same as not given, and an empty list is left off where the field goes on the item's type. The import checks what the fields hold (see The plan check), and a filed item's issue body carries its outcome, its acceptance lines as `- <line> [check: <id>]` and its out-of-scope list, above the scope block; an item already filed is not rewritten.
 
 ```json
 {
