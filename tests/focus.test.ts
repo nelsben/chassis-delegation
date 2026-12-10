@@ -268,3 +268,32 @@ describe('MOD-620: the focus line', () => {
     expect(text(await tool($, { focus: false }))).toContain('tree: the focus could not be written: ')
   })
 })
+
+// MOD-634 (#978): the focus line says when an update is due.
+const dueCard = (id: string, issue: number) => ['---', `id: ${id}`, `title: Card ${id}`, 'domain: mod', 'tier: standard', 'status: merged', `issue: ${issue}`, 'scope: [a/**]', 'gate: node', '---', 'body', ''].join('\n')
+const DUE_IDS = ['MOD-1', 'MOD-2', 'MOD-3', 'MOD-4', 'MOD-5']
+const DUE_ISSUE = [13, 14, 15, 16, 13]
+describe('MOD-634: update due', () => {
+  test('five landed cards under the epic end the line update due; a newer Update entry shows the age again', async ($, on) => {
+    let view = JSON.stringify({ number: 12, state: 'OPEN', comments: [] })
+    const files: Record<string, string> = {
+      [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], cardDir: 'docs/cards', early: ['planRoutine'] }),
+      [`${ROOT}/.delegation/ledger.jsonl`]: DUE_IDS.map(id => JSON.stringify({ kind: 'merged', task: id, at: NOW })).join('\n') + '\n',
+    }
+    DUE_IDS.forEach((id, i) => (files[`${ROOT}/docs/cards/${id}-a.md`] = dueCard(id, DUE_ISSUE[i] as number)))
+    const w = world(on, {
+      sessionId: ME,
+      files: { [`${ROOT}/.git/config`]: gitCfg, ...files },
+      dirs: { [`${ROOT}/docs/cards`]: DUE_IDS.map(id => `${id}-a.md`) },
+      run: live({ view: () => ({ exitCode: 0, stdout: view }) }),
+    })
+    await $.session.start(sessionStart)
+    await tool($, { issue: 12, focus: true })
+    await $.turn.complete(mainTurn())
+    expect(focusOf(await sect($))).toBe('- focus: #12 Export rework \u00b7 2 of 4 stories done \u00b7 in flight: 0 \u00b7 open questions: 0 \u00b7 update due')
+    view = JSON.stringify({ number: 12, state: 'OPEN', comments: [comment(9, 'Update \u00b7 newer', '2026-12-05T10:00:00Z')] })
+    await w.clock.advance(31 * 60_000)
+    await $.turn.complete(mainTurn())
+    expect(focusOf(await sect($))?.endsWith('last update today')).toBe(true)
+  })
+})

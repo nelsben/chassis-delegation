@@ -105,6 +105,33 @@ describe('MOD-620: focus line', () => {
     expect(noFocusLine([])).toBe('- focus: none. At the first project message, pick one: the tree tool with focus: true')
     expect(noFocusLine([15])).toBe('- focus: none. At the first project message, pick one: the tree tool with focus: true \u00b7 other sessions: #15')
   })
+  test('MOD-634: updateDue counts landed cards and days under the epic since the last update', async () => {
+    const { updateDue, UPDATE_DUE_LANDED, UPDATE_DUE_DAYS } = await F()
+    expect(UPDATE_DUE_LANDED).toBe(5)
+    expect(UPDATE_DUE_DAYS).toBe(3)
+    const D = 24 * 3600_000
+    const issues = new Map([['A', 12], ['B', 13], ['C', 14], ['D', 15], ['E', 16], ['X', 99]])
+    const mine = new Set([12, 13, 14, 15, 16])
+    const merged = (task, at) => ({ task, kind: 'merged', at })
+    const four = [merged('A', 1), merged('B', 2), merged('C', D + 1), merged('D', D + 2)]
+    expect(updateDue(four, issues, mine, 0)).toEqual({ landed: ['A', 'B', 'C', 'D'], days: 2, due: false })
+    const five = [...four, { task: 'E', kind: 'accept', how: 'accepted', at: D + 3 }]
+    expect(updateDue(five, issues, mine, 0)).toEqual({ landed: ['A', 'B', 'C', 'D', 'E'], days: 2, due: true })
+    const days = [{ task: 'A', kind: 'spawn', at: 1 }, { task: 'A', kind: 'spawn', at: D + 1 }, { task: 'B', verdict: 'x', at: 2 * D + 1 }]
+    expect(updateDue(days, issues, mine, 0)).toEqual({ landed: [], days: 3, due: true })
+    const skipped = [merged('A', 5), merged('A', 4), merged('X', 100), { task: 'B', kind: 'accept', how: 'set-aside', at: 100 }, { task: 7, kind: 'merged', at: 100 }, { task: 'C', kind: 'merged', at: Number.NaN }, { task: 'C', kind: 'merged' }]
+    // the set-aside row counts as work on a day, not as landed
+    expect(updateDue(skipped, issues, mine, 5)).toEqual({ landed: [], days: 1, due: false })
+    expect(updateDue([merged('A', 1), { task: 'A', kind: 'accept', how: 'merged', at: 2 }], issues, mine, 0).landed).toEqual(['A'])
+  })
+  test('MOD-634: focusLine ends update due in place of the age', async () => {
+    const { focusLine } = await F()
+    const D = 24 * 3600_000
+    const f = { issue: 12, title: 'Checkout rework', at: 0 }
+    const facts = { issue: 12, done: 4, total: 9, word: 'stories', under: [], openQuestions: 1, lastUpdateAt: 0, readAt: 3 * D, due: true }
+    expect(focusLine(f, facts, 2, [], 3 * D)).toBe('- focus: #12 Checkout rework \u00b7 4 of 9 stories done \u00b7 in flight: 2 \u00b7 open questions: 1 \u00b7 update due')
+    expect(focusLine(f, facts, 2, [15], 3 * D)).toBe('- focus: #12 Checkout rework \u00b7 4 of 9 stories done \u00b7 in flight: 2 \u00b7 open questions: 1 \u00b7 update due \u00b7 other sessions: #15')
+  })
   test('composeSection: the focus line follows the posture lines and is never dropped', async () => {
     const { composeSection, emptySnapshot } = await import('../../hooks/lib/compaction.ts')
     expect(composeSection(emptySnapshot())).toBeUndefined()
