@@ -13,7 +13,7 @@ export type ReminderEntry = {
   followed: string
 }
 
-/** The eleven reminders. */
+/** The twelve reminders. */
 export const REMINDERS: readonly ReminderEntry[] = [
   { name: 'driveWarn', audience: 'brain', limited: true, followed: 'the span ends (the end of the first turn of the main assistant that starts after the raise) and the warned command was not run again; run again inside the span is not followed' },
   { name: 'freshSession', audience: 'brain', limited: true, followed: 'not decided yet' },
@@ -23,6 +23,7 @@ export const REMINDERS: readonly ReminderEntry[] = [
   { name: 'stall', audience: 'brain', limited: false, followed: 'inside the span the brain sends that worker a message (a SendMessage call) or stops it (a stop-task call naming its agent id); not followed when the turn that counts ends with neither and the worker\'s wait state still says stalled; a worker that hands back first drops the raise with no row' },
   { name: 'landNudge', audience: 'brain', limited: false, followed: 'the lead line is cleared by a land, land_plan or card tool call before the person\'s next prompt arrives' },
   { name: 'parentNudge', audience: 'brain', limited: false, followed: 'the parent line is cleared by a land, land_plan or card tool call before the person\'s next prompt arrives' },
+  { name: 'recordOutcome', audience: 'brain', limited: false, followed: 'in the first turn of the main assistant that starts after the raise, a land, land_plan, tree_import or card tool call; that turn ending without one is not followed. The mod cannot see a correct "it is not project work", so that also counts as not followed and the rate is a floor' },
   { name: 'advisorCue', audience: 'brain', limited: false, followed: 'not decided yet' },
   { name: 'spendWarn', audience: 'worker', limited: false, followed: 'a turn of the worker ends with a report line for the warned attempt, before the over-spend verdict is written for it' },
   { name: 'reportAsk', audience: 'worker', limited: false, followed: "the worker's next judged turn end for that attempt carries a report line or a pause line" },
@@ -93,14 +94,14 @@ export type Outcome = { name: string; rid: string; followed: boolean }
 /** The most raises held waiting; past it the oldest is dropped with no row. */
 export const WAITING_MAX = 200
 
-const OUTCOME_NAMES = ['landNudge', 'parentNudge', 'spendWarn', 'readyFallback', 'driveWarn', 'brainEdit', 'stall', 'notesPrompt', 'reportAsk']
+const OUTCOME_NAMES = ['landNudge', 'parentNudge', 'recordOutcome', 'spendWarn', 'readyFallback', 'driveWarn', 'brainEdit', 'stall', 'notesPrompt', 'reportAsk']
 /** The names whose turn that counts starts with the first turn of the main assistant after the raise. */
-const COUNTING_NAMES = ['readyFallback', 'driveWarn', 'brainEdit', 'stall', 'notesPrompt']
+const COUNTING_NAMES = ['readyFallback', 'driveWarn', 'brainEdit', 'stall', 'notesPrompt', 'recordOutcome']
 
 /** Add a raise to the waiting list (none for a reminder with no outcome); a lead line set again drops its older raise; past the cap the oldest goes. */
 export function waitFor(list: readonly WaitingRaise[], raise: WaitingRaise): WaitingRaise[] {
   if (!OUTCOME_NAMES.includes(raise.name)) return [...list]
-  const lead = raise.name === 'landNudge' || raise.name === 'parentNudge'
+  const lead = raise.name === 'landNudge' || raise.name === 'parentNudge' || raise.name === 'recordOutcome'
   return [...list.filter(w => !(lead && w.name === raise.name)), raise].slice(-WAITING_MAX)
 }
 
@@ -118,6 +119,11 @@ export function settle(list: readonly WaitingRaise[], ev: OutcomeEvent): { waiti
 
 function settles(w: WaitingRaise, ev: OutcomeEvent): boolean | 'drop' | undefined {
   const lead = w.name === 'landNudge' || w.name === 'parentNudge'
+  if (w.name === 'recordOutcome') {
+    if (ev.on === 'tool') return ev.tool === 'land' || ev.tool === 'land_plan' || ev.tool === 'card' ? true : undefined
+    if (ev.on === 'turnEnd') return w.counting ? false : undefined
+    return undefined
+  }
   switch (ev.on) {
     case 'prompt':
       return lead ? false : undefined

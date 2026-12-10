@@ -7,15 +7,15 @@ const R = () => import('../../hooks/lib/reminders.ts')
 const LIMITED = ['driveWarn', 'freshSession', 'brainEdit', 'notesPrompt']
 
 describe('MOD-527: the list', () => {
-  test('holds exactly the eleven names', async () => {
+  test('holds exactly the twelve names', async () => {
     const { REMINDERS } = await R()
-    expect(REMINDERS.map(r => r.name)).toEqual(['driveWarn', 'freshSession', 'brainEdit', 'notesPrompt', 'readyFallback', 'stall', 'landNudge', 'parentNudge', 'advisorCue', 'spendWarn', 'reportAsk'])
+    expect(REMINDERS.map(r => r.name)).toEqual(['driveWarn', 'freshSession', 'brainEdit', 'notesPrompt', 'readyFallback', 'stall', 'landNudge', 'parentNudge', 'recordOutcome', 'advisorCue', 'spendWarn', 'reportAsk'])
   })
   test('exactly four are limited, and only spendWarn and reportAsk have the audience worker', async () => {
     const { REMINDERS } = await R()
     expect(REMINDERS.filter(r => r.limited).map(r => r.name)).toEqual(LIMITED)
     expect(REMINDERS.filter(r => r.audience === 'worker').map(r => r.name)).toEqual(['spendWarn', 'reportAsk'])
-    expect(REMINDERS.filter(r => r.audience === 'brain')).toHaveLength(9)
+    expect(REMINDERS.filter(r => r.audience === 'brain')).toHaveLength(10)
   })
   test('every entry says what acted on means; two say it is not decided yet', async () => {
     const { REMINDERS } = await R()
@@ -52,7 +52,7 @@ describe('MOD-527: the turn mark', () => {
   })
   test('a reminder that is not limited always shows and does not use up the turn', async () => {
     const { clearedTurnMark, reminderTurn } = await R()
-    for (const name of ['readyFallback', 'stall', 'landNudge', 'parentNudge', 'advisorCue', 'spendWarn']) {
+    for (const name of ['readyFallback', 'stall', 'landNudge', 'parentNudge', 'recordOutcome', 'advisorCue', 'spendWarn']) {
       const t = reminderTurn(clearedTurnMark(), name)
       expect(t.show).toBe(true)
       expect(reminderTurn(t.mark, 'driveWarn').show).toBe(true)
@@ -347,5 +347,24 @@ describe('MOD-531: the scorecard names with no outcome rule', () => {
     const listed = [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]).sort()
     const undecided = REMINDERS.filter(r => r.followed === 'not decided yet').map(r => r.name).sort()
     expect(listed).toEqual(undecided)
+  })
+})
+
+describe('MOD-624: recordOutcome settles', () => {
+  test('entry text, and the settle cases', async () => {
+    const { REMINDERS, settle, waitFor } = await R()
+    const e = REMINDERS.find(r => r.name === 'recordOutcome')
+    expect(e).toMatchObject({ audience: 'brain', limited: false })
+    expect(e.followed).toContain('"it is not project work"')
+    for (const tool of ['card', 'land', 'land_plan']) expect(settle(wait([], 'recordOutcome', 'a'), { on: 'tool', tool }).outcomes).toEqual([{ name: 'recordOutcome', rid: 'a', followed: true }])
+    for (const tool of ['dispatch', 'verdict', 'merge']) expect(settle(wait([], 'recordOutcome', 'a'), { on: 'tool', tool })).toEqual({ waiting: wait([], 'recordOutcome', 'a'), outcomes: [] })
+    const l = wait([], 'recordOutcome', 'a')
+    expect(settle(l, { on: 'prompt' })).toEqual({ waiting: l, outcomes: [] })
+    expect(settle(l, { on: 'turnEnd' })).toEqual({ waiting: l, outcomes: [] })
+    const started = settle(l, { on: 'turnStart' })
+    expect(started.waiting[0].counting).toBe(true)
+    expect(settle(started.waiting, { on: 'turnEnd' })).toEqual({ waiting: [], outcomes: [{ name: 'recordOutcome', rid: 'a', followed: false }] })
+    const two = waitFor(waitFor([], { name: 'recordOutcome', rid: 'old' }), { name: 'recordOutcome', rid: 'new' })
+    expect(two.map(w => w.rid)).toEqual(['new'])
   })
 })

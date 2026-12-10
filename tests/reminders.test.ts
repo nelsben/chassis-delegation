@@ -1,7 +1,7 @@
 // MOD-527: each of the four limited reminders writes one raised row when it is appended; two in one turn give one row and one hold.
 import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
-import { world, sessionStart, usage, ROOT, HOME, NOW, SCRATCH, spawnInput, turnInput, bandProps, type RunAnswer } from './harness'
+import { world, sessionStart, composeInput, usage, ROOT, HOME, NOW, SCRATCH, spawnInput, turnInput, bandProps, type RunAnswer } from './harness'
 import { delivered, nativeRun } from './hookskit'
 import { markMerged } from '../hooks/lib/mergecmd'
 
@@ -460,6 +460,11 @@ describe('MOD-528: parentNudge', () => {
     expect(rows[0]).toMatchObject({ kind: 'reminder', event: 'raised', name: 'parentNudge', audience: 'brain', task: ID })
   })
 
+  test('MOD-624: with planRoutine named a finish that would set the parent line raises no parentNudge row', async ($, on) => {
+    const w = await finish($, on, 'OPEN', { files: { [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ gateMap: { validate: 'claude plugin validate {worktree}' }, domains: ['mod'], cardDir: 'docs/cards', early: ['planRoutine'] }), [CARD_PATH]: CARD, [LEDGER]: ledgerRow } })
+    expect(raised(w, 'parentNudge')).toHaveLength(0)
+  })
+
   test('a finish that leaves the parent with no open task sets no line and writes none', async ($, on) => {
     const w = await finish($, on, 'CLOSED')
     expect(raised(w, 'parentNudge')).toHaveLength(0)
@@ -799,5 +804,100 @@ describe('MOD-530: notesPrompt', () => {
     await startTurn($, 'turn-2')
     await $.turn.complete(mainDone)
     expect(outcomes(w)).toHaveLength(0)
+  })
+})
+
+describe('MOD-624: recordOutcome', () => {
+  const ME = 'mine-session-0001'
+  const FOCUS = `${ROOT}/.delegation/focus.json`
+  const REPO = `${ROOT}/.chassis-delegation.json`
+  const TOOL = (n: string) => `mcp__chassis-delegation__${n}`
+  const CARD_CALL = { tool: TOOL('card'), title: 'x', why: 'y', doneWhen: ['z'], scope: ['a/**'], redTest: 'x' } as never
+  const DECIDED = 'we decided to drop the menu'
+  const LEAD = 'lead: record this on #12 (decision, discovery or design) or say it is not project work'
+  const setup = (on: Parameters<typeof world>[0], over: { early?: string[]; focus?: boolean } = {}) =>
+    world(on, {
+      sessionId: ME,
+      files: { [REPO]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], early: over.early ?? ['planRoutine'] }), ...(over.focus === false ? {} : { [FOCUS]: JSON.stringify({ [ME]: { issue: 12, title: 'Export rework', at: NOW } }) }) },
+      run: async (argv: string[]) => (argv[0] === 'gh' ? { exitCode: 1, stdout: '', stderr: 'no' } : undefined),
+    })
+  const sect = async ($: any) => ((await $.prompt.compose(composeInput(['Agent']))).sections.at(-1)?.text ?? '') as string
+  const lines = (t: string) => t.split('\n')
+  const mount = async ($: any) => {
+    try {
+      return await $.ui.mount({ plugin: 'chassis-delegation', surface: 'terminal', component: 'AbovePrompt', props: bandProps() } as never)
+    } catch {
+      return undefined
+    }
+  }
+  const raise = async ($: any, text = DECIDED) => {
+    await $.session.start(sessionStart)
+    await $.prompt.submit({ text } as never)
+    await $.turn.start({ text, turnId: 't1' } as never)
+    await $.turn.complete({ turnId: 't1', answer: 'ok' } as never)
+  }
+
+  test('a decision prompt and a turn with no call: one raised row, the line after the focus line, the band shows it', async ($, on) => {
+    const w = setup(on)
+    await raise($)
+    expect(raised(w, 'recordOutcome')).toHaveLength(1)
+    expect(raised(w, 'landNudge')).toHaveLength(0)
+    const t = lines(await sect($))
+    const i = t.findIndex(l => l.startsWith('- focus:'))
+    expect(i).toBeGreaterThan(0)
+    expect(t[i + 1]).toBe(`- ${LEAD}`)
+    expect(await (await mount($))?.find({ type: 'Text', text: LEAD })).toBeDefined()
+    expect(raised(w, 'recordOutcome')).toHaveLength(1)
+  })
+
+  test('the next turn calls the card tool: followed true, and the line is gone', async ($, on) => {
+    const w = setup(on)
+    await raise($)
+    await $.turn.start({ text: '', turnId: 't2' } as never)
+    await $.tool.call(CARD_CALL)
+    expect(outcomes(w, 'recordOutcome')).toMatchObject([{ followed: true, rid: raised(w, 'recordOutcome')[0]?.rid }])
+    expect(await sect($)).not.toContain('- lead:')
+  })
+
+  test('the next turn calls nothing: followed false, and the turn after has no line', async ($, on) => {
+    const w = setup(on)
+    await raise($)
+    await $.turn.start({ text: '', turnId: 't2' } as never)
+    await $.turn.complete({ turnId: 't2', answer: 'ok' } as never)
+    expect(outcomes(w, 'recordOutcome')).toMatchObject([{ followed: false, rid: raised(w, 'recordOutcome')[0]?.rid }])
+    expect(await sect($)).not.toContain('- lead:')
+    expect(raised(w, 'recordOutcome')).toHaveLength(1)
+  })
+
+  test('no focus: the no-focus text', async ($, on) => {
+    const w = setup(on, { focus: false })
+    await raise($)
+    expect(raised(w, 'recordOutcome')).toHaveLength(1)
+    expect(await sect($)).toContain('- lead: pick a focus epic (tree tool, focus: true) and record this there, or say it is not project work')
+  })
+
+  test('a prompt that describes work raises no landNudge', async ($, on) => {
+    const w = setup(on)
+    await raise($, 'the merge button is broken on dark mode')
+    expect(raised(w, 'landNudge')).toHaveLength(0)
+    expect(raised(w, 'recordOutcome')).toHaveLength(1)
+  })
+
+  test('a turn whose prompt carries the signal and calls the card tool raises nothing', async ($, on) => {
+    const w = setup(on)
+    await $.session.start(sessionStart)
+    await $.prompt.submit({ text: DECIDED } as never)
+    await $.turn.start({ text: DECIDED, turnId: 't1' } as never)
+    await $.tool.call(CARD_CALL)
+    await $.turn.complete({ turnId: 't1', answer: 'ok' } as never)
+    expect(raised(w, 'recordOutcome')).toHaveLength(0)
+    expect(await sect($)).not.toContain('- lead:')
+  })
+
+  test('without planRoutine: the prompt raises landNudge and no recordOutcome', async ($, on) => {
+    const w = setup(on, { early: [] })
+    await raise($, 'the merge button is broken on dark mode')
+    expect(raised(w, 'landNudge')).toHaveLength(1)
+    expect(raised(w, 'recordOutcome')).toHaveLength(0)
   })
 })
