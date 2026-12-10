@@ -51,11 +51,23 @@ async function mirrorVerifyReview($: Host, d: VerifyDeps, verify: SpawnRecord, r
   const held = mine?.verdictSpawn
   if (!mine || typeof held !== 'string' || held === '' || !verify.agentId) return
   const worker = await d.storedSpawnByAgent(verify.agentId)
-  if (!worker || worker.key === verify.key || worker.attempt !== verify.attempt || worker.task !== verify.task || worker.subtask !== verify.subtask) return
-  const { verdictTurn: _vt, ...rest } = worker
-  await d.storeSet(K.spawn(worker.key), { ...rest, verdictAttempt: worker.attempt, ...(mine.verdictBlock !== undefined ? { verdictBlock: mine.verdictBlock } : {}), ...(mine.verdictLine !== undefined ? { verdictLine: mine.verdictLine } : {}), verdictSpawn: held })
-  d.dropSpawnCache(verify.agentId)
-  await d.storeSet(K.postedRow(await d.attemptKey(worker)), packSpawn(deliveryFor(d.cfg().verbosity, rendered).row ?? rendered.line, held))
+  const patch = { ...(mine.verdictBlock !== undefined ? { verdictBlock: mine.verdictBlock } : {}), ...(mine.verdictLine !== undefined ? { verdictLine: mine.verdictLine } : {}), verdictSpawn: held }
+  const row = packSpawn(deliveryFor(d.cfg().verbosity, rendered).row ?? rendered.line, held)
+  if (worker && worker.key !== verify.key && worker.attempt === verify.attempt && worker.task === verify.task && worker.subtask === verify.subtask) {
+    const { verdictTurn: _vt, ...rest } = worker
+    await d.storeSet(K.spawn(worker.key), { ...rest, verdictAttempt: worker.attempt, ...patch })
+    d.dropSpawnCache(verify.agentId)
+    await d.storeSet(K.postedRow(await d.attemptKey(worker)), row)
+    return
+  }
+  // MOD-621: the worker's record is missing or on another attempt, and this is a re-judge: the verify's own record, under the plain key, takes the same
+  const plain = `verify-${verify.task}-${verify.subtask}-${verify.attempt}`
+  if (verify.key === plain) return
+  const own = await storeGet<SpawnRecord>($, K.spawn(plain))
+  if (!own || own.attempt !== verify.attempt || own.task !== verify.task || own.subtask !== verify.subtask) return
+  const { verdictTurn: _ot, ...kept } = own
+  await d.storeSet(K.spawn(plain), { ...kept, verdictAttempt: own.attempt, ...patch })
+  await d.storeSet(K.postedRow(await d.attemptKey(own)), row)
 }
 
 /**

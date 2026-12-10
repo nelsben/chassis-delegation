@@ -118,6 +118,76 @@ test('MOD-435 a dispatch verify of a judged attempt: one verdict call starts the
   expect(answer).toContain('review still running after 0s; call verdict again')
 })
 
+// MOD-621: a verify at another sha opens a new attempt of kind verify: its record is under verify-T-4-main-<attempt>, not the worker's
+const verifyWorld = async ($: Tester, on: unknown, reviewSpawn: 'mod' | 'brain' = 'mod') => {
+  let gate = 1
+  const repo = nativeRun({ gate: () => gate })
+  const w = world(on as never, {
+    files: { [LOCAL_BRIEF]: HEADER + '\nbody', [REPO_FILE]: GATES, [`${ROOT}/agents/tasks/${CARD_NAME}`]: CARD },
+    dirs: { [WT]: [], [`${ROOT}/agents/tasks`]: [CARD_NAME] },
+    run: argv => (argv[3] === 'diff' && !argv.includes('--name-status') ? { exitCode: 0, stdout: 'a/x.ts\n' } : repo(argv)),
+    agentId: 'agent-4',
+  })
+  await start($, on)
+  await set($, 'review', 'on')
+  await set($, 'reviewSpawn', reviewSpawn)
+  await set($, 'verdictVerbosity', 'full')
+  await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${LOCAL_BRIEF}.`, cwd: WT }))
+  await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT('1234abcd')))
+  // a reload empties the hook's memory of the worker: move the worker to an agent id it has no memory of
+  for (const [k, v] of [...w.store]) {
+    if (!k.includes('agent-4') && !JSON.stringify(v ?? null).includes('agent-4')) continue
+    w.store.delete(k)
+    w.store.set(k.split('agent-4').join('agent-9'), JSON.parse(JSON.stringify(v ?? null).split('agent-4').join('agent-9')))
+  }
+  gate = 0
+  const out = String((await $.command.run(commandInput('T-4 --verify 5678abcd'))).text)
+  return { w, out }
+}
+
+test('MOD-621 a verify that opens a new attempt: one verdict call starts the reviewer', async ($, on) => {
+  const { w, out } = await verifyWorld($, on)
+  expect(out).toContain('verdict=consistent task=T-4')
+  expect(out).toContain('(reviewSpawn=mod)')
+  const answer = await verdictTool($)
+  expect(reviewSpawns(w)).toHaveLength(1)
+  expect(answer).toContain('review still running after 0s; call verdict again')
+})
+
+test('MOD-621 a second verify at the same sha before the verdict call: still one reviewer', async ($, on) => {
+  const { w } = await verifyWorld($, on)
+  const out = String((await $.command.run(commandInput('T-4 --verify 5678abcd'))).text)
+  expect(out).toContain('re-judging attempt')
+  expect(out).toContain('(reviewSpawn=mod)')
+  const answer = await verdictTool($)
+  expect(reviewSpawns(w)).toHaveLength(1)
+  expect(answer).toContain('review still running after 0s; call verdict again')
+})
+
+test('MOD-621 a verify attempt whose held block is gone answers with the rebuilt spawn block and the note', async ($, on) => {
+  const { w } = await verifyWorld($, on)
+  let cleared = 0
+  for (const [k, v] of w.store) {
+    if (k.startsWith('delegation.spawn.verify-T-4-main-2') && v && typeof v === 'object' && typeof (v as { verdictSpawn?: unknown }).verdictSpawn === 'string') {
+      const { verdictSpawn: _gone, ...rest } = v as Record<string, unknown>
+      w.store.set(k, rest)
+      cleared += 1
+    }
+  }
+  expect(cleared).toBeGreaterThan(0)
+  const answer = await verdictTool($)
+  expect(reviewSpawns(w)).toHaveLength(0)
+  expect(answer).toContain('spawn: Agent')
+  expect(answer).toContain('the mod could not start the reviewer (')
+  expect(answer).not.toContain('(reviewSpawn=mod)')
+})
+
+test('MOD-621 reviewSpawn brain: the verdict of a verify that opens a new attempt carries next=review', async ($, on) => {
+  await verifyWorld($, on, 'brain')
+  const answer = await verdictTool($)
+  expect(answer).toContain('next=review')
+})
+
 for (const v of ['line', 'silent']) {
   test(`MOD-435 verbosity ${v}: a no-report hand-back, then a consistent one: one verdict call starts the reviewer`, async ($, on) => {
     const w = modWorld(on)
