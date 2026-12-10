@@ -17,10 +17,15 @@ import { issueRef, cardsFromFields, cardSummary, sayGo, type NewCard } from './c
 import { openSiblings, type SiblingCard } from './scopetree'
 import { issueLinkCheck, ISSUE_LINK_HINT, suggestionLine as plannedLine, type Planned } from './issuematch'
 import { repoRules } from './rules'
+import type { PlanHold } from './planstate'
 import { finalAlias, classifierText, CLASSIFIER_LABELS, type Tier } from './tier'
 import { cardClassName, cardKind, cardSize } from './explore'
 import type { ClassOf } from './choice'
 import type { LedgerRow } from './storeloss'
+
+/** MOD-629: the line the card tool and dispatch print for a card held by a plan that is not approved. */
+export const planHoldLine = (h: PlanHold): string =>
+  `refused: this card's scope overlaps "${h.title}" in the plan ${h.file}, which is not approved. Ask for approval (/delegation plan approve ${h.file}) or drop the plan (/delegation plan drop ${h.file})`
 
 /** The helpers of hooks/register.ts that the card tool calls and that must stay there; each is already bound to the engine interface. */
 export type CardDeps = {
@@ -30,6 +35,8 @@ export type CardDeps = {
   ledgerAt: (root: string) => Promise<{ text: string; rows: LedgerRow[]; size: number }>
   indexedCards: (dir: string) => Promise<{ name: string; card: Card }[]>
   plannedFor: (root: string, scope: readonly string[], cardDirs: readonly string[]) => Promise<(Planned & { overlap: number })[]>
+  /** MOD-629: the plan item, if any, whose approval a card with this scope waits for. */
+  planHold: (root: string, scope: readonly string[]) => Promise<PlanHold | undefined>
   storeSet: (key: string, value: unknown) => Promise<void>
   cardRepo: (repo?: string) => Promise<string>
   seatLine: (action: string) => Promise<string | undefined>
@@ -141,6 +148,14 @@ export async function runCardBody($: Host, d: CardDeps, input: Record<string, un
   const folders = [...new Set([dir, cardDirPath(root, d.cfg().cardDir)])]
   const matchesOf: (Planned & { overlap: number })[][] = []
   for (const c of made) matchesOf.push(input.issue === undefined ? await d.plannedFor(root, c.scope, folders) : [])
+  // MOD-629: a card with no issue whose scope overlaps an unfiled item of a plan that is not approved is refused, in a strict and a loose repo alike; a card for another repo or for none is not held by this repo's plans
+  if (input.issue === undefined && target === undefined) {
+    for (const c of made) {
+      if (c.repo === 'none') continue
+      const hold = await d.planHold(root, c.scope)
+      if (hold !== undefined) return `card refused: ${planHoldLine(hold)}`
+    }
+  }
   // MOD-359, MOD-587: a card with no issue is told so (a loose repo) or refused (a strict one, with the planned tasks listed); release, no-repo and outside-the-repo cards are exempt
   let issueLinkHint = false
   for (const [i, c] of made.entries()) {
