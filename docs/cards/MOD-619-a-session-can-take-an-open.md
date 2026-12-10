@@ -139,6 +139,17 @@ Existing tests this change meets (none of them should need an edit):
 - docs/guide.md, docs/contracts.md and CHANGELOG.md carry the text described under Decided, and hooks/register.ts stays under its size ceiling.
 - The hand-back lists every choice made under Left to you.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs (tests/node/focus.node.mjs: setFocus records this session's epic and drops an entry older than 24 hours; fails now because hooks/lib/focus.ts does not exist)
+- Red test: failed before the change (.delegation/MOD-619/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 19 s
+- Gate node: pass · 2995 pass, 0 fail, 1598 skipped (engine tests: claude plugin test runs them) · 30 s
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 13 s
+- Gate test: pass · 2714 pass, 0 fail, Ran 2714 tests across 154 files. [180.06s] · 4.8 min
+- Test files changed: 3 (tests/focus.test.ts, tests/node/early.node.mjs, tests/node/focus.node.mjs); tests added: 18
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): read the whole source diff. hooks/lib/focus.ts is pure and holds the record rules (24-hour keep, one entry per session, titles cleaned and cut at 120). focusWith runs the checks in the card's order with the card's texts; treeWith keeps its signature over the new treeRead; the bump runs through one wrapper on entry, land, tree import and merge finish. Nothing reads the focus yet. Two worker choices stand: `/delegation focus abc` prints the usage line even with planRoutine off, and the bare command with no session id gives the no-id line. One nit goes to the next card (MOD-620): the clear path's write has no try/catch. The reviewer's misreported line is wording only: the land, tree import and merge-finish call sites were left untested by the card's design. The card was judged twice at one sha because a reload interrupted its first verifier (see #951, fixed by MOD-621).
