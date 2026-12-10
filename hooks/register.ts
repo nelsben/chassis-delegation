@@ -234,7 +234,7 @@ import { actionLine, askedOn, findItem, parseWorkIssues, updatedText, workAction
 import { workTree, type WorkHandlers, type WorkView } from './lib/workpane'
 import { cardsComment, childrenComment, doneComment, epicLines, epicsOf, isReopened, landedFor, partialOf, mergedCards, parseReconcileArgs, reconcileAllText, reconcileOf, reconcileText, type ReconSub, type Reconciled } from './lib/reconcile'
 import { TREE_IMPORT_TOOL, countsLine, parseTreeImportArgs, parseTreeImportTool, parseTreePlan, planFileOf, rateLimited, setIssueAt, TREE_BATCH_DEFAULT, treeCounts, treeLines, type TreeNode } from './lib/landtree'
-import { doneBeforeFiling, withClosedLine, doneTasks, freeName, issueLineOf, issueUrlOf, planKey, planLineOf, subIssuesOf, withoutIssueLine, LAND_PLAN_TOOL, LAND_TOOL, parsePlan, type PlanItem, landedBody, openCards, parentHint, parseLandArgs, parseLandTool, parseProject, type LandArgs, type LandCard } from './lib/land'
+import { doneBeforeFiling, withClosedLine, doneTasks, freeName, issueLineOf, issueUrlOf, planKey, subIssuesOf, withoutIssueLine, LAND_TOOL, landedBody, openCards, parentHint, parseLandArgs, parseLandTool, parseProject, type LandArgs, type LandCard } from './lib/land'
 import { suggest as suggestPair, suggestionLine, wouldApplyOf } from './lib/adaptive'
 import { cachedState, rememberState, landedTail, matchPlanned, openCandidates, MATCH_POOL, type StateCache, plannedFromLanded, plannedFromPlan, suggestionLine as plannedLine, type Planned, issueLinkCheck } from './lib/issuematch'
 import { choiceLine, cleanReason, historyLine, pairHistory, reasonsCut, type ClassOf } from './lib/choice'
@@ -729,7 +729,7 @@ let loadedRoot = ''
 let sessionRoot = ''
 /**
  * MOD-192: owner/name of the session root's origin, read from .git/config; '' when origin is not GitHub or not read yet.
- * MOD-204: set by land, land_plan, tree, status comments and merge finish, and it persists for the session. The allowlist passes the
+ * MOD-204: set by land, tree, status comments and merge finish, and it persists for the session. The allowlist passes the
  * gh close and comment shapes for it; what keeps a worker from those shapes is the worker gh guard, not the allowlist.
  */
 let landRepo = ''
@@ -1249,10 +1249,10 @@ let parentLine: string | undefined
 let outcomePending = false
 let outcomeShown: string | undefined
 
-/** A land, land_plan, card, dispatch, verdict or merge call was seen: the turn is driving work, so the prompt nudge clears (MOD-210). The parent line is cleared by all but verdict and merge (a merge finish sets it after). */
-async function landSeen($: Host, tool: 'land' | 'land_plan' | 'card' | 'dispatch' | 'verdict' | 'merge') {
+/** A land, card, dispatch, verdict or merge call was seen: the turn is driving work, so the prompt nudge clears (MOD-210). The parent line is cleared by all but verdict and merge (a merge finish sets it after). */
+async function landSeen($: Host, tool: 'land' | 'card' | 'dispatch' | 'verdict' | 'merge') {
   await settleReminders($, { on: 'tool', tool })
-  const recorded = tool === 'land' || tool === 'land_plan' || tool === 'card'
+  const recorded = tool === 'land' || tool === 'card'
   const had = landLine !== undefined || parentLine !== undefined || (recorded && outcomeShown !== undefined)
   landPending = undefined
   landLine = undefined
@@ -5805,7 +5805,7 @@ async function reconcileWith($: Host, a: ReturnType<typeof parseReconcileArgs>):
   return lines.join('\n')
 }
 
-/** MOD-193: files one landed body with gh issue create, writes `issue: #n url` back, and adds it to the configured project. Shared by land and land_plan. */
+/** MOD-193: files one landed body with gh issue create, writes `issue: #n url` back, and adds it to the configured project. Shared by land and tree import. */
 async function fileOne($: Host, o: { root: string; ownerRepo: string; file: string; body: string; title: string; type: string; parent?: number }): Promise<{ failed: string } | { issue: { url: string; number: number } }> {
   const created = await run($, ['gh', 'issue', 'create', '--repo', o.ownerRepo, '--title', o.title, '--label', `type:${o.type}`, ...(o.parent !== undefined ? ['--parent', String(o.parent)] : []), '--body-file', o.file], { cwd: o.root, timeoutMs: 60000 })
   const issue = created.ok && created.exitCode === 0 ? issueUrlOf(created.stdout, o.ownerRepo) : undefined
@@ -5864,175 +5864,6 @@ async function addToProject($: Host, root: string, url: string, skip = false): P
   if (!project) return []
   const added = await run($, ['gh', 'project', 'item-add', String(project.number), '--owner', project.owner, '--url', url], { cwd: root, timeoutMs: 60000 })
   return added.ok && added.exitCode === 0 ? [`added to project ${project.owner}/${project.number}`] : [`not added to project ${project.owner}/${project.number}: ${(added.ok ? added.stderr || added.stdout : added.why).trim().slice(0, 400)}`]
-}
-
-/**
- * MOD-193: the land_plan tool. Parses and checks the whole plan first (nothing is written when it errors), writes every body,
- * and files the tree only with confirm: true: the feature, then each task under it, stopping at the first create that fails.
- */
-async function planWith($: Host, parsedIn: ReturnType<typeof parsePlan>): Promise<string> {
-  if ('error' in parsedIn) return parsedIn.error
-  await loadRepoConfig($)
-  const rules = await redactRules($, true)
-  // MOD-204: every title is redacted with the body's rules before the slug, the printed lines and gh
-  const parsed = { ...parsedIn, feature: { ...parsedIn.feature, title: redact(parsedIn.feature.title, rules), ...(parsedIn.feature.close !== undefined ? { close: redact(parsedIn.feature.close, rules) } : {}) }, tasks: parsedIn.tasks.map(t => ({ ...t, title: redact(t.title, rules), ...(t.close !== undefined ? { close: redact(t.close, rules) } : {}) })) }
-  const root = (await $.session.root()).replace(/\/+$/, '')
-  const cardDir = cardDirPath(root, cfg.cardDir)
-  const found: LandCard[] = []
-  try {
-    for (const { card: c } of await indexedCards($, cardDir)) found.push({ id: c.id, title: c.title, status: c.status, parent: c.fields.parent, scope: c.scope })
-  } catch {
-    // no card folder: no open cards
-  }
-  const open = openCards(found, doneTasks((await ledgerAt($, root)).rows))
-  const wantName = defaultBranchOf((cfg.baseRef ?? '').trim())
-  const def = wantName !== '' && !isSha(wantName) ? wantName : 'main'
-  const folder = `${root}/.delegation/landed`
-  const taken = new Set<string>()
-  try {
-    for (const e of await $.fs.list(folder)) taken.add(e.name)
-  } catch {
-    // the folder is not there yet
-  }
-  const origin = gitConfigValue((await readText($, `${root}/.git/config`)) ?? '', 'remote "origin"', 'url')
-  const ownerRepo = ownerRepoOf(origin ?? '')
-  const used = new Set<string>()
-  // MOD-207: every landed file of this plan ends with the plan key; a feature's prior file is reused only under the same key
-  const key = planKey(parsed.feature.title, parsed.feature.paths, parsed.parent)
-  const items: { item: PlanItem; isFeature: boolean; file: string; body: string; filed?: { number: number; url: string; closed?: boolean }; mayReuse?: { number: number; url: string }; write: boolean }[] = []
-  // the sub-issues of this run's feature, read once; undefined while the feature is new or not yet read
-  let featureSubs: { number: number; state: string }[] | undefined
-  for (const [i, item] of [parsed.feature, ...parsed.tasks].entries()) {
-    const body = `${redact(landedBody({ ...(item.note !== undefined ? { note: item.note } : {}), paths: item.paths, noScope: true, cards: open.map(c => ({ id: c.id, title: c.title, scope: c.scope })), defaultBranch: def }), rules)}plan: ${key}\n`
-    const slug = slugOf(item.title)
-    let name = ''
-    let filedAs: { number: number; url: string; closed?: boolean } | undefined
-    let mayReuse: { number: number; url: string } | undefined
-    // the newest of the slug file and its -<n> copies that ends in an issue: line may be this run's item already filed
-    let newest = ''
-    for (let n = 1; ; n++) {
-      const cand = n === 1 ? `${slug}.md` : `${slug}-${n}.md`
-      if (used.has(cand)) continue
-      if (!taken.has(cand) && !(await exists($, `${folder}/${cand}`))) break
-      newest = cand
-    }
-    if (newest !== '' && ownerRepo) {
-      const text = await readText($, `${folder}/${newest}`)
-      const prior = text === undefined ? undefined : issueLineOf(text)
-      if (prior && text !== undefined) {
-        if (i === 0) {
-          // a feature is reused only under the same plan key and while its issue is OPEN
-          if (planLineOf(text) === key) {
-            if (!parsed.confirm) {
-              name = newest
-              mayReuse = prior
-            } else {
-              const view = await viewIssue($, root, ownerRepo, prior.number)
-              // MOD-214: an item to be filed closed is also reused once it is closed
-              if (view?.state === 'OPEN' || (item.close !== undefined && view?.state === 'CLOSED')) {
-                name = newest
-                filedAs = { ...prior, closed: view.state === 'CLOSED' }
-                featureSubs = view.subs
-              }
-            }
-          }
-        } else if (!parsed.confirm) {
-          name = newest
-          mayReuse = prior
-        } else if (featureSubs) {
-          // a task is reused only when it is a sub-issue of this run's feature and OPEN
-          const sub = featureSubs.find(x => x.number === prior.number)
-          const state = sub ? (sub.state !== '' ? sub.state.toUpperCase() : (await viewIssue($, root, ownerRepo, prior.number))?.state) : undefined
-          if (sub && (state === 'OPEN' || (item.close !== undefined && state === 'CLOSED'))) {
-            name = newest
-            filedAs = { ...prior, closed: state === 'CLOSED' }
-          }
-        }
-      }
-    }
-    // otherwise the same slug file is reused when it has no issue: line and its content is unchanged
-    for (let n = 1; name === ''; n++) {
-      const cand = n === 1 ? `${slug}.md` : `${slug}-${n}.md`
-      if (used.has(cand)) continue
-      if (!taken.has(cand) && !(await exists($, `${folder}/${cand}`))) {
-        name = cand
-        break
-      }
-      const text = await readText($, `${folder}/${cand}`)
-      if (text === body) {
-        name = cand
-        break
-      }
-    }
-    used.add(name)
-    items.push({ item, isFeature: i === 0, file: `${folder}/${name}`, body, write: !filedAs && !mayReuse, ...(filedAs ? { filed: filedAs } : {}), ...(mayReuse ? { mayReuse } : {}) })
-  }
-  for (const it of items) {
-    if (!it.write) continue
-    try {
-      await $.fs.write(it.file, it.body)
-    } catch (err) {
-      return `land_plan: ${it.file} not written: ${String(err)}`
-    }
-  }
-  landRepo = ownerRepo ?? ''
-  sessionRoot = root
-  const reuseNote = (it: (typeof items)[number]) => (it.mayReuse ? ` may reuse #${it.mayReuse.number} (checked on confirm)` : '')
-  const scopeOf = (paths: readonly string[]) => (paths.length > 0 ? paths.join(', ') : 'scope: none')
-  const closedNote = (item: PlanItem) => (item.close !== undefined ? ` (filed closed: ${item.close})` : '')
-  const tree = [`feature: ${parsed.feature.title} [${scopeOf(parsed.feature.paths)}]${parsed.parent !== undefined ? ` under #${parsed.parent}` : ''}${reuseNote(items[0] as (typeof items)[number])}${closedNote(parsed.feature)}`, ...parsed.tasks.map((t, k) => `  task: ${t.title} [${scopeOf(t.paths)}]${reuseNote(items[k + 1] as (typeof items)[number])}${closedNote(t)}`)]
-  const written = ['files written:', ...items.filter(it => it.write).map(it => `  ${it.file}`)]
-  if (!parsed.confirm || !ownerRepo) {
-    const why = ownerRepo ? [] : [`origin is not a GitHub remote (${(origin ?? '').trim() || 'no url'}); nothing can be filed`]
-    return [...tree, ...written, ...why, 'nothing filed: call land_plan again with confirm: true once the person says yes'].join('\n')
-  }
-  const filed: string[] = []
-  const issues: { number: number; url: string; title: string }[] = []
-  // MOD-214: the issue number of each item and whether it was already closed when reused
-  const numbers: { number: number; closed: boolean }[] = []
-  let featureNumber = 0
-  // MOD-198: every issue filed so far, this call's and an earlier call's, goes to the project; the lines say how that went
-  const projectLines = async (): Promise<string[]> => {
-    const lines: string[] = []
-    for (const i of issues) for (const l of await addToProject($, root, i.url, parsed.noProject === true)) lines.push(l.startsWith('added') ? l : `${i.title}: ${l}`)
-    const failures = lines.filter(l => !l.startsWith('added'))
-    return [...(lines.length > 0 && failures.length === 0 ? [lines[0] as string] : []), ...failures]
-  }
-  for (const [i, it] of items.entries()) {
-    if (it.filed) {
-      if (it.isFeature) featureNumber = it.filed.number
-      filed.push(`already filed #${it.filed.number} ${it.filed.url} ${it.item.title}`)
-      issues.push({ ...it.filed, title: it.item.title })
-      numbers.push({ number: it.filed.number, closed: it.filed.closed === true })
-      continue
-    }
-    const r = await fileOne($, { root, ownerRepo, file: it.file, body: it.body, title: it.item.title, type: it.item.type, ...(it.isFeature ? (parsed.parent !== undefined ? { parent: parsed.parent } : {}) : { parent: featureNumber }) })
-    if ('failed' in r) {
-      return [...filed, ...items.slice(i).map(x => `not filed: ${x.item.title}`), `gh said: ${r.failed === '' ? '(nothing on stderr)' : r.failed}`, ...(await projectLines())].join('\n')
-    }
-    if (it.isFeature) featureNumber = r.issue.number
-    filed.push(`filed #${r.issue.number} ${r.issue.url} ${it.item.title}`)
-    issues.push({ ...r.issue, title: it.item.title })
-    numbers.push({ number: r.issue.number, closed: false })
-  }
-  // MOD-214: children are closed first; the top item is closed only when every task in the plan is closed
-  const closeLines: string[] = []
-  const closeNow = async (k: number): Promise<boolean> => {
-    const it = items[k] as (typeof items)[number]
-    const num = numbers[k] as { number: number; closed: boolean }
-    if (it.item.close === undefined) return false
-    if (num.closed) return true
-    const line = await closeFiled($, root, ownerRepo, num.number, it.item.close, it.file)
-    if (!line.startsWith('closed')) closeLines.push(line)
-    return line.startsWith('closed')
-  }
-  let openChildren = 0
-  for (let k = 1; k < items.length; k++) if (!(await closeNow(k))) openChildren++
-  if (parsed.feature.close !== undefined) {
-    if (openChildren > 0) closeLines.push(`#${featureNumber} left open: ${openChildren} open children`)
-    else await closeNow(0)
-  }
-  return [...tree, ...written, ...filed, ...(await projectLines()), ...closeLines, `tree: #${featureNumber} with ${parsed.tasks.length} tasks`].join('\n')
 }
 
 /**
@@ -11595,7 +11426,7 @@ export const register: Register = (on, opts) => {
       driveTurnCalls = 0
       driveWatch = emptyWatch()
       await settleReminders($, { on: 'turnEnd', stalled: [...waitStates].filter(([, v]) => v.stalled).map(([id]) => id) })
-      // MOD-201: a flagged prompt and no land, land_plan or card call since: the lead goes up
+      // MOD-201: a flagged prompt and no land or card call since: the lead goes up
       if (landPending) {
         landPending = undefined
         landLine = nudgeLine('prompt')
@@ -11831,11 +11662,6 @@ export const register: Register = (on, opts) => {
       debug($, `the land tool was not registered: ${String(err)}`)
     }
     try {
-      await $.tool.register({ name: LAND_PLAN_TOOL.name, description: LAND_PLAN_TOOL.description, inputSchema: LAND_PLAN_TOOL.inputSchema })
-    } catch (err) {
-      debug($, `the land_plan tool was not registered: ${String(err)}`)
-    }
-    try {
       await $.tool.register({ name: TREE_IMPORT_TOOL.name, description: TREE_IMPORT_TOOL.description, inputSchema: TREE_IMPORT_TOOL.inputSchema })
     } catch (err) {
       debug($, `the tree_import tool was not registered: ${String(err)}`)
@@ -12000,8 +11826,7 @@ export const register: Register = (on, opts) => {
   })
   // MOD-75: the merge tool, the command's second door
   on('tool.call', { tool: 'mcp__chassis-delegation__land' as never }, async ($, e) => (await landSeen($, 'land'), { result: await withFocusTouch($, () => landWith($, parseLandTool(e as unknown as Record<string, unknown>))) }))
-  on('tool.call', { tool: 'mcp__chassis-delegation__land_plan' as never }, async ($, e) => (await landSeen($, 'land_plan'), { result: await planWith($, parsePlan(e)) }))
-  on('tool.call', { tool: 'mcp__chassis-delegation__tree_import' as never }, async ($, e) => (await landSeen($, 'land_plan'), { result: await withFocusTouch($, () => treeImportWith($, parseTreeImportTool(e as unknown as Record<string, unknown>))) }))
+  on('tool.call', { tool: 'mcp__chassis-delegation__tree_import' as never }, async ($, e) => (await landSeen($, 'land'), { result: await withFocusTouch($, () => treeImportWith($, parseTreeImportTool(e as unknown as Record<string, unknown>))) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__tree' as never }, async ($, e) => {
     const input = e as unknown as Record<string, unknown>
     if (input.focus !== undefined) return { result: await focusWith($, input) }

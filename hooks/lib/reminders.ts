@@ -21,9 +21,9 @@ export const REMINDERS: readonly ReminderEntry[] = [
   { name: 'notesPrompt', audience: 'brain', limited: true, followed: '/delegation debrief ingest writes a findings file while the raise is waiting; the notes prompt raised again in the same session while the earlier raise is still waiting is not followed' },
   { name: 'readyFallback', audience: 'brain', limited: false, followed: 'a spawn row for the task the line names is written before the first turn of the main assistant that starts after the raise' },
   { name: 'stall', audience: 'brain', limited: false, followed: 'inside the span the brain sends that worker a message (a SendMessage call) or stops it (a stop-task call naming its agent id); not followed when the turn that counts ends with neither and the worker\'s wait state still says stalled; a worker that hands back first drops the raise with no row' },
-  { name: 'landNudge', audience: 'brain', limited: false, followed: 'the lead line is cleared by a land, land_plan or card tool call before the person\'s next prompt arrives' },
-  { name: 'parentNudge', audience: 'brain', limited: false, followed: 'the parent line is cleared by a land, land_plan or card tool call before the person\'s next prompt arrives' },
-  { name: 'recordOutcome', audience: 'brain', limited: false, followed: 'in the first turn of the main assistant that starts after the raise, a land, land_plan, tree_import or card tool call; that turn ending without one is not followed. The mod cannot see a correct "it is not project work", so that also counts as not followed and the rate is a floor' },
+  { name: 'landNudge', audience: 'brain', limited: false, followed: 'the lead line is cleared by a land or card tool call before the person\'s next prompt arrives' },
+  { name: 'parentNudge', audience: 'brain', limited: false, followed: 'the parent line is cleared by a land or card tool call before the person\'s next prompt arrives' },
+  { name: 'recordOutcome', audience: 'brain', limited: false, followed: 'in the first turn of the main assistant that starts after the raise, a land, tree_import or card tool call; that turn ending without one is not followed. The mod cannot see a correct "it is not project work", so that also counts as not followed and the rate is a floor' },
   { name: 'advisorCue', audience: 'brain', limited: false, followed: 'not decided yet' },
   { name: 'spendWarn', audience: 'worker', limited: false, followed: 'a turn of the worker ends with a report line for the warned attempt, before the over-spend verdict is written for it' },
   { name: 'reportAsk', audience: 'worker', limited: false, followed: "the worker's next judged turn end for that attempt carries a report line or a pause line" },
@@ -74,7 +74,7 @@ export type WaitingRaise = { name: string; rid: string; task?: string; subtask?:
 /** What the mod sees that can settle a waiting raise. */
 export type OutcomeEvent =
   | { on: 'prompt' } // the person's own prompt
-  | { on: 'tool'; tool: 'land' | 'land_plan' | 'card' | 'dispatch' | 'verdict' | 'merge' }
+  | { on: 'tool'; tool: 'land' | 'card' | 'dispatch' | 'verdict' | 'merge' }
   | { on: 'lineSet'; name: string } // a lead line set again (or set to none): its older raise is dropped
   | { on: 'report'; agentId: string; attempt?: number } // a worker's turn ended with a report line
   | { on: 'overSpend'; task: string; subtask?: string; attempt: number }
@@ -120,7 +120,7 @@ export function settle(list: readonly WaitingRaise[], ev: OutcomeEvent): { waiti
 function settles(w: WaitingRaise, ev: OutcomeEvent): boolean | 'drop' | undefined {
   const lead = w.name === 'landNudge' || w.name === 'parentNudge'
   if (w.name === 'recordOutcome') {
-    if (ev.on === 'tool') return ev.tool === 'land' || ev.tool === 'land_plan' || ev.tool === 'card' ? true : undefined
+    if (ev.on === 'tool') return ev.tool === 'land' || ev.tool === 'card' ? true : undefined
     if (ev.on === 'turnEnd') return w.counting ? false : undefined
     return undefined
   }
@@ -129,7 +129,7 @@ function settles(w: WaitingRaise, ev: OutcomeEvent): boolean | 'drop' | undefine
       return lead ? false : undefined
     case 'tool':
       if (!lead) return undefined
-      if (ev.tool === 'land' || ev.tool === 'land_plan' || ev.tool === 'card') return true
+      if (ev.tool === 'land' || ev.tool === 'card') return true
       // a dispatch, verdict or merge call is other work: the lead line goes and the raise is dropped; the parent line stays for a verdict or merge
       return w.name === 'landNudge' || ev.tool === 'dispatch' ? 'drop' : undefined
     case 'lineSet':

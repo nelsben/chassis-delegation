@@ -350,7 +350,7 @@ describe('MOD-528: landNudge', () => {
     expect(typeof rows[0]?.at).toBe('number')
   })
 
-  for (const tool of ['land', 'land_plan']) {
+  for (const tool of ['land']) {
     test(`a land nudge cleared by a ${tool} call is followed too`, async ($, on) => {
       const w = await lead($, on)
       await $.tool.call({ tool: TOOL(tool) } as never)

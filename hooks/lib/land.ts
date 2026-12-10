@@ -1,7 +1,6 @@
 // MOD-190: /delegation land. Pure: the arguments, the issue body, the open cards, the parent hint. No I/O, no gh.
 import { issueRef, slugOf } from './card'
 import { contained } from './scopetree'
-import { orderError } from './landtree'
 import { closedByHand } from './statusmap'
 
 export const LAND_TYPES = ['feature', 'epic', 'story', 'task', 'bug', 'spike'] as const
@@ -249,102 +248,6 @@ export function freeName(slug: string, taken: ReadonlySet<string>): string {
   return `${slug}-${n}.md`
 }
 
-export type PlanItem = { title: string; type: LandType; paths: string[]; note?: string; /** MOD-214: evidence the item was done before filing; it is closed at once with it. */ close?: string }
-export type Plan = { feature: PlanItem; tasks: PlanItem[]; /** MOD-213: an existing issue the top item is filed under. */ parent?: number; confirm: boolean; /** MOD-218: skip the Project item-add for this call only. */ noProject?: boolean }
-
-/** MOD-193: the land_plan tool. */
-export const LAND_PLAN_TOOL = {
-  name: 'land_plan',
-  description:
-    'Lands a settled plan on GitHub as a sub-issue tree: one feature (or epic) and its tasks, each task under the feature, each added to the configured Project; the top item may be filed under an existing issue with parent, and tasks may be left out. An item may carry close, evidence it was done before filing: it is filed, then closed with that evidence (a backfill); a parent is closed only when all its tasks are. Plan in chat first. Call without confirm to show the tree: every body is written under .delegation/landed/ and nothing is filed. Show that tree to the person, and call again with confirm: true only after the person says yes in their own words. Every task path must sit inside the feature paths when the feature has paths, or the whole call is refused before anything is written; paths may be empty on a feature, epic or story (it then shows scope: none) but a task, bug or spike needs at least one.',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      feature: {
-        type: 'object',
-        properties: {
-          title: { type: 'string', description: 'The feature issue title.' },
-          type: { type: 'string', enum: ['feature', 'epic'], description: 'Default feature.' },
-          paths: { type: 'array', items: { type: 'string' }, description: 'The repo paths the whole feature may touch; may be empty or left out (scope: none), then its tasks are not constrained.' },
-          note: { type: 'string', description: 'Optional: text for the top of the body.' },
-          close: { type: 'string', description: 'Optional: evidence the feature was already done before filing. It is closed only once every task in the plan is closed; otherwise it stays open and the result says so.' },
-        },
-        required: ['title'],
-        additionalProperties: false,
-      },
-      parent: { type: 'number', description: 'Optional: an existing issue number (a whole number 1 or more) the top item is filed under as a sub-issue.' },
-      tasks: {
-        type: 'array',
-        maxItems: 30,
-        items: {
-          type: 'object',
-          properties: {
-            title: { type: 'string', description: 'The task issue title.' },
-            type: { type: 'string', enum: ['story', 'task', 'bug', 'spike'], description: 'Default task.' },
-            paths: { type: 'array', items: { type: 'string' }, description: "The repo paths this task touches; each must sit inside the feature's paths when it has paths. At least one unless the type is story." },
-            note: { type: 'string', description: 'Optional: text for the top of the body.' },
-            close: { type: 'string', description: 'Optional: evidence the task was already done before filing; it is filed, then closed with `done before filing: <evidence>`.' },
-          },
-          required: ['title'],
-          additionalProperties: false,
-        },
-      },
-      project: { type: 'boolean', description: 'false: do not add the issues to the configured Project (this call only).' },
-      confirm: { type: 'boolean', description: 'true only after the person has said yes to the tree shown; otherwise the call files nothing.' },
-    },
-    required: ['feature'],
-    additionalProperties: false,
-  },
-} as const
-
-const NO_PATH_OK: readonly LandType[] = ['feature', 'epic', 'story']
-const planItem = (raw: unknown, what: string, types: readonly LandType[], dflt: LandType): PlanItem | string => {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return `land_plan: ${what} must be an object`
-  const o = raw as Record<string, unknown>
-  const title = typeof o.title === 'string' ? o.title.replace(/\s+/g, ' ').trim() : ''
-  if (title === '') return `land_plan: ${what} needs a title`
-  let type = dflt
-  if (o.type !== undefined && o.type !== null) {
-    if (typeof o.type !== 'string' || !types.includes(o.type as LandType)) return `land_plan: ${what} "${title}" has type ${JSON.stringify(o.type)}; use one of ${types.join(', ')}`
-    type = o.type as LandType
-  }
-  const paths = Array.isArray(o.paths) ? o.paths.filter((p): p is string => typeof p === 'string').map(p => p.trim()).filter(p => p !== '') : []
-  if (paths.length === 0 && !NO_PATH_OK.includes(type)) return `land_plan: ${what} "${title}" needs at least one path`
-  const note = typeof o.note === 'string' ? o.note.trim() : ''
-  let close = ''
-  if (o.close !== undefined && o.close !== null) {
-    close = typeof o.close === 'string' ? o.close.replace(/\s+/g, ' ').trim() : ''
-    if (close === '') return `land_plan: ${what} "${title}" has a close that is not evidence text`
-  }
-  return { title, type, paths, ...(note !== '' ? { note } : {}), ...(close !== '' ? { close } : {}) }
-}
-
-/** The land_plan input as a normalised plan, or a one-line error. A task path outside the feature's paths is an error. */
-export function parsePlan(input: unknown): Plan | { error: string } {
-  const o = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>
-  const feature = planItem(o.feature, 'feature', ['feature', 'epic'], 'feature')
-  if (typeof feature === 'string') return { error: feature }
-  let parent: number | undefined
-  if (o.parent !== undefined && o.parent !== null) {
-    if (typeof o.parent !== 'number' || !Number.isInteger(o.parent) || o.parent < 1) return { error: 'land_plan: parent must be a whole number, 1 or more' }
-    parent = o.parent
-  }
-  const rawTasks = o.tasks === undefined || o.tasks === null ? [] : o.tasks
-  if (!Array.isArray(rawTasks) || rawTasks.length > 30) return { error: 'land_plan: tasks must be a list of 0 to 30' }
-  const tasks: PlanItem[] = []
-  for (const [i, raw] of rawTasks.entries()) {
-    const t = planItem(raw, `task ${i + 1}`, ['story', 'task', 'bug', 'spike'], 'task')
-    if (typeof t === 'string') return { error: t }
-    // MOD-284: a task ranks below the top item (story, task, bug or spike under epic or feature)
-    const order = orderError(feature.type, t.type)
-    if (order !== undefined) return { error: `land_plan: task "${t.title}": ${order}` }
-    const stray = feature.paths.length === 0 ? undefined : t.paths.find(p => !contained(p, feature.paths))
-    if (stray !== undefined) return { error: `land_plan: task "${t.title}" path ${stray} is outside the feature paths (${feature.paths.join(', ')})` }
-    tasks.push(t)
-  }
-  return { feature, tasks, ...(parent !== undefined ? { parent } : {}), confirm: o.confirm === true, ...(o.project === false ? { noProject: true } : {}) }
-}
-
 const K256 = [
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
   0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
@@ -397,15 +300,6 @@ export function sha256Text(text: string): string {
 export function planKey(featureTitle: string, featurePaths: readonly string[], parent?: number): string {
   // MOD-213: a parent joins the hashed text, so the same plan under another parent files anew; no parent hashes as before
   return `${slugOf(featureTitle)}-${sha256Text([...featurePaths].sort().join(',') + (parent !== undefined ? `|parent:${parent}` : '')).slice(0, 8)}`
-}
-
-/** MOD-207: the value of the last `plan: <key>` line of a landed file, else undefined. */
-export function planLineOf(text: string): string | undefined {
-  for (const line of text.split('\n').reverse()) {
-    const m = /^plan: (\S+)$/.exec(line)
-    if (m) return m[1] as string
-  }
-  return undefined
 }
 
 /** MOD-207: the sub-issues in a parsed `gh issue view --json ...subIssues` answer: number and state (empty when gh gave none). */
