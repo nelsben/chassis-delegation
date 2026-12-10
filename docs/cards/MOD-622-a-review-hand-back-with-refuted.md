@@ -62,6 +62,17 @@ A reviewer that lists a refuted row but leaves out the closing review line is re
 - docs/review-and-merge.md says the new rule in the table of the last review block and in the sentence under it.
 - validate, the node suite, the typecheck and the engine suite pass.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-622/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 27 s · verify pass reused at merge
+- Gate node: pass · 3004 pass, 0 fail, 1615 skipped (engine tests: claude plugin test runs them) · 34 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 21 s · verify pass reused at merge
+- Gate test: pass · 2731 pass, 0 fail, Ran 2731 tests across 154 files. [174.80s] · 5.9 min · verify pass reused at merge
+- Test files changed: 2 (tests/hooks4-review.test.ts, tests/node/reviewlabel.node.mjs); tests added: 8
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): built as the card says. `rowCounts` in hooks/lib/review.ts gives counts from the rows only when a row is refuted; `finalizeReview` tries the review line first and falls back to the rows, and adds the line `no review line: the counts are read from the reviewer's rows` under the row, before any advisor cue. A hand-back with no usable line and no refuted row is still `no review block` and accept. The old malformed-block test fed a refuted row, so it was split: without a refuted row it stays accept, with one it now resumes the worker. The worker's report named `sha=HEAD`, which the verifier refused; a verify on the branch head judged the work (attempt 2). Gates at ba19f7a: validate, node 3004 pass, typecheck, engine 2731 pass. Review: 12 confirmed, 0 refuted. No changelog entry by design; the release card writes it.
