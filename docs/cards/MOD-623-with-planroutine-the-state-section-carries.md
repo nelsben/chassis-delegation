@@ -107,6 +107,18 @@ description: "How to plan a body of work with the delegation mod: the interview,
 - CHANGELOG.md carries the entry in Decided under `## Unreleased`, `### Added`.
 - validate, the node suite, the typecheck and the engine suite pass.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-623/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 18 s
+- Gate node: pass · 3003 pass, 0 fail, 1615 skipped (engine tests: claude plugin test runs them) · 33 s
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 12 s
+- Gate test: pass · 2731 pass, 0 fail, Ran 2731 tests across 155 files. [165.56s] · 4.5 min
+- Test files changed: 2 (tests/node/planskill.node.mjs, tests/routine.test.ts); tests added: 6
+- Worker ran:
+  - could not check whether the skill shows in a fresh session's skill list (the card said not to start a session) -> not checked
+
 ## Review
 
 Brain review (Fable 5.2): built as the card says. `ROUTINE_POSTURE` in hooks/lib/brain.ts holds the two lines word for word; the compose hook adds them after the advisor line where `planRoutine` is named, for every brain family; `composeSection` is untouched, so the focus line still comes last. The skill file has the quoted description and the six sections. Docs and the changelog entry are as decided; README is not changed. Worker choices that stand: the guide paragraph sits straight after the focus paragraph; the engine test reads the advisor line of the test world's model. Not checked by anyone: whether the skill shows in a fresh session's skill list. Note for the reader: the routine names the entry tool, which today only reads; no repo should name `planRoutine` before the entry tool can write. Gates at 2da00c1: validate, node 3003 pass, typecheck, engine 2731 pass. Review: 14 confirmed, 0 refuted, 1 misreported (the validate output is advice and a note, not warnings). hooks/register.ts is 686,957 bytes of 720,000.
