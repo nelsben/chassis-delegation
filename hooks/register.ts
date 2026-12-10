@@ -227,6 +227,7 @@ import { INIT_FILES, PLUGIN_MANIFEST, PLUGIN_CARD_DIR, cardsLocalLine, initPlan,
 import { releasePlan, rewriteBlocked, stillBlockedLine } from './lib/blocked'
 import { ENTRY_TOOL, entriesOf, entriesText } from './lib/entries'
 import { TREE_TOOL, hasEpicLabel, isEpicView, treeOf, treeText, type TreeCard } from './lib/tree'
+import { clearFocus, focusTitle, otherFocuses, othersLine, ownFocus, parseFocuses, setFocus, touchFocus, type Focuses } from './lib/focus'
 import { actionLine, askedOn, findItem, parseWorkIssues, updatedText, workAction, workActivity, workBoard, workModel, workRows, workText, WORK_LIST_LIMIT, WORK_TTL_MS, type WorkAsked, type WorkCard, type BoardCol, type WorkIssue, type WorkModel, type WorkState } from './lib/work'
 import { workTree, type WorkHandlers, type WorkView } from './lib/workpane'
 import { cardsComment, childrenComment, doneComment, epicLines, epicsOf, isReopened, landedFor, partialOf, mergedCards, parseReconcileArgs, reconcileAllText, reconcileOf, reconcileText, type ReconSub, type Reconciled } from './lib/reconcile'
@@ -5278,15 +5279,21 @@ async function landWith($: Host, a: LandArgs | { error: string }): Promise<strin
 
 /** MOD-194: the tree tool and /delegation tree <n>: one gh issue view, printed as done / in flight / planned. Read-only; writes no file. */
 async function treeWith($: Host, issue: unknown): Promise<string> {
+  const r = await treeRead($, issue)
+  return 'refusal' in r ? r.refusal : r.text
+}
+
+/** MOD-619: treeWith's body: the refusal text, or the parsed gh view together with the tree text. */
+async function treeRead($: Host, issue: unknown): Promise<{ refusal: string } | { view: unknown; text: string }> {
   const n = typeof issue === 'number' ? issue : typeof issue === 'string' && /^\d+$/.test(issue.trim()) ? Number(issue) : NaN
-  if (!Number.isInteger(n) || n < 1 || n > 999999999) return 'tree: the issue must be a whole number, 1 or more (/delegation tree <n>)'
+  if (!Number.isInteger(n) || n < 1 || n > 999999999) return { refusal: 'tree: the issue must be a whole number, 1 or more (/delegation tree <n>)' }
   await loadRepoConfig($)
   const root = (await $.session.root()).replace(/\/+$/, '')
   const origin = gitConfigValue((await readText($, `${root}/.git/config`)) ?? '', 'remote "origin"', 'url')
   const ownerRepo = ownerRepoOf(origin ?? '')
   landRepo = ownerRepo ?? ''
   sessionRoot = root
-  if (!ownerRepo) return `tree: origin is not a GitHub remote (${(origin ?? '').trim() || 'no url'})`
+  if (!ownerRepo) return { refusal: `tree: origin is not a GitHub remote (${(origin ?? '').trim() || 'no url'})` }
   const cardDir = cardDirPath(root, cfg.cardDir)
   const cards: TreeCard[] = []
   try {
@@ -5299,15 +5306,84 @@ async function treeWith($: Host, issue: unknown): Promise<string> {
   }
   const done = doneTasks((await ledgerAt($, root)).rows)
   const r = await run($, ['gh', 'issue', 'view', String(n), '--repo', ownerRepo, '--json', 'number,title,state,labels,body,subIssues'], { cwd: root, timeoutMs: 60000 })
-  if (!r.ok) return `tree: gh did not run: ${r.why.trim().slice(0, 400)}`
-  if (r.exitCode !== 0) return `tree: gh issue view failed: ${(r.stderr || r.stdout).trim().slice(0, 400) || '(nothing on stderr)'}`
+  if (!r.ok) return { refusal: `tree: gh did not run: ${r.why.trim().slice(0, 400)}` }
+  if (r.exitCode !== 0) return { refusal: `tree: gh issue view failed: ${(r.stderr || r.stdout).trim().slice(0, 400) || '(nothing on stderr)'}` }
   let json: unknown
   try {
     json = JSON.parse(r.stdout)
   } catch {
-    return 'tree: gh printed something that is not JSON'
+    return { refusal: 'tree: gh printed something that is not JSON' }
   }
-  return treeText(treeOf(json, cards.filter(c => c.status !== 'merged' && c.status !== 'parked'), done))
+  return { view: json, text: treeText(treeOf(json, cards.filter(c => c.status !== 'merged' && c.status !== 'parked'), done)) }
+}
+
+/** MOD-619 (#948): the focus record, `<root>/.delegation/focus.json`: one entry per session. Read whole, written whole, no lock. */
+async function focusRead($: Host, root: string): Promise<Focuses> {
+  const text = await readText($, `${root}/.delegation/focus.json`)
+  return text === undefined ? {} : parseFocuses(text)
+}
+const focusWrite = ($: Host, root: string, all: Focuses) => $.fs.write(`${root}/.delegation/focus.json`, `${JSON.stringify(all, null, 2)}\n`)
+
+/** MOD-619: the tree tool's focus input and /delegation focus (`readOnly`: the bare command, which only prints). */
+async function focusWith($: Host, input: { focus?: unknown; issue?: unknown; all?: unknown; reconcile?: unknown; confirm?: unknown; only?: unknown }, readOnly = false): Promise<string> {
+  await loadRepoConfig($)
+  if (!earlyOn(cfg, 'planRoutine')) return 'tree: focus needs "planRoutine" in the repo file\'s early list'
+  if (!readOnly && input.focus !== true && input.focus !== false) return 'tree: focus must be true or false'
+  const sid = await sessionIdOf($)
+  if (sid === '') return 'tree: this session has no id, so it cannot hold a focus'
+  const extra = input.all !== undefined || input.reconcile !== undefined || input.confirm !== undefined || input.only !== undefined
+  if (input.focus === false && (input.issue !== undefined || extra)) return 'tree: focus: false takes no other input'
+  const root = await rootKey($)
+  const at = await now($)
+  if (readOnly || input.focus === false) {
+    const all = await focusRead($, root)
+    const own = ownFocus(all, sid, at)
+    if (readOnly) {
+      const other = othersLine(otherFocuses(all, sid, at))
+      return [own ? `focus: #${own.issue} ${own.title}` : 'focus: none', ...(other ? [other] : [])].join('\n')
+    }
+    if (own === undefined) return 'focus: none'
+    await focusWrite($, root, clearFocus(all, sid, at))
+    return `focus cleared: #${own.issue} ${own.title}`
+  }
+  if (input.issue === undefined || extra) return 'tree: focus: true goes with issue and nothing else'
+  const r = await treeRead($, input.issue)
+  if ('refusal' in r) return r.refusal
+  const n = typeof input.issue === 'number' ? input.issue : Number(String(input.issue).trim())
+  if (!hasEpicLabel(r.view)) return `tree: #${n} does not carry the type:epic label; focus not set`
+  if (String((r.view as { state?: unknown }).state ?? '').toUpperCase() !== 'OPEN') return `tree: #${n} is closed; a focus is an open epic`
+  const title = focusTitle((r.view as { title?: unknown }).title)
+  const all = await focusRead($, root)
+  try {
+    await focusWrite($, root, setFocus(all, sid, n, title, at))
+  } catch (err) {
+    return `tree: the focus could not be written: ${String(err).slice(0, 200)}`
+  }
+  const other = othersLine(otherFocuses(all, sid, at))
+  return [`focus: #${n} ${title}`, ...(other ? [other] : []), '', r.text].join('\n')
+}
+
+/** MOD-619: this session's focus entry gets the time of the call that just ended. Nothing is written without a focus; a failure is a debug line. */
+async function focusTouch($: Host): Promise<void> {
+  try {
+    await loadRepoConfig($)
+    if (!earlyOn(cfg, 'planRoutine')) return
+    const sid = await sessionIdOf($)
+    if (sid === '') return
+    const root = await rootKey($)
+    const touched = touchFocus(await focusRead($, root), sid, await now($))
+    if (touched !== undefined) await focusWrite($, root, touched)
+  } catch (err) {
+    debug($, `focus touch failed: ${String(err)}`)
+  }
+}
+/** MOD-619: run a handler, then touch the focus whatever it returned. */
+async function withFocusTouch<T>($: Host, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run()
+  } finally {
+    await focusTouch($)
+  }
 }
 
 /** MOD-617: the entry tool: one read-only gh issue view of the issue's comments, printed as its entries. The reading and printing rules are in lib/entries. Writes nothing. */
@@ -11636,6 +11712,13 @@ export const register: Register = (on, opts) => {
     if (arg === 'lesson' || arg.startsWith('lesson ')) return { text: await runLesson($, arg.slice('lesson'.length)) }
     if (arg === 'config' || arg.startsWith('config ')) return { text: await runConfig($, arg.slice('config'.length)) }
     if (arg === 'land' || arg.startsWith('land ')) return { text: await runLand($, arg.slice('land'.length)) }
+    if (arg === 'focus' || arg.startsWith('focus ')) {
+      const word = arg.slice('focus'.length).trim()
+      if (word === '') return { text: await focusWith($, {}, true) }
+      if (word === 'none') return { text: await focusWith($, { focus: false }) }
+      if (/^\d+$/.test(word)) return { text: await focusWith($, { issue: Number(word), focus: true }) }
+      return { text: 'usage: /delegation focus [<n>|none]' }
+    }
     if (arg === 'tree import' || arg.startsWith('tree import ')) return { text: await treeImportWith($, parseTreeImportArgs(arg.slice('tree import'.length))) }
     if (arg === 'tree reconcile' || arg.startsWith('tree reconcile ')) return { text: await reconcileWith($, parseReconcileArgs(arg.slice('tree reconcile'.length))) }
     if (arg === 'tree' || arg.startsWith('tree ')) return { text: await treeWith($, arg.slice('tree'.length).trim()) }
@@ -11690,7 +11773,7 @@ export const register: Register = (on, opts) => {
       return { text: [`This screen does not show a mod's panes (${why}), so here is the dashboard as text. In Claude Code in a terminal, /delegation dashboard opens it as a live pane.`, '', dashboardText(view), ...driveLines(await readDrive($))].join('\n') }
     }
     if (arg === '' || arg === 'status') return { text: await statusReport($) }
-    return { text: 'usage: /delegation [setup [--scaffold] [--strict|--loose]|update|debrief|debrief ingest <note.md>|dashboard|work [refresh|text]|land <type> <title>|tree <n>|tree import <file>|lesson <domain> [text|--pending|--approve <n>|--reject <n>]|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish]]' }
+    return { text: 'usage: /delegation [setup [--scaffold] [--strict|--loose]|update|debrief|debrief ingest <note.md>|dashboard|work [refresh|text]|land <type> <title>|tree <n>|tree import <file>|focus [<n>|none]|lesson <domain> [text|--pending|--approve <n>|--reject <n>]|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish]]' }
   })
   on('tool.call', { tool: 'mcp__chassis-delegation__card' as never }, async ($, e) => (await landSeen($, 'card'), { result: await runCard($, e as unknown as Record<string, unknown>) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__verdict' as never }, async ($, e) => (await landSeen($, 'verdict'), { result: await runVerdictSafe($, e as unknown as Record<string, unknown>) }))
@@ -11699,11 +11782,12 @@ export const register: Register = (on, opts) => {
     return { result: r === 'loose' ? RULES_LOOSE_REFUSED : await runSetup($, true, pathOfCall(e), (e as { scaffold?: unknown }).scaffold === true, r === 'strict' ? 'strict' : undefined) }
   })
   // MOD-75: the merge tool, the command's second door
-  on('tool.call', { tool: 'mcp__chassis-delegation__land' as never }, async ($, e) => (await landSeen($, 'land'), { result: await landWith($, parseLandTool(e as unknown as Record<string, unknown>)) }))
+  on('tool.call', { tool: 'mcp__chassis-delegation__land' as never }, async ($, e) => (await landSeen($, 'land'), { result: await withFocusTouch($, () => landWith($, parseLandTool(e as unknown as Record<string, unknown>))) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__land_plan' as never }, async ($, e) => (await landSeen($, 'land_plan'), { result: await planWith($, parsePlan(e)) }))
-  on('tool.call', { tool: 'mcp__chassis-delegation__tree_import' as never }, async ($, e) => (await landSeen($, 'land_plan'), { result: await treeImportWith($, parseTreeImportTool(e as unknown as Record<string, unknown>)) }))
+  on('tool.call', { tool: 'mcp__chassis-delegation__tree_import' as never }, async ($, e) => (await landSeen($, 'land_plan'), { result: await withFocusTouch($, () => treeImportWith($, parseTreeImportTool(e as unknown as Record<string, unknown>))) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__tree' as never }, async ($, e) => {
     const input = e as unknown as Record<string, unknown>
+    if (input.focus !== undefined) return { result: await focusWith($, input) }
     if (input.reconcile === true) {
       // MOD-499: an issue number together with all is two answers to one question; the old way let all win silently
       if (input.all === true && typeof input.issue === 'number') return { result: 'tree reconcile: pass issue or all, not both' }
@@ -11713,8 +11797,8 @@ export const register: Register = (on, opts) => {
     }
     return { result: await treeWith($, input.issue) }
   })
-  on('tool.call', { tool: 'mcp__chassis-delegation__entry' as never }, async ($, e) => ({ result: await entryWith($, e as unknown as { issue?: unknown; list?: unknown }) }))
-  on('tool.call', { tool: 'mcp__chassis-delegation__merge' as never }, async ($, e) => (await landSeen($, 'merge'), { result: await runMerge($, parseMergeTool(e as unknown as Record<string, unknown>)) }))
+  on('tool.call', { tool: 'mcp__chassis-delegation__entry' as never }, async ($, e) => ({ result: await withFocusTouch($, () => entryWith($, e as unknown as { issue?: unknown; list?: unknown })) }))
+  on('tool.call', { tool: 'mcp__chassis-delegation__merge' as never }, async ($, e) => (await landSeen($, 'merge'), { result: await ((e as { finish?: unknown }).finish === true ? withFocusTouch($, () => runMerge($, parseMergeTool(e as unknown as Record<string, unknown>))) : runMerge($, parseMergeTool(e as unknown as Record<string, unknown>))) }))
 
   // ---- GH-112: the band above the prompt and the dashboard pane ------------------------
   // MOD-496: the band draws for a live worker view or a nudge line, and not otherwise.

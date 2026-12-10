@@ -314,7 +314,7 @@ before you accept. A report declaring `gate=fail` is never accepted: its row rea
 `next=` resumes the worker. A stored record or ledger line may say `verified`, which reads as `consistent`: in a script
 parsing rows, `verdict=` or `.delegation/ledger.jsonl`, accept both words.
 
-`<root>/.delegation/brains.json` holds one record per session that acted as brain in the repo (session id, the action, and the time): the mod reads it to warn another brain, and never refuses on it.
+`<root>/.delegation/brains.json` holds one record per session that acted as brain in the repo (session id, the action, and the time): the mod reads it to warn another brain, and never refuses on it. `<root>/.delegation/focus.json` holds one entry per session that took an epic as its focus (the epic's number, its title and a time); it is local and never pushed.
 
 The verdict may carry `note: <n> live process(es) name the worktree: …` when the process table still names the worktree at hand-back (MOD-317): it is a note, not a claim, and the verdict itself is unchanged.
 

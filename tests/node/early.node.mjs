@@ -44,4 +44,8 @@ describe('MOD-544: the early list', () => {
     expect(earlyOn({ early: ['reportAsk'] }, 'reportAsk')).toBe(true)
     expect(mergeConfig({}, {}).early).toEqual([])
   })
+  test('planRoutine (MOD-619) is a known name', async () => {
+    const { EARLY_KNOWN } = await import('../../hooks/lib/early.ts')
+    expect(EARLY_KNOWN).toContain('planRoutine')
+  })
 })
