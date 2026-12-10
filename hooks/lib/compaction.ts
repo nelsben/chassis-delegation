@@ -31,6 +31,8 @@ export type StateSnapshot = {
   focus?: string
   /** MOD-624: the outcome line (planRoutine); printed directly after the focus line, counted in the reserve. */
   lead?: string
+  /** MOD-628: the open plans' lines (planRoutine); printed directly after the outcome line, counted in the reserve. */
+  plans?: string[]
   debrief?: { at: number; agentId?: string; path?: string; finishedAt?: number }
   /** PRs the workers' reports named. */
   prs: string[]
@@ -164,7 +166,9 @@ export function composeSection(s: StateSnapshot, posture: readonly string[] = []
   // MOD-620: the focus line is the last posture line
   const lines1 = s.focus ? [...lines0, s.focus] : lines0
   // MOD-624: the outcome line follows the focus line
-  const lines = s.lead ? [...lines1, s.lead] : lines1
+  const lines2 = s.lead ? [...lines1, s.lead] : lines1
+  // MOD-628: the open plans follow the outcome line
+  const lines = s.plans && s.plans.length > 0 ? [...lines2, ...s.plans] : lines2
   const quiet = isEmptyState(s) && (s.proposalsOpen ?? 0) === 0
   if (quiet && lines.length === 0) return undefined
   const body = quiet && s.recent.length === 0 ? [HEADER, '- nothing running, nothing owed.'] : renderState(s, lines.length)

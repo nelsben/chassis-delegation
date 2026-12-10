@@ -2,7 +2,7 @@
 import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
 import { world, sessionStart, composeInput, mainTurn, ROOT } from './harness'
-import { ROUTINE_POSTURE } from '../hooks/lib/brain'
+import { PLAN_FIRST_POSTURE, ROUTINE_POSTURE } from '../hooks/lib/brain'
 import { brainAdvisorLine } from '../hooks/lib/advisor'
 
 const ME = 'mine-session-0001'
@@ -13,10 +13,10 @@ const LIST = JSON.stringify([iss(12, 'epic'), iss(14, 'story', 12)])
 const ENTRIES = JSON.stringify({ number: 12, state: 'OPEN', comments: [] })
 const view12 = JSON.stringify({ number: 12, title: 'Export rework', state: 'OPEN', labels: [{ name: 'type:epic' }], body: '', subIssues: [] })
 const sect = async ($: any) => (await $.prompt.compose(composeInput(['Agent']))).sections.at(-1)?.text ?? ''
-const world1 = (on: any, early: string[]) =>
+const world1 = (on: any, early: string[], rules?: string) =>
   world(on, {
     sessionId: ME,
-    files: { [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], early }), [`${ROOT}/.git/config`]: gitCfg },
+    files: { [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], early, ...(rules ? { rules } : {}) }), [`${ROOT}/.git/config`]: gitCfg },
     run: async (argv: string[]) => {
       if (argv[0] !== 'gh') return undefined
       if (argv[2] === 'list') return { exitCode: 0, stdout: LIST }
@@ -62,5 +62,18 @@ describe('MOD-623: the routine lines', () => {
     const t = await sect($)
     expect(t).not.toContain(ROUTINE_POSTURE[0])
     expect(t).not.toContain(ROUTINE_POSTURE[1])
+  })
+
+  test('MOD-628: in a strict repo the plan-first line follows the two routine lines; in a loose repo it is absent', async ($, on) => {
+    world1(on, ['planRoutine'], 'strict')
+    await $.session.start(sessionStart)
+    const lines = (await sect($)).split('\n')
+    expect(lines[lines.indexOf(ROUTINE_POSTURE[1]!) + 1]).toBe(PLAN_FIRST_POSTURE)
+  })
+
+  test('MOD-628: a loose repo has no plan-first line', async ($, on) => {
+    world1(on, ['planRoutine'])
+    await $.session.start(sessionStart)
+    expect(await sect($)).not.toContain(PLAN_FIRST_POSTURE)
   })
 })
