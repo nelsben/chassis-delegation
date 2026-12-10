@@ -18,6 +18,7 @@ import { openSiblings, type SiblingCard } from './scopetree'
 import { issueLinkCheck, ISSUE_LINK_HINT, suggestionLine as plannedLine, type Planned } from './issuematch'
 import { repoRules } from './rules'
 import type { PlanHold } from './planstate'
+import type { PlanWait } from './planorder'
 import { finalAlias, classifierText, CLASSIFIER_LABELS, type Tier } from './tier'
 import { cardClassName, cardKind, cardSize } from './explore'
 import type { ClassOf } from './choice'
@@ -37,6 +38,8 @@ export type CardDeps = {
   plannedFor: (root: string, scope: readonly string[], cardDirs: readonly string[]) => Promise<(Planned & { overlap: number })[]>
   /** MOD-629: the plan item, if any, whose approval a card with this scope waits for. */
   planHold: (root: string, scope: readonly string[]) => Promise<PlanHold | undefined>
+  /** MOD-632: what the plan file holding this issue says its item waits on, each wait with whether its issue is closed. */
+  planWaits: (root: string, issue: number) => Promise<{ file: string; title: string; waits: (PlanWait & { closed: boolean })[]; notes: string[] } | undefined>
   storeSet: (key: string, value: unknown) => Promise<void>
   cardRepo: (repo?: string) => Promise<string>
   seatLine: (action: string) => Promise<string | undefined>
@@ -105,11 +108,15 @@ export async function runCardBody($: Host, d: CardDeps, input: Record<string, un
   let siblings: { id: string; scope: readonly string[] }[] = []
   const parentIn = Number(input.parent)
   const hasParent = input.parent !== undefined && Number.isInteger(parentIn) && parentIn >= 1
-  // MOD-328: the board (id, status, issue) and the done set, read when the card has a parent or names blockedBy
+  // MOD-632: the plan's order for this issue, read before the board; a card for another repo or for none is not held by this repo's plans
+  const issueIn = Number(input.issue)
+  const plan = Number.isInteger(issueIn) && issueIn >= 1 && target === undefined && repoIn !== 'none' ? await d.planWaits(root, issueIn) : undefined
+  const planOpen = plan?.waits.filter(w => !(w.issue !== undefined && w.closed)) ?? []
+  // MOD-328: the board (id, status, issue) and the done set, read when the card has a parent, names blockedBy or waits on the plan
   const board: { id: string; status?: string; issue?: number }[] = []
   let done: Set<string> = new Set()
   let wide = done
-  if (hasParent || input.blockedBy !== undefined) {
+  if (hasParent || input.blockedBy !== undefined || planOpen.length > 0) {
     const rows = (await d.ledgerAt(root)).rows
     done = doneTasks(rows, false) // MOD-575: a set-aside blocker stays a blocker
     wide = doneTasks(rows)
@@ -131,7 +138,26 @@ export async function runCardBody($: Host, d: CardDeps, input: Record<string, un
     }
     if (hasParent) siblings = openSiblings(found, parentIn, wide)
   }
-  const made = cardsFromFields(input, {
+  // MOD-632: each wait in order; the first refusal wins and nothing is written
+  const planNotes: string[] = []
+  let blockedByIn: unknown = input.blockedBy
+  if (plan !== undefined) {
+    const added: string[] = []
+    for (const w of plan.waits) {
+      if (w.issue === undefined) return `card refused: this item waits on "${w.title}", which is not filed yet; file the plan first (/delegation tree import ${plan.file} --dry-run)`
+      if (w.closed) continue
+      const hit = board.find(b => b.issue === w.issue)
+      if (hit === undefined) return `card refused: this item waits on #${w.issue} "${w.title}", which has no card yet; cut that card first`
+      const named = Array.isArray(input.blockedBy) && (input.blockedBy as unknown[]).some(e => {
+        const t = String(e).trim()
+        return t === hit.id || (/^#?\d+$/.test(t) && Number(t.replace('#', '')) === w.issue)
+      })
+      if (!named && !added.includes(`#${w.issue}`)) added.push(`#${w.issue}`)
+      planNotes.push(`note: the plan ${plan.file} orders this item after #${w.issue} "${w.title}"`)
+    }
+    if (added.length > 0 && (input.blockedBy === undefined || Array.isArray(input.blockedBy))) blockedByIn = [...((input.blockedBy as unknown[] | undefined) ?? []), ...added]
+  }
+  const made = cardsFromFields(blockedByIn === input.blockedBy ? input : { ...input, blockedBy: blockedByIn }, {
     siblings,
     board,
     done,
@@ -184,6 +210,7 @@ export async function runCardBody($: Host, d: CardDeps, input: Record<string, un
   seat.line = await d.seatLine(`card ${made.map(c => c.id).join(', ')}`)
   for (const m of matchesOf) wrote.push(...m.map(p => plannedLine(p)))
   if (issueLinkHint) wrote.push(ISSUE_LINK_HINT)
+  wrote.push(...(plan?.notes ?? []), ...planNotes)
   for (const c of made) wrote.push(...(c.notes ?? []))
   // MOD-22: dispatch reads the mode from the card (`repo:`); here is passed only when the card says repo: here
   const dispatchArgs = (c: NewCard, dryRun: boolean): DispatchArgs => ({ id: c.id, dryRun, base: 'origin/main', ...(c.repo === 'here' ? { here: true as const } : {}), ...(target ? { repo: target.path } : {}) })
