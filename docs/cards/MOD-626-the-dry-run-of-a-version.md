@@ -152,6 +152,19 @@ result: fails (1 problem)
 - `hooks/register.ts` stays under the ceiling that `tests/node/regsize.node.mjs` checks
 - The gates pass
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-626/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 4 s · verify pass reused at merge
+- Gate node: pass · 3043 pass, 0 fail, 1632 skipped (engine tests: claude plugin test runs them) · 11 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 3 s · verify pass reused at merge
+- Gate test: pass · 2748 pass, 0 fail, Ran 2748 tests across 155 files. [154.86s] · 2.6 min · verify pass reused at merge
+- Test files changed: 2 (tests/landtree.test.ts, tests/node/plancheck.node.mjs); tests added: 28
+- Worker ran:
+  - ran the red node test with `plancheck.ts` absent -> 23 fail
+  - the full engine suite in the foreground -> 2748 pass, 0 fail
+
 ## Review
 
 Brain review (Opus 5.5): read plancheck.ts whole and the register.ts, dispatch.ts diffs. The seven rules match the card word for word; planOrder takes ancestors' after and expands a non-leaf key to its leaves; the refusal sits after the dry-run return and before the origin check, strict only, version 2 only. hedgeHints output unchanged through hedgeWord. Reviewer: 21 confirmed, 1 unverifiable (red-first order; the red run with plancheck.ts absent fails all 23 tests, which is honest evidence). The card's example block said [unit] where its problem line said "unti"; the card is corrected to [unti], as the worker read it. Hygiene scan clean. register.ts 689,070 bytes.
