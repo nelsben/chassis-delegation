@@ -147,6 +147,16 @@ The red run: write `tests/node/planorder.node.mjs` first and run the node suite 
 - The node, engine and release tests the card lists pass; docs/guide.md has the paragraph; CHANGELOG.md has the entry first under Added
 - validate, node, typecheck and the engine suite pass
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-632/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 18 s
+- Gate node: pass · 3081 pass, 0 fail, 1628 skipped (engine tests: claude plugin test runs them) · 35 s
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 14 s
+- Gate test: pass · 2744 pass, 0 fail, Ran 2744 tests across 157 files. [146.80s] · 4 min
+- Test files changed: 3 (tests/node/planorder.node.mjs, tests/node/release.node.mjs, tests/planorder.test.ts); tests added: 17
+
 ## Review
 
 Brain review (Opus 5.5): the diff matches the card. planWaits is pure and imports only ./landtree. The card tool judges each wait in order (not filed, closed, a card on the board, no card), adds the plan's issues after the caller's blockedBy without repeating one, and lets resolveBlockedBy handle merged blockers and their note. The board read is widened. issueStateOf now holds the cached gh read that plannedFor used, and its argv and cache are unchanged. planHoldOf, planstate.ts and the plan check are untouched. The hygiene scan found nothing. Review: 17 confirmed, 2 misreported (the worker's own test-count statements; no test needed a change). Edge left for later: if two board cards name the same waited-on issue, resolveBlockedBy refuses with its existing two-cards error.
