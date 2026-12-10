@@ -68,7 +68,7 @@ describe('bin/evidence.mjs --by-repo and --all', () => {
   test('--all with a ledger path as well is a usage error', () => {
     const r = run('--all', folder, E)
     expect(r.status).toBe(2)
-    expect(r.stderr).toBe('usage: node bin/evidence.mjs [--scorecard [--by-repo]] (<ledger.jsonl>... | --all <folder>)\n')
+    expect(r.stderr).toBe('usage: node bin/evidence.mjs [--scorecard [--by-repo] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>]] (<ledger.jsonl>... | --all <folder>)\n')
   })
   test('--all over a folder with no ledgers exits 1', () => {
     const empty = join(tmp, 'nothing')

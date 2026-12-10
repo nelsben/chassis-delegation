@@ -176,7 +176,7 @@ describe('bin/evidence.mjs', () => {
   test('an unknown -- argument exits 2 with the usage line on stderr', () => {
     const r = run('--nope', C)
     expect(r.status).toBe(2)
-    expect(r.stderr).toContain('usage: node bin/evidence.mjs [--scorecard [--by-repo]] (<ledger.jsonl>... | --all <folder>)')
+    expect(r.stderr).toContain('usage: node bin/evidence.mjs [--scorecard [--by-repo] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>]] (<ledger.jsonl>... | --all <folder>)')
     expect(r.stdout).toBe('')
   })
   test('MOD-531 reminders: driveWarn in ledger-g is raised 3, followed 1, not followed 1, with no note; the second outcome and the unknown rid are ignored', () => {

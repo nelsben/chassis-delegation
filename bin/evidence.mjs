@@ -11,13 +11,27 @@ const scorecardMode = argv.includes('--scorecard')
 const byRepo = argv.includes('--by-repo')
 const allAt = argv.indexOf('--all')
 const allFolder = allAt >= 0 ? argv[allAt + 1] : undefined
-const files = argv.filter((a, i) => !a.startsWith('--') && !(allAt >= 0 && i === allAt + 1))
+const fromAt = argv.indexOf('--from')
+const toAt = argv.indexOf('--to')
+const files = argv.filter((a, i) => !a.startsWith('--') && !(allAt >= 0 && i === allAt + 1) && !(fromAt >= 0 && i === fromAt + 1) && !(toAt >= 0 && i === toAt + 1))
 const usage = () => {
-  process.stderr.write('usage: node bin/evidence.mjs [--scorecard [--by-repo]] (<ledger.jsonl>... | --all <folder>)\n')
+  process.stderr.write('usage: node bin/evidence.mjs [--scorecard [--by-repo] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>]] (<ledger.jsonl>... | --all <folder>)\n')
   process.exit(2)
 }
-if (argv.some(a => a.startsWith('--') && !['--scorecard', '--by-repo', '--all'].includes(a))) usage()
+if (argv.some(a => a.startsWith('--') && !['--scorecard', '--by-repo', '--all', '--from', '--to'].includes(a))) usage()
 if (byRepo && !scorecardMode) usage()
+// MOD-618: a window of UTC days, both ends inside; a usage error for anything that is not one real YYYY-MM-DD day
+const dayEdge = (flag, at, endOfDay) => {
+  if (at < 0) return null
+  const v = argv[at + 1]
+  if (!scorecardMode || argv.filter(a => a === flag).length > 1 || v === undefined || v.startsWith('--') || !/^\d{4}-\d{2}-\d{2}$/.test(v)) usage()
+  const start = Date.parse(`${v}T00:00:00.000Z`)
+  if (!Number.isFinite(start) || new Date(start).toISOString().slice(0, 10) !== v) usage()
+  return endOfDay ? start + 86400000 - 1 : start
+}
+const windowFrom = dayEdge('--from', fromAt, false)
+const windowTo = dayEdge('--to', toAt, true)
+if (windowFrom !== null && windowTo !== null && windowFrom > windowTo) usage()
 if (allAt >= 0 ? (allFolder === undefined || allFolder.startsWith('--') || argv.filter(a => a === '--all').length > 1 || files.length > 0) : files.length === 0) usage()
 let ledgers = files
 if (allAt >= 0) {
@@ -494,7 +508,7 @@ const reminderCounts = repoMap => {
 }
 
 // The text form: one line per week oldest first, then one per model; right-aligned columns.
-const scorecardText = ({ weeks, models, brains, contexts, reminders }, byRepoRows = null) => {
+const scorecardText = ({ weeks, models, brains, contexts, reminders }, byRepoRows = null, turnRows = null) => {
   const pct = (n, d) => (d > 0 ? `${Math.round((100 * n) / d)}%` : '-')
   const dash = (v, f) => (v === null || v === undefined ? '-' : f(v))
   const head = ['week', 'cards', '1st try', 'strict', 'rework', 'choices', 'linked', 'escaped', 'repaired', 'brain', 'usd']
@@ -563,6 +577,11 @@ const scorecardText = ({ weeks, models, brains, contexts, reminders }, byRepoRow
     const crows = buckets.map(([name, e]) => [name, String(e.cards), rate(e), pct(e.firstTryStrict, e.cards), String(e.rework), String(e.repaired), dash(e.brainUsdPerCard, v => v.toFixed(2)), dash(e.stepsPerCard, v => v.toFixed(1))])
     lines.push('', ...block(chead, crows))
   }
+  if (turnRows) {
+    const first = 'brain turns are counted only in sessions that wrote a ledger row; a session that only talked is not here'
+    if (turnRows.length) lines.push('', first, ...block(['repo', 'pair', 'brain $', 'turns', '$/turn'], turnRows.map(([repo, key, usd, turns]) => [repo, key, usd.toFixed(2), String(turns), turns > 0 ? (usd / turns).toFixed(2) : '-'])))
+    else lines.push('', first, 'no brain stamps in the window')
+  }
   if (byRepoRows) {
     const rhead = ['repo', 'brain', 'cards', '1st try', 'rework', 'repaired', 'brain $/card', 'share']
     const rrows = byRepoRows.map(([repo, name, e]) => [repo, name, String(e.cards), rate(e), String(e.rework), String(e.repaired), dash(e.brainUsdPerCard, v => v.toFixed(2)), dash(e.brainShare, v => `${Math.round(v * 100)}%`)])
@@ -590,10 +609,53 @@ const byRepoRows = () => {
   return rows.sort(([ra, sa, a], [rb, sb, b]) => (ra.length - rb.length || (ra < rb ? -1 : ra > rb ? 1 : 0)) || b.cards - a.cards || (sa < sb ? -1 : sa > sb ? 1 : 0))
 }
 
+// MOD-618: the brain's dollars and turns per repo and pair, from the running totals on the stamps. A session gives the difference between
+// its end stamp (the last inside the window) and its base stamp (the last before the window, else the first inside); null when nothing prints
+const turnRowsOf = () => {
+  const windowed = windowFrom !== null || windowTo !== null
+  const lo = windowFrom ?? -Infinity
+  const hi = windowTo ?? Infinity
+  const rows = []
+  for (const [name, R] of Object.entries(repos)) {
+    const sessions = new Map()
+    for (const b of R.brain) {
+      const t = when(b.row)
+      const pairs = b.row.brain.pairs
+      if (t === null || pairs === null || typeof pairs !== 'object' || Array.isArray(pairs)) continue
+      if (!sessions.has(b.since)) sessions.set(b.since, [])
+      sessions.get(b.since).push({ t, usd: b.usd ?? 0, pairs })
+    }
+    const sums = new Map()
+    for (const stamps of sessions.values()) {
+      stamps.sort((x, y) => x.t - y.t || x.usd - y.usd)
+      const inside = stamps.filter(s => s.t >= lo && s.t <= hi)
+      if (!inside.length) continue
+      const end = inside[inside.length - 1]
+      const before = stamps.filter(s => s.t < lo)
+      const base = before.length ? before[before.length - 1] : inside[0]
+      if (base === end) continue
+      for (const [key, v] of Object.entries(end.pairs)) {
+        if (v === null || typeof v !== 'object') continue
+        const b = base.pairs[key]
+        const bu = b !== null && typeof b === 'object' ? (num(b.usd) ?? 0) : 0
+        const bt = b !== null && typeof b === 'object' ? (num(b.turns) ?? 0) : 0
+        const e = sums.get(key) ?? { usd: 0, turns: 0 }
+        e.usd += Math.max(0, (num(v.usd) ?? 0) - bu)
+        e.turns += Math.max(0, (num(v.turns) ?? 0) - bt)
+        sums.set(key, e)
+      }
+    }
+    for (const [key, e] of sums) if (e.usd > 0 || e.turns > 0) rows.push([name, key, e.usd, e.turns])
+  }
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+  rows.sort((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1]))
+  return rows.length || windowed ? rows : null
+}
+
 const scorecard = { ...scorecardOf(repos), reminders: reminderCounts(repos) }
 if (scorecardMode) {
   if (allAt >= 0) process.stdout.write(`ledgers: ${ledgers.length}\n`)
-  process.stdout.write(totals.judged === 0 ? 'no judged attempts\n' : scorecardText(scorecard, byRepo ? byRepoRows() : null))
+  process.stdout.write(totals.judged === 0 ? 'no judged attempts\n' : scorecardText(scorecard, byRepo ? byRepoRows() : null, turnRowsOf()))
 } else {
   process.stdout.write(JSON.stringify({
     window: allDays.length ? { first: day(Math.min(...allDays)), last: day(Math.max(...allDays)) } : { first: null, last: null },
