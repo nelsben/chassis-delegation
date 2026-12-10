@@ -124,7 +124,7 @@ describe('MOD-617: ENTRY_TOOL', () => {
   test('its name and schema', async () => {
     const { ENTRY_TOOL } = await lib()
     expect(ENTRY_TOOL.name).toBe('entry')
-    expect(ENTRY_TOOL.inputSchema.required).toEqual(['issue', 'list'])
+    expect(ENTRY_TOOL.inputSchema.required).toEqual(['issue'])
     expect(ENTRY_TOOL.inputSchema.additionalProperties).toBe(false)
   })
 })

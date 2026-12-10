@@ -83,7 +83,7 @@ export const othersLine = (others: readonly Focus[]): string => (others.length =
 export const FOCUS_FACTS_MS = 30 * 60 * 1000
 export const FOCUS_RETRY_MS = 5 * 60 * 1000
 /** The facts the line shows, read at a turn end. */
-export type FocusFacts = { issue: number; done: number; total: number; word: 'stories' | 'items'; under: number[]; openQuestions: number; lastUpdateAt?: number; readAt: number }
+export type FocusFacts = { issue: number; done: number; total: number; word: 'stories' | 'items'; under: number[]; openQuestions: number; lastUpdateAt?: number; readAt: number; due?: true }
 
 const CHAIN_STEPS = 16
 
@@ -110,6 +110,31 @@ export const focusCounts = (issues: readonly WorkIssue[], epic: number): { done:
   return { done: direct.filter(i => i.closed).length, total: direct.length, word: 'items', under: nums }
 }
 
+/** MOD-634 (#978): an update is due on the epic after this many landed cards, or work on this many days, since the last Update entry. */
+export const UPDATE_DUE_LANDED = 5
+export const UPDATE_DUE_DAYS = 3
+
+/**
+ * The ledger rows (file order) of cards whose issue is in `mine` (the epic and everything under it), newer than `since` (ms): the cards
+ * that landed (a `merged` row, or an `accept` row with how `merged` or `accepted`; each task once, first row first), the number of
+ * distinct UTC dates among the counted rows, and whether an update is due.
+ */
+export function updateDue(rows: readonly Record<string, unknown>[], cardIssue: ReadonlyMap<string, number>, mine: ReadonlySet<number>, since: number): { landed: string[]; days: number; due: boolean } {
+  const landed: string[] = []
+  const dates = new Set<string>()
+  for (const r of rows) {
+    const task = r.task
+    if (typeof task !== 'string') continue
+    const issue = cardIssue.get(task)
+    if (issue === undefined || !mine.has(issue)) continue
+    const at = r.at
+    if (typeof at !== 'number' || !Number.isFinite(at) || at <= since) continue
+    dates.add(new Date(at).toISOString().slice(0, 10))
+    if ((r.kind === 'merged' || (r.kind === 'accept' && (r.how === 'merged' || r.how === 'accepted'))) && !landed.includes(task)) landed.push(task)
+  }
+  return { landed, days: dates.size, due: landed.length >= UPDATE_DUE_LANDED || dates.size >= UPDATE_DUE_DAYS }
+}
+
 /** `no update yet`, `last update today`, `last update 1 day ago`, `last update <n> days ago`. */
 export const focusAge = (lastUpdateAt: number | undefined, at: number): string => {
   if (lastUpdateAt === undefined) return 'no update yet'
@@ -124,7 +149,7 @@ const othersTail = (others: readonly number[]): string => (others.length === 0 ?
 export const focusLine = (focus: Focus, facts: FocusFacts | undefined, inFlight: number, others: readonly number[], at: number): string => {
   const title = focus.title.length > 60 ? `${focus.title.slice(0, 59)}\u2026` : focus.title
   const head = `- focus: #${focus.issue} ${title}`
-  const body = facts === undefined ? '' : `${SEP}${facts.done} of ${facts.total} ${facts.word} done${SEP}in flight: ${inFlight}${SEP}open questions: ${facts.openQuestions}${SEP}${focusAge(facts.lastUpdateAt, at)}`
+  const body = facts === undefined ? '' : `${SEP}${facts.done} of ${facts.total} ${facts.word} done${SEP}in flight: ${inFlight}${SEP}open questions: ${facts.openQuestions}${SEP}${facts.due === true ? 'update due' : focusAge(facts.lastUpdateAt, at)}`
   return head + body + othersTail(others)
 }
 

@@ -227,9 +227,9 @@ import { advisorAllowed, advisorCueLine, advisorCueRow, advisorFieldRefusal, adv
 import { AUTO_NOTICE, LATCH_LINE, allRefused, blockedByEnvironment, blockedByHostStop, effectiveMode, hostRefusalText, isAutoMode, isHostRefusalError, resultWords, saysInputChanged, usableSha, withIdentity } from './lib/identity'
 import { INIT_FILES, PLUGIN_MANIFEST, PLUGIN_CARD_DIR, cardsLocalLine, initPlan, initText } from './lib/init'
 import { releasePlan, rewriteBlocked, stillBlockedLine } from './lib/blocked'
-import { ENTRY_TOOL, entriesOf, entriesText } from './lib/entries'
+import { ENTRY_TOOL, entriesOf, entriesText, updateDraftText, type DraftCard } from './lib/entries'
 import { TREE_TOOL, hasEpicLabel, isEpicView, treeOf, treeText, type TreeCard } from './lib/tree'
-import { clearFocus, focusCounts, focusLine, focusTitle, noFocusLine, otherFocuses, othersLine, ownFocus, parseFocuses, setFocus, touchFocus, FOCUS_FACTS_MS, FOCUS_RETRY_MS, type FocusFacts, type Focuses } from './lib/focus'
+import { clearFocus, focusCounts, focusLine, focusTitle, noFocusLine, otherFocuses, othersLine, ownFocus, parseFocuses, setFocus, touchFocus, FOCUS_FACTS_MS, FOCUS_RETRY_MS, updateDue, type FocusFacts, type Focuses } from './lib/focus'
 import { actionLine, askedOn, findItem, parseWorkIssues, updatedText, workAction, workActivity, workBoard, workModel, workRows, workText, WORK_LIST_LIMIT, WORK_TTL_MS, type WorkAsked, type WorkCard, type BoardCol, type WorkIssue, type WorkModel, type WorkState } from './lib/work'
 import { workTree, type WorkHandlers, type WorkView } from './lib/workpane'
 import { cardsComment, childrenComment, doneComment, epicLines, epicsOf, isReopened, landedFor, partialOf, mergedCards, parseReconcileArgs, reconcileAllText, reconcileOf, reconcileText, type ReconSub, type Reconciled } from './lib/reconcile'
@@ -5513,7 +5513,16 @@ async function focusRefresh($: Host): Promise<void> {
         await appendRow($, `focus cleared: #${own.issue} is closed`)
       } else {
         const at = read.lastUpdate === undefined ? Number.NaN : Date.parse(read.lastUpdate.at)
-        focusFacts = { issue: own.issue, ...focusCounts(workCache.issues, own.issue), openQuestions: read.entries.filter(e => e.kind === 'question' && e.open).length, ...(Number.isFinite(at) ? { lastUpdateAt: at } : {}), readAt: t }
+        const counts = focusCounts(workCache.issues, own.issue)
+        let updateIsDue = false
+        try {
+          const src = await updateSources($, root)
+          updateIsDue = updateDue(src.rows, src.cardIssue, new Set([own.issue, ...counts.under]), Number.isFinite(at) ? at : 0).due
+        } catch {
+          focusFailedAt = t
+          return
+        }
+        focusFacts = { issue: own.issue, ...counts, ...(updateIsDue ? { due: true as const } : {}), openQuestions: read.entries.filter(e => e.kind === 'question' && e.open).length, ...(Number.isFinite(at) ? { lastUpdateAt: at } : {}), readAt: t }
       }
     }
     focusGoodAt = t
@@ -5523,6 +5532,27 @@ async function focusRefresh($: Host): Promise<void> {
   } finally {
     focusReading = false
   }
+}
+
+/** MOD-634 (#978): the repo's cards by id (title, status, issue) and the ledger rows, for the update due check and the entry draft. Throws when the cards cannot be listed. */
+async function updateSources($: Host, root: string): Promise<{ cards: Map<string, DraftCard>; cardIssue: Map<string, number>; rows: LedgerRow[] }> {
+  const cards = new Map<string, DraftCard>()
+  const cardIssue = new Map<string, number>()
+  const dir = cardDirPath(root, cfg.cardDir)
+  // a repo with no card folder has no cards; any other failure to read the folder throws
+  let there = true
+  try {
+    await $.fs.stat(dir)
+  } catch (err) {
+    if (!isEnoent(err)) throw err
+    there = false
+  }
+  for (const { card: c } of there ? await indexedCards($, dir) : []) {
+    const issue = issueRef(c.fields.issue, landRepo)
+    cards.set(c.id, { title: c.title ?? '', status: c.status ?? '', ...(issue !== undefined ? { issue } : {}) })
+    if (issue !== undefined) cardIssue.set(c.id, issue)
+  }
+  return { cards, cardIssue, rows: (await ledgerOf($)).rows }
 }
 
 /** MOD-620: the focus line of the state section, from the held facts, the record file and the issue list in memory. No host command runs. */
@@ -5558,8 +5588,15 @@ async function withFocusTouch<T>($: Host, run: () => Promise<T>): Promise<T> {
 }
 
 /** MOD-617: the entry tool: one read-only gh issue view of the issue's comments, printed as its entries. The reading and printing rules are in lib/entries. Writes nothing. */
-async function entryWith($: Host, input: { issue?: unknown; list?: unknown }): Promise<string> {
-  if (input.list !== true) return 'entry: pass list: true (the tool only lists entries)'
+async function entryWith($: Host, input: { issue?: unknown; list?: unknown; draft?: unknown; kind?: unknown }): Promise<string> {
+  const draft = input.draft === true
+  if (input.list !== true && !draft) return 'entry: pass list: true, or draft: true with kind update'
+  if (input.list === true && draft) return 'entry: pass list: true or draft: true, not both'
+  if (draft && input.kind !== 'update') return 'entry: draft needs kind: update'
+  if (draft) {
+    await loadRepoConfig($)
+    if (!earlyOn(cfg, 'planRoutine')) return 'entry: draft needs "planRoutine" in the repo file\'s early list'
+  }
   const n = input.issue
   if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 999999999) return 'entry: the issue must be a whole number, 1 or more'
   await loadRepoConfig($)
@@ -5571,7 +5608,34 @@ async function entryWith($: Host, input: { issue?: unknown; list?: unknown }): P
   if (!ownerRepo) return `entry: origin is not a GitHub remote (${(origin ?? '').trim() || 'no url'})`
   const got = await entryRead($, root, ownerRepo, n, 60000)
   if ('fail' in got) return got.fail
-  return got.read === undefined ? "entry: gh's answer has no comments list" : entriesText(got.read)
+  if (got.read === undefined) return "entry: gh's answer has no comments list"
+  return draft ? entryDraft($, root, ownerRepo, n, got.read) : entriesText(got.read)
+}
+
+/** MOD-634 (#978): the facts for an Update entry on epic `n`. Reads only: the issue list the focus read uses, the cards, the ledger and the live workers. Posts nothing. */
+async function entryDraft($: Host, root: string, ownerRepo: string, n: number, read: NonNullable<ReturnType<typeof entriesOf>>): Promise<string> {
+  const noList = 'entry: the issue list could not be read'
+  try {
+    await workData($, false)
+  } catch {
+    return noList
+  }
+  if (workCache === undefined || workCache.repo !== ownerRepo || (workFail !== undefined && workFail.repo === ownerRepo)) return noList
+  const mine = new Set([n, ...focusCounts(workCache.issues, n).under])
+  let src: Awaited<ReturnType<typeof updateSources>>
+  try {
+    src = await updateSources($, root)
+  } catch {
+    return 'entry: the cards could not be read'
+  }
+  const at = read.lastUpdate === undefined ? Number.NaN : Date.parse(read.lastUpdate.at)
+  const since = Number.isFinite(at) ? at : 0
+  const inFlight: string[] = []
+  for (const w of (await liveState($)).workers) {
+    const issue = src.cardIssue.get(w.spawn.task)
+    if ((!w.spawn.repo || trimRepo(w.spawn.repo) === root) && issue !== undefined && mine.has(issue) && !inFlight.includes(w.spawn.task)) inFlight.push(w.spawn.task)
+  }
+  return updateDraftText({ read, landed: updateDue(src.rows, src.cardIssue, mine, since).landed, inFlight, cards: src.cards, mine, rows: src.rows, since })
 }
 
 /** MOD-620: the entry tool's one read-only gh issue view, parsed with entriesOf; the failure texts are the entry tool's. */
@@ -12031,7 +12095,7 @@ export const register: Register = (on, opts) => {
     }
     return { result: await treeWith($, input.issue) }
   })
-  on('tool.call', { tool: 'mcp__chassis-delegation__entry' as never }, async ($, e) => ({ result: await withFocusTouch($, () => entryWith($, e as unknown as { issue?: unknown; list?: unknown })) }))
+  on('tool.call', { tool: 'mcp__chassis-delegation__entry' as never }, async ($, e) => ({ result: await withFocusTouch($, () => entryWith($, e as unknown as { issue?: unknown; list?: unknown; draft?: unknown; kind?: unknown })) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__merge' as never }, async ($, e) => (await landSeen($, 'merge'), { result: await ((e as { finish?: unknown }).finish === true ? withFocusTouch($, () => runMerge($, parseMergeTool(e as unknown as Record<string, unknown>))) : runMerge($, parseMergeTool(e as unknown as Record<string, unknown>))) }))
 
   // ---- GH-112: the band above the prompt and the dashboard pane ------------------------
