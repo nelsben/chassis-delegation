@@ -119,6 +119,19 @@ The red run: add one node test to `tests/node/land.node.mjs`, `MOD-631: land.ts 
 - CHANGELOG.md has a ### Removed heading last under ## Unreleased with the card's line
 - validate, node, typecheck and the engine suite pass
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-631/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 15 s · verify pass reused at merge
+- Gate node: pass · 3060 pass, 0 fail, 1613 skipped (engine tests: claude plugin test runs them) · 31 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 11 s · verify pass reused at merge
+- Gate test: pass · 2729 pass, 0 fail, Ran 2729 tests across 156 files. [147.24s] · 4 min · verify pass reused at merge
+- Test files changed: 6 (tests/background.test.ts, tests/hooks2-init.test.ts, tests/land.test.ts, tests/node/land.node.mjs, tests/node/reminders.node.mjs, tests/reminders.test.ts); tests added: 7
+- Worker ran:
+  - the node suite red before any source change -> 3063 pass, 1 fail (the new test).
+  - validate -> "Validation passed" with a README warning about the install line, which is not from this change.
+
 ## Review
 
 Brain review (Opus 5.5): the diff matches the card. The mod has nine tools; land_plan, LAND_PLAN_TOOL, parsePlan, planWith and planLineOf are gone, the last having had no other caller. Tree import calls landSeen($, 'land'). The landed files and plannedFromLanded are unchanged. The tests are sorted as the card asks: MOD-244, MOD-259 and the closed-issue test are rewritten onto the land tool. The guide's other mentions were fixed as well, so no doc names the tool. The hygiene scan found nothing. Review: 20 confirmed. The one misreport is the headline sentence about the readers, which leaves out planLineOf; the hand-back's choice line names its removal.
