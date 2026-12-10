@@ -141,6 +141,20 @@ The red run: add the `MOD-633` node cases first, and run the node suite before `
 - the node and engine tests the card lists pass; docs/guide.md and CHANGELOG.md have the card's text
 - validate, node, typecheck and the engine suite pass
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-633/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 4 s · verify pass reused at merge
+- Gate node: pass · 3101 pass, 0 fail, 1642 skipped (engine tests: claude plugin test runs them) · 12 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 3 s · verify pass reused at merge
+- Gate test: pass · 2758 pass, 0 fail, Ran 2758 tests across 158 files. [152.74s] · 2.5 min · verify pass reused at merge
+- Test files changed: 2 (tests/node/planorder.node.mjs, tests/planland.test.ts); tests added: 14
+- Worker ran:
+  - red run of the node suite before `planParent` existed -> 9 MOD-633 failures, saved in `.delegation/MOD-633/red-1.txt
+  - `node bin/typecheck.mjs .` -> exit 0
+  - `claude plugin validate` -> passed
+
 ## Review
 
 Brain review (Opus 5.5): diff read in full. The refusal returns before any write, gh call or landed file for confirm, no confirm and dryRun alike; the combined `confirmed` value is used at the filing, preview and reuse sites; the plan write re-reads the file and skips an issue filedIn already holds. Nit carried (reviewer note): when the plan already holds the issue, the result still says "added to the plan" though nothing was written. Hygiene scan clean. Accept.
