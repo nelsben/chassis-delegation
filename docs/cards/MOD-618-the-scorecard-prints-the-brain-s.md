@@ -91,6 +91,16 @@ This card changes no hooks file and no engine test, so its gates are `validate` 
 - docs/guide.md and docs/internals.md describe the block, the two flags and what the block cannot see; CHANGELOG.md has the entry given under Decided.
 - The hand-back lists every choice made under Left to you.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs (tests/node/evidenceturns.node.mjs: the scorecard of the two-session fixture prints each pair's dollars, turns and dollars per turn; fails now because the script prints no such block)
+- Red test: failed before the change (.delegation/MOD-618/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 6 s · verify pass reused at merge
+- Gate node: pass · 2986 pass, 0 fail, 1589 skipped (engine tests: claude plugin test runs them) · 16 s · verify pass reused at merge
+- Test files changed: 4 (tests/fixtures/evidence/ledger-h.jsonl, tests/node/evidence.node.mjs, tests/node/evidencerepo.node.mjs, tests/node/evidenceturns.node.mjs); tests added: 10
+- Worker ran:
+  - ledger-e plus ledger-h with `--by-repo` -> the block comes before `brain by repo`. B's `opus/medium` pair never moves after its first stamp, so it has no line.
+
 ## Review
 
 Brain review (Fable 5.2): read the whole diff of bin/evidence.mjs and the doc sentences, and ran the new script over this repo's own ledger with and without a window. The block prints after the context block, one line per repo and pair, from the difference between a session's end stamp and its base stamp; stamps with no pairs are left out, so a ledger from before pairs prints no block. The two flags are refused without --scorecard, twice, without a value, with a day that does not exist and when the window is back to front. The JSON summary is unchanged. Two existing tests changed, one usage string each. Reviewer: 17 confirmed, 2 unverifiable (both statements about what the worker ran). One departure from the design draft, decided on the card: the block is described in docs/guide.md and docs/internals.md, not docs/evidence.md, whose pasted scorecard is dated.
