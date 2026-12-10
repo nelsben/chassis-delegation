@@ -131,6 +131,19 @@ Existing tests this change meets. They are in the forbid list and must pass unto
 - docs/guide.md, docs/configuration.md and CHANGELOG.md carry the text described under Decided, and hooks/register.ts stays under its size ceiling.
 - The hand-back lists every choice made under Left to you.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs (tests/node/focus.node.mjs: focusLine builds the example line from fixed facts; fails now because hooks/lib/focus.ts exports no focusLine)
+- Red test: failed before the change (.delegation/MOD-620/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 4 s · verify pass reused at merge
+- Gate node: pass · 3000 pass, 0 fail, 1612 skipped (engine tests: claude plugin test runs them) · 11 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2728 pass, 0 fail, Ran 2728 tests across 154 files. [173.66s] · 2.9 min · verify pass reused at merge
+- Test files changed: 2 (tests/focus.test.ts, tests/node/focus.node.mjs); tests added: 15
+- Worker ran:
+  - no extra runs beyond the gates.
+- Attempts: 2
+
 ## Review
 
 Brain review (Fable 5.2): two commits. The first builds the card as written: the pure helpers in hooks/lib/focus.ts (counts over the parent chain, the age text, the line with the title cut at 60), the focus line as the last posture line of the state section, the read at the end of the main assistant's turn with the five-minute retry, and the try/catch on the clear path. The first review refuted one claim, and it was right: a failed list read with an older cached list counted as a good read, a case the card's rule did not name. The second commit fixes it (the read fails when the list read failed for this repo, and a throw from the list read is a failed read too) with one engine test. Worker choices that stand: a missing focus file reads as an empty record; the no-focus line needs the list to be of this repo and an open epic; the focus file is read at each turn end. Gates at d89c443: validate, node 3000 pass, typecheck, engine 2728 pass. Second review: 11 confirmed, 0 refuted. hooks/register.ts is 686,883 bytes of 720,000.
