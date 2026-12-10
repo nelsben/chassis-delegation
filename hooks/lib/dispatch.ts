@@ -353,14 +353,20 @@ export const HEDGE_HINTS_MAX = 3
 
 const HEDGE_RE = new RegExp(`(?<![A-Za-z0-9])(?:${HEDGE_WORDS.map(w => w.replace(/ /g, '\\s+')).join('|')})(?![A-Za-z0-9])`, 'i')
 
+/** MOD-626: the hedge phrase a line holds outside backticks, its white space collapsed to one space; undefined when it holds none. */
+export function hedgeWord(text: string): string | undefined {
+  const m = HEDGE_RE.exec(text.replace(/`[^`]*`/g, ' '))
+  return m ? m[0].replace(/\s+/g, ' ') : undefined
+}
+
 /** MOD-140: one hint per Done when statement (a list item, or a non-blank line when there is no list) that holds a hedge word outside backticks. Pure. */
 export function hedgeHints(doneLines: readonly string[]): string[] {
   const items = doneLines.filter(l => /^\s*(?:[-*+]|\d+[.)])\s+\S/.test(l))
   const statements = items.length > 0 ? items : doneLines.filter(l => l.trim() !== '')
   const found: string[] = []
   statements.forEach((line, i) => {
-    const m = HEDGE_RE.exec(line.replace(/`[^`]*`/g, ' '))
-    if (m) found.push(`hint: done-when line ${i + 1} says "${m[0].replace(/\s+/g, ' ')}": the worker decides that alone; name the outcome`)
+    const w = hedgeWord(line)
+    if (w !== undefined) found.push(`hint: done-when line ${i + 1} says "${w}": the worker decides that alone; name the outcome`)
   })
   if (found.length <= HEDGE_HINTS_MAX) return found
   return [...found.slice(0, HEDGE_HINTS_MAX), `hint: ${found.length - HEDGE_HINTS_MAX} more done-when lines hedge`]

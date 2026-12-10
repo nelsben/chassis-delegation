@@ -391,7 +391,7 @@ At the top level a version 2 file may also hold two fields:
 | `decisions` | a list of `{ "text", "why" }`, both text and not empty |
 | `open_questions` | a list of `{ "text", "blocks" }`, `text` not empty, `blocks` true or false |
 
-A version 2 file is read strictly: a field that is not named here or above is an error (`items[0]: unknown field "outcom"`), and so is a new field on a type it does not go on, a malformed value and a key used twice. A field that is absent or `null` is the same as not given, and an empty list is left off where the field goes on the item's type. This version only reads the fields; it does not yet check what they must hold, and the filed issue's body is the same as for a version 1 file.
+A version 2 file is read strictly: a field that is not named here or above is an error (`items[0]: unknown field "outcom"`), and so is a new field on a type it does not go on, a malformed value and a key used twice. A field that is absent or `null` is the same as not given, and an empty list is left off where the field goes on the item's type. The import checks what the fields hold (see The plan check), and the filed issue's body is the same as for a version 1 file.
 
 ```json
 {
@@ -444,6 +444,35 @@ A version 2 file is read strictly: a field that is not named here or above is an
   ]
 }
 ```
+
+**The plan check**
+
+For a version 2 file the dry run, a run without `confirm` and a filing run all print a plan check after the counts line. It says whether the plan can be built from. It reads the file as it will be filed (titles already redacted) and finds a problem when:
+
+1. an epic has no `outcome`, or an epic has no `acceptance` line;
+2. a story has no `acceptance` line;
+3. an acceptance line names a check the repo does not have (the checks it has are the ids in the `gateMap`, without those that start with `_`, and `person`);
+4. an acceptance line holds a hedge word such as "appropriately" or "better" outside backticks: name the outcome;
+5. a task or bug lacks a check that its paths require (nothing requires one yet, so this rule finds nothing today);
+6. an `after` key names no item's key, or the `after` links form a loop;
+7. an open question has `blocks` set to true.
+
+A feature needs nothing, but its acceptance lines are read by rules 3 and 4. The check also lists the acceptance lines and the order the tasks, bugs and spikes can be built in (each after the items its own `after`, and its parents' `after`, name). For the file above with one misspelt check it prints:
+
+```
+plan check (strict)
+acceptance:
+  save-resume: Quit and relaunch returns the player to the same room [person]
+  save-on-quit: A save file exists after quit and loads without error [unti]
+order:
+  1. save-format  A versioned save file format with a round-trip test
+  2. write-on-quit  The quit handler writes the save (after save-format)
+problems (1):
+  refused: items[0].children[0] "The game writes a save when the player quits": acceptance line 1 names the check "unti", which this repo does not have (it has: unit, person)
+result: fails (1 problem)
+```
+
+In a strict repo (`rules` is `strict`) a plan with a problem is not filed: a run with `confirm` ends with `tree import: refused: the plan fails its check (<n> problems); nothing filed`, and no `gh` command and no file write come before it. In a loose repo each problem is a `warning:` line, the result reads `passes with <n> warnings`, and the import files as before. A version 1 file is not checked.
 
 The dry run (and any call without `confirm`) prints the whole tree indented, with the count per type and how many items are new, may be reused and will be filed closed, and runs no `gh`. Add `--confirm` (the tool's `confirm: true`) after you have read it: the import files parents before children with the same shapes `land` uses, under `parent` when the file names one, and writes each issue number back into the file as `"issue": <n>` after its create. The file is the manifest: a re-run reads it first and skips an item whose recorded issue is open or closed (closed with or without `close`; the line reads `already filed #<n> (closed) <title>`), so after a failure or a stop it files only what is missing. Each run creates at most 20 issues, at least a second apart, and then stops with `filed k of n; run again to continue`.
 

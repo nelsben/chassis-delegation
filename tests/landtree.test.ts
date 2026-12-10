@@ -268,3 +268,78 @@ describe('MOD-422: tree import takes bug and spike', () => {
     expect('errors' in r && r.errors.join('\n')).toContain('type must be one of feature, epic, story, task, bug, spike')
   })
 })
+
+describe('MOD-626: the plan check', () => {
+  const v2 = (check = 'unti') => ({
+    version: 2,
+    items: [{ type: 'epic', key: 'alpha', title: 'Alpha', outcome: 'Alpha works.', acceptance: [{ line: 'Alpha runs on a save', check: 'unit' }], children: [
+      { type: 'story', key: 'beta', title: 'Beta', acceptance: [{ line: 'Beta loads without error', check }], children: [{ type: 'task', title: 'Gamma', paths: ['src/a.ts'] }] },
+    ] }],
+  })
+  const WHERE = 'items[0].children[0] "Beta"'
+  const SENTENCE = 'acceptance line 1 names the check "unti", which this repo does not have (it has: unit, person)'
+  const checked = (on: any, g: ReturnType<typeof sim>, strict: boolean, plan: unknown = v2()) =>
+    world(on, { files: { [REPO_FILE]: JSON.stringify({ domains: ['mod'], gateMap: { unit: 'npm test' }, ...(strict ? { rules: 'strict' } : {}) }), ...gitCfg('https://github.com/o/r.git'), [`${PLANS}/p.json`]: JSON.stringify(plan) }, dirs: {}, run: g.run })
+
+  test('a strict repo: the dry run prints the block with refused lines and files nothing', async ($, on) => {
+    const g = sim()
+    const w = checked(on, g, true)
+    await $.session.start(sessionStart)
+    const lines = text(await importTool($, { file: rel, dryRun: true })).split('\n')
+    const at = lines.findIndex(l => l.startsWith('counts: '))
+    expect(lines.slice(at + 1)).toEqual([
+      'plan check (strict)',
+      'acceptance:',
+      '  alpha: Alpha runs on a save [unit]',
+      '  beta: Beta loads without error [unti]',
+      'order:',
+      '  1. Gamma',
+      'problems (1):',
+      `  refused: ${WHERE}: ${SENTENCE}`,
+      'result: fails (1 problem)',
+      'nothing filed: dry run',
+    ])
+    expect(gh(w)).toHaveLength(0)
+  })
+
+  test('a loose repo: the same plan prints a warning and passes', async ($, on) => {
+    const g = sim()
+    checked(on, g, false)
+    await $.session.start(sessionStart)
+    const out = text(await importTool($, { file: rel, dryRun: true }))
+    expect(out).toContain('plan check (loose)')
+    expect(out).toContain(`  warning: ${WHERE}: ${SENTENCE}`)
+    expect(out).toContain('result: passes with 1 warning')
+  })
+
+  test('a strict repo: a filing run is refused with no gh command and the file unchanged', async ($, on) => {
+    const g = sim()
+    const w = checked(on, g, true)
+    await $.session.start(sessionStart)
+    const before = w.files.get(`${PLANS}/p.json`)
+    const out = text(await importTool($, { file: rel, confirm: true }))
+    expect(out.split('\n').at(-1)).toBe('tree import: refused: the plan fails its check (1 problem); nothing filed')
+    expect(gh(w)).toHaveLength(0)
+    expect(w.files.get(`${PLANS}/p.json`)).toBe(before)
+  })
+
+  test('a loose repo: a filing run prints the block and files the items', async ($, on) => {
+    const g = sim()
+    const w = checked(on, g, false)
+    await $.session.start(sessionStart)
+    const out = text(await importTool($, { file: rel, confirm: true }))
+    expect(out).toContain('plan check (loose)')
+    expect(out).toContain('result: passes with 1 warning')
+    expect(out).toContain('filed #50')
+    expect(creates(w)).toHaveLength(3)
+  })
+
+  test('a strict repo: a clean plan passes', async ($, on) => {
+    const g = sim()
+    checked(on, g, true, v2('unit'))
+    await $.session.start(sessionStart)
+    const out = text(await importTool($, { file: rel, dryRun: true }))
+    expect(out).toContain('problems: none')
+    expect(out).toContain('result: passes')
+  })
+})
