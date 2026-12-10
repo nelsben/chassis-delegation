@@ -45,6 +45,16 @@ Add this section to CHANGELOG.md as the last section of the new 0.9.89 section, 
 - No other file changes.
 - The validate and node gates are green.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 3103 pass, 0 fail, 1648 skipped (engine tests: claude plugin test runs them) · 11 s · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - none beyond the gates.
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff at d7ae3ed. Five files: the version reads 0.9.89 in hooks/lib/version.ts, .claude-plugin/plugin.json and README.md; the changelog's Unreleased heading is now `## 0.9.89 — 2026-12-10`, with the card's Fixed section (MOD-621 #951, MOD-622 #955) after Removed; docs/upgrading.md gains `### From 0.9.88 to 0.9.89` above the 0.9.87 to 0.9.88 section with the card's paragraph word for word. Gates: validate and node (3103 pass). Reviewer: 9 confirmed, 0 refuted. Attempt 1.
