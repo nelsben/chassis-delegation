@@ -384,7 +384,14 @@ A file that says `"version": 2` may give its items more fields. Version 1 files 
 | `checks` | task, bug | a list of text |
 | `after` | story, task, bug, spike | a list of keys |
 
-At the top level a version 2 file may also hold `decisions`, a list of `{ "text", "why" }` (both text, not empty), and `open_questions`, a list of `{ "text", "blocks" }` (`text` not empty, `blocks` true or false). A version 2 file is read strictly: a field that is not named here or above is an error (`items[0]: unknown field "outcom"`), and so is a new field on a type it does not go on, a malformed value and a key used twice. A field that is absent or `null` is the same as not given, and an empty list is left off where the field goes on the item's type. This version only reads the fields; it does not yet check what they must hold, and the filed issue's body is the same as for a version 1 file.
+At the top level a version 2 file may also hold two fields:
+
+| Field | Form |
+| --- | --- |
+| `decisions` | a list of `{ "text", "why" }`, both text and not empty |
+| `open_questions` | a list of `{ "text", "blocks" }`, `text` not empty, `blocks` true or false |
+
+A version 2 file is read strictly: a field that is not named here or above is an error (`items[0]: unknown field "outcom"`), and so is a new field on a type it does not go on, a malformed value and a key used twice. A field that is absent or `null` is the same as not given, and an empty list is left off where the field goes on the item's type. This version only reads the fields; it does not yet check what they must hold, and the filed issue's body is the same as for a version 1 file.
 
 ```json
 {
