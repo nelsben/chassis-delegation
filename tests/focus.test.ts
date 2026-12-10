@@ -181,6 +181,31 @@ describe('MOD-620: the focus line', () => {
     expect(w.runs.length).toBe(failedRuns)
   })
 
+  test('a failed list read with an older list cached is a failed read: the line stays, and the retry waits 5 minutes', async ($, on) => {
+    let failList = false
+    const ok = live()
+    const w = withWorld(on, async (argv: string[]) => (failList && argv[0] === 'gh' && argv[2] === 'list' ? { exitCode: 1, stdout: '', stderr: 'boom' } : ok(argv)))
+    await $.session.start(sessionStart)
+    await tool($, { issue: 12, focus: true })
+    await $.turn.complete(mainTurn())
+    const before = focusOf(await sect($))
+    expect(before?.startsWith(LINE)).toBe(true)
+    failList = true
+    await w.clock.advance(31 * 60_000)
+    const n = gh(w).length
+    await $.turn.complete(mainTurn())
+    expect(gh(w).length).toBeGreaterThan(n)
+    expect(focusOf(await sect($))?.split(' \u00b7 ').slice(0, 4)).toEqual(before?.split(' \u00b7 ').slice(0, 4))
+    const m = gh(w).length
+    await w.clock.advance(2 * 60_000)
+    await $.turn.complete(mainTurn())
+    expect(gh(w).length).toBe(m)
+    await w.clock.advance(4 * 60_000)
+    await $.turn.complete(mainTurn())
+    expect(gh(w).length).toBeGreaterThan(m)
+    expect(w.appended.some(a => a.text.startsWith('focus cleared'))).toBe(false)
+  })
+
   test('a closed epic is cleared with one row and the next section does not name it', async ($, on) => {
     const w = withWorld(on, live({ view: () => ({ exitCode: 0, stdout: JSON.stringify({ number: 12, state: 'closed', comments: [] }) }) }))
     await $.session.start(sessionStart)
