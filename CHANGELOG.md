@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.89 — 2026-12-10
 
 ### Added
 
@@ -25,6 +25,11 @@
 ### Removed
 
 - **The `land_plan` tool.** A feature and its tasks are filed from a plan file with tree import, which can also carry the outcome, the acceptance lines and the order. (MOD-631, #971)
+
+### Fixed
+
+- With `reviewSpawn` set to `mod`, a `dispatch verify` that opens a new attempt now starts its reviewer when the verdict tool is called. Before, the verdict tool answered one bare line and the card could not be merged. (MOD-621, #951)
+- A reviewer's hand-back that lists a refuted row but has no closing review line is now read from its rows, so the refuted row holds the merge. Before, it was recorded as `no review block` with `next=accept`. (MOD-622, #955)
 
 ## 0.9.88 — 2026-12-09
 
