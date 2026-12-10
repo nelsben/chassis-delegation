@@ -17,7 +17,7 @@ import type { LedgerRow } from './storeloss'
 import { lessonsPath } from './dispatch'
 import { checkProposal, parseLessonBlock, pendingHeader, pendingLine, pendingNumbered, pendingPathOf } from './lessons'
 import { reviewLine, shortNext, type Rendered } from './quiet'
-import { ledgerLines, misreportedRows, parseReviewBlock, refutedRows, reviewAdvice, reviewClause, reviewVerdictLine, shownRefuted } from './review'
+import { ledgerLines, misreportedRows, parseReviewBlock, refutedRows, rowCounts, reviewAdvice, reviewClause, reviewVerdictLine, shownRefuted } from './review'
 
 /** The helpers of hooks/register.ts that the review-closing code calls and that must stay there; each is already bound to the engine interface. */
 export type FinalizeDeps = {
@@ -96,7 +96,10 @@ export async function finalizeReview($: Host, d: FinalizeDeps, spawn: SpawnRecor
   const usd = own && own.usd !== null ? round4(own.usd) : usdNow !== undefined && spawn.usdAtStart !== undefined ? round4(usdNow - spawn.usdAtStart) : undefined
   const model = measured.model ?? spawn.resolvedModel
 
-  const counts = parseReviewBlock(text, spawn.task)
+  const blockCounts = parseReviewBlock(text, spawn.task)
+  // MOD-622: no usable review line but a refuted row: the rows are the review
+  const counts = blockCounts ?? rowCounts(text, spawn.task)
+  const fromRows = !blockCounts && counts !== undefined
   const rows = counts && counts.refuted > 0 ? refutedRows(text) : []
   const shown = shownRefuted(counts, rows, text)
   // MOD-415: misreported rows are read whatever the count says; the block's count wins, else the rows read; shown on accept too
@@ -132,7 +135,7 @@ export async function finalizeReview($: Host, d: FinalizeDeps, spawn: SpawnRecor
   const cueLine = counts && counts.refuted > 0 ? await d.raiseAdvisorCue('review', spawn) : ''
   // MOD-453: a second or later attempt that passed may propose a lesson (lessonProposals on); its note shows on the review row
   const lessonNote = counts && counts.refuted === 0 && spawn.attempt >= 2 && d.cfg().lessonProposals === 'on' ? await proposeLesson($, d, spawn, text) : undefined
-  const underRow = [...shown, ...misRows, ...(lessonNote ? [lessonNote] : [])]
+  const underRow = [...shown, ...misRows, ...(lessonNote ? [lessonNote] : []), ...(fromRows ? ["no review line: the counts are read from the reviewer's rows"] : [])]
   const cueShown = cueLine !== '' ? [...underRow, cueLine] : underRow
   // MOD-424: a re-check says so on its clause and its quiet row
   const rechecked = spawn.review?.recheck !== undefined

@@ -1,7 +1,7 @@
 // MOD-415: a fourth reviewer label, misreported: the work is right, a statement about it is wrong. Pure.
 import { readFileSync } from 'node:fs'
 import { test, expect, describe } from './kit.mjs'
-import { parseReviewBlock, reviewRows, refutedRows, misreportedRows, reviewAdvice, reviewClause, reviewVerdictLine, reviewPlan } from '../../hooks/lib/review.ts'
+import { parseReviewBlock, reviewRows, rowCounts, refutedRows, misreportedRows, reviewAdvice, reviewClause, reviewVerdictLine, reviewPlan } from '../../hooks/lib/review.ts'
 
 const read = p => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
 const BASE = { task: 'T-4', confirmed: 3, refuted: 0, unverifiable: 1 }
@@ -113,5 +113,25 @@ describe('MOD-596: one form of the end line in the prompt', () => {
   test('parseReviewBlock reads an end line with attempt and sha and one without as before', () => {
     expect(parseReviewBlock(LINE.replace(/N/g, '1'), 'T-4')).toEqual({ task: 'T-4', attempt: 2, sha: 'abc1234', confirmed: 1, refuted: 1, unverifiable: 1, misreported: 1 })
     expect(parseReviewBlock('[[review v=1 task=T-4 confirmed=1 refuted=0 unverifiable=2]]', 'T-4')).toEqual({ task: 'T-4', confirmed: 1, refuted: 0, unverifiable: 2 })
+  })
+})
+
+describe('MOD-622: counts read from the rows', () => {
+  test('no rows, or no refuted row: undefined', () => {
+    expect(rowCounts('nothing here', 'T-4')).toBe(undefined)
+    expect(rowCounts('confirmed: a — a:1\nunverifiable: b — none', 'T-4')).toBe(undefined)
+  })
+  test('one refuted row among the others gives each count', () => {
+    const t = ['confirmed: a — a:1', 'confirmed: c — c:1', 'refuted: b — b:2', 'unverifiable: d — x', 'misreported: e — y'].join('\n')
+    expect(rowCounts(t, 'T-4')).toEqual({ task: 'T-4', confirmed: 2, refuted: 1, unverifiable: 1, misreported: 1 })
+  })
+  test('no misreported row leaves the key off', () => {
+    const c = rowCounts('confirmed: a — a:1\nrefuted: b — b:2', 'T-4')
+    expect(c).toEqual({ task: 'T-4', confirmed: 1, refuted: 1, unverifiable: 0 })
+    expect('misreported' in c).toBe(false)
+  })
+  test('a bulleted or bold-labelled refuted row counts', () => {
+    expect(rowCounts('- refuted: b — b:2', 'T-4')?.refuted).toBe(1)
+    expect(rowCounts('**refuted:** b — b:2', 'T-4')?.refuted).toBe(1)
   })
 })
