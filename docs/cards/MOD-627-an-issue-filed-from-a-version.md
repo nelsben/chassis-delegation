@@ -96,6 +96,17 @@ A plan file sits in a folder git ignores, so once an item is filed its outcome a
 - `hooks/register.ts` stays under the ceiling that `tests/node/regsize.node.mjs` checks
 - The gates pass
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-627/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 15 s · verify pass reused at merge
+- Gate node: pass · 3049 pass, 0 fail, 1633 skipped (engine tests: claude plugin test runs them) · 31 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 12 s · verify pass reused at merge
+- Gate test: pass · 2749 pass, 0 fail, Ran 2749 tests across 155 files. [162.49s] · 4.5 min · verify pass reused at merge
+- Test files changed: 2 (tests/landtree.test.ts, tests/node/land.node.mjs); tests added: 7
+- Attempts: 2
+
 ## Review
 
 Brain review (Opus 5.5): read the land.ts and register.ts diffs. landedBody adds Outcome, Acceptance and Out of scope after the note and supersedes and before Scope, only when given; the tree import call passes them, and the body still goes through redact. planSections has no caller. Attempt 1 collapsed every white-space run where the card keeps runs with no line break; attempt 2 collapses only runs that hold a line break, with tests. The check id is only trimmed (the card names no rule for it; a sound reading, though the hand-back listed no choice). Reviewer attempt 2: 5 confirmed, 1 misreported (the choice count only). Hygiene scan clean.
