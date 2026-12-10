@@ -99,3 +99,58 @@ describe('MOD-628: planStart and planList', () => {
     expect(planList([{ file: 'b.json', state: s('filed') }, { file: 'a.json', state: s('not checked') }])).toEqual(['plans (2):', '  a.json · not checked', '  b.json · filed'])
   })
 })
+
+// MOD-629: the plan hold and the issue numbers a plan file carries
+const held = () => ({ version: 2, items: [{ type: 'epic', title: 'E', children: [{ type: 'feature', title: 'F', children: [{ type: 'task', title: 'Save format', paths: ['src/save/**'] }] }] }] })
+const hold = async (plans, scope, approved = () => false) => (await lib()).planHold(plans.map(p => ({ file: p.file, source: typeof p.source === 'string' ? p.source : JSON.stringify(p.source) })), scope, approved)
+
+describe('MOD-629: planHold', () => {
+  test('a scope inside the task paths holds and gives the title and the file', async () => {
+    expect(await hold([{ file: '.delegation/plans/save.json', source: held() }], ['src/save/format.ts'])).toEqual({ file: '.delegation/plans/save.json', title: 'Save format' })
+  })
+  test('a scope elsewhere does not hold', async () => {
+    expect(await hold([{ file: 'a', source: held() }], ['src/menu/**'])).toBeUndefined()
+  })
+  test('approved true for the feature does not hold, and the owner is the feature', async () => {
+    const seen = []
+    expect(await hold([{ file: 'a', source: held() }], ['src/save/format.ts'], n => (seen.push(n.type), n.type === 'feature'))).toBeUndefined()
+    expect(seen).toEqual(['feature'])
+  })
+  test('a task straight under the epic holds when the epic is not approved, and not when it is', async () => {
+    const p = { version: 2, items: [{ type: 'epic', title: 'E', children: [{ type: 'task', title: 'Direct', paths: ['src/save/**'] }] }] }
+    expect(await hold([{ file: 'a', source: p }], ['src/save/x.ts'])).toEqual({ file: 'a', title: 'Direct' })
+    expect(await hold([{ file: 'a', source: p }], ['src/save/x.ts'], n => n.type === 'epic')).toBeUndefined()
+  })
+  test('a task with an issue does not hold', async () => {
+    const p = held()
+    p.items[0].children[0].children[0].issue = 12
+    expect(await hold([{ file: 'a', source: p }], ['src/save/x.ts'])).toBeUndefined()
+  })
+  test('a task with no epic or feature above it does not hold', async () => {
+    const p = { version: 2, items: [{ type: 'task', title: 'Loose', paths: ['src/save/**'] }] }
+    expect(await hold([{ file: 'a', source: p }], ['src/save/x.ts'])).toBeUndefined()
+  })
+  test('a version 1 file and text that is not JSON do not hold', async () => {
+    const v1 = { items: [{ type: 'epic', title: 'E', children: [{ type: 'task', title: 'T', paths: ['src/save/**'] }] }] }
+    expect(await hold([{ file: 'a', source: v1 }], ['src/save/x.ts'])).toBeUndefined()
+    expect(await hold([{ file: 'a', source: '{not json' }], ['src/save/x.ts'])).toBeUndefined()
+  })
+  test('two files where only the second holds give the second', async () => {
+    expect(await hold([{ file: 'one.json', source: held() }, { file: 'two.json', source: held() }], ['src/save/x.ts'], () => false)).toEqual({ file: 'one.json', title: 'Save format' })
+    const other = { version: 2, items: [{ type: 'epic', title: 'E', children: [{ type: 'task', title: 'Menu', paths: ['src/menu/**'] }] }] }
+    expect(await hold([{ file: 'one.json', source: other }, { file: 'two.json', source: held() }], ['src/save/x.ts'])).toEqual({ file: 'two.json', title: 'Save format' })
+  })
+})
+
+describe('MOD-629: filedIn', () => {
+  test('nested issues in file order, a closed item kept', async () => {
+    const { filedIn } = await lib()
+    const p = { version: 2, items: [{ type: 'epic', title: 'E', issue: 3, children: [{ type: 'task', title: 'A', issue: 12, close: 'done' }, { type: 'task', title: 'B' }, { type: 'task', title: 'C', issue: 14 }] }, { type: 'task', title: 'D', issue: 1.5 }, { type: 'task', title: 'E', issue: 0 }] }
+    expect(filedIn(JSON.stringify(p))).toEqual([3, 12, 14])
+  })
+  test('text that is not JSON, or has no items array, gives []', async () => {
+    const { filedIn } = await lib()
+    expect(filedIn('{nope')).toEqual([])
+    expect(filedIn('{"version":2}')).toEqual([])
+  })
+})

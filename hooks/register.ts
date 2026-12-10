@@ -19,7 +19,7 @@ import { addDrive, callKind, driveCall, driveLines, driveOutput, driveSpeaks, dr
 import { askedField, askSpawn, reportAskText, reportEndFollowed, REPORT_ASKED_NOTE } from './lib/reportask'
 import { earlyOn } from './lib/early'
 import { planCheckLines, planProblems } from './lib/plancheck'
-import { planLines, planList, planSlug, planStart, planState, type PlanState } from './lib/planstate'
+import { filedIn, planHold, planLines, planList, planSlug, planStart, planState, type PlanHold, type PlanState } from './lib/planstate'
 import { parseSetupArgs, repoRules, rulesOfText, type Rules } from './lib/rules'
 import { endedNote, endedOf, interruptCapNext, interruptedText, interruptKey, interruptQuiet, INTERRUPT_NEXT, INTERRUPT_REASON } from './lib/turnend'
 import { extractPause, heldByBackground, heldByOwnRun, isBackgroundStart, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
@@ -250,7 +250,7 @@ import { headMove, rebasedText, unverifiedWorkLine, type HeadMove } from './lib/
 import { BUILTIN_GLYPHS, modelGlyph, withGlyph } from './lib/glyph'
 import { PRESSURE_BYTES, PRESSURE_TEXT_MS, SizeEstimate, TARGET_BYTES, WATCH_SCAN_MS, awaitingTasks, entryBytes, isPruneRecord, prunedLine, refusedRow, refusedWritesLine, retentionPlan, scanDue, slimSpawns, storeBytes, storeLine, type PruneRecord, type StoreEntry } from './lib/retention'
 import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type MigrationPlan } from './lib/taskkeys'
-import { runCardBody as runCardBodyIn, type CardDeps } from './lib/cardrun'
+import { runCardBody as runCardBodyIn, planHoldLine, type CardDeps } from './lib/cardrun'
 import { appendRow, sha256Hex, homeDir, homeOf, debug, logDebug, storeGet, hhmm, readText, exists, now, okOut, isEnoent } from './lib/hosthelp'
 import { finalizeReview as finalizeReviewIn, type FinalizeDeps } from './lib/finalizereview'
 import { runVerifyDispatch as runVerifyDispatchIn, type VerifyDeps } from './lib/verifydispatch'
@@ -5894,6 +5894,39 @@ async function planFolder($: Host, root: string): Promise<{ file: string; mtimeM
   return out
 }
 
+/** MOD-629: the first plan item a card with this scope waits on: every plan file of `<root>/.delegation/plans` (not a folder), by name, no cap. A missing folder holds nothing. */
+async function planHoldOf($: Host, root: string, scope: readonly string[]): Promise<PlanHold | undefined> {
+  const dir = `${root}/.delegation/plans`
+  let entries: Awaited<ReturnType<Host['fs']['list']>>
+  try {
+    entries = await $.fs.list(dir)
+  } catch {
+    return undefined
+  }
+  const plans: { file: string; source: string }[] = []
+  for (const e of entries.filter(x => x.kind === 'file' && x.name.endsWith('.json')).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+    const source = await readText($, `${dir}/${e.name}`)
+    if (source !== undefined) plans.push({ file: `.delegation/plans/${e.name}`, source })
+  }
+  // approval arrives with the next card, so until then no item is approved
+  return planHold(plans, scope, () => false)
+}
+
+/** MOD-629: what `/delegation plan drop <file>` prints: the check, then the one command to run. It writes and moves nothing. */
+async function planDropWith($: Host, root: string, file: string): Promise<string> {
+  const path = planFileOf(root, file.includes('/') ? file : `.delegation/plans/${file}`)
+  const plans = `${root.replace(/\/+$/, '')}/.delegation/plans/`
+  if (path === undefined || path.slice(plans.length).includes('/')) return `plan drop: ${file} is not a plan file in .delegation/plans`
+  const name = path.slice(plans.length)
+  const rel = `.delegation/plans/${name}`
+  const text = await readText($, path)
+  if (text === undefined) return `plan drop: ${rel} does not exist`
+  const filed = filedIn(text)
+  if (filed.length > 0) return `plan drop: refused: ${rel} has filed items (${filed.map(n => `#${n}`).join(', ')}); a plan with a filed item is not dropped`
+  if (await exists($, `${plans}dropped/${name}`)) return `plan drop: refused: .delegation/plans/dropped/${name} exists; rename the plan file first`
+  return [`plan drop: run this to set ${rel} aside (nothing is filed or deleted):`, '```sh', `mkdir -p '${plans}dropped' && mv '${path}' '${plans}dropped/'`, '```'].join('\n')
+}
+
 /** MOD-628: the plan lines of the state section, read from the folder at most once in PLAN_READ_MS for one root. A read that throws gives no lines and is tried again after the same wait. */
 const PLAN_READ_MS = 60_000
 let planRead: { at: number; root: string; lines: string[] } | undefined
@@ -6811,7 +6844,7 @@ async function takeEngineTurn($: Host, label: string, progressKey?: string, maxW
 /** MOD-525: the three helpers of this file that the listing code in ./lib/outside calls, bound to `$` and passed as one parameter. */
 const outsideDeps = ($: Host): OutsideDeps => ({ cardRepo: repo => cardRepo($, repo), sessionRootOf: () => sessionRootOf($), storeSet: (key, value) => storeSet($, key, value) })
 /** MOD-607: the helpers hooks/lib/cardrun.ts calls, bound to this call's engine interface; `cfg` and `hostPlatform` are read when called. */
-const cardDeps = ($: Host): CardDeps => ({ run: (argv, init) => run($, argv, init), loadRepoConfig: () => loadRepoConfig($), sessionIdOf: () => sessionIdOf($), ledgerAt: root => ledgerAt($, root), indexedCards: dir => indexedCards($, dir), plannedFor: (root, scope, dirs) => plannedFor($, root, scope, dirs), storeSet: (key, value) => storeSet($, key, value), cardRepo: repo => cardRepo($, repo), seatLine: action => seatLine($, action), runDispatch: parsed => runDispatch($, parsed), classOfFor: (root, rows) => classOfFor($, root, rows), choiceLines: (rows, c) => choiceLines(rows, c), cfg: () => cfg, hostPlatform: () => hostPlatform })
+const cardDeps = ($: Host): CardDeps => ({ run: (argv, init) => run($, argv, init), loadRepoConfig: () => loadRepoConfig($), sessionIdOf: () => sessionIdOf($), ledgerAt: root => ledgerAt($, root), indexedCards: dir => indexedCards($, dir), plannedFor: (root, scope, dirs) => plannedFor($, root, scope, dirs), planHold: (root, scope) => planHoldOf($, root, scope), storeSet: (key, value) => storeSet($, key, value), cardRepo: repo => cardRepo($, repo), seatLine: action => seatLine($, action), runDispatch: parsed => runDispatch($, parsed), classOfFor: (root, rows) => classOfFor($, root, rows), choiceLines: (rows, c) => choiceLines(rows, c), cfg: () => cfg, hostPlatform: () => hostPlatform })
 /** MOD-606: the helpers hooks/lib/postfindings.ts calls, bound to this call's engine interface; `cfg` is read when it is called, never copied. */
 const postDeps = ($: Host): PostDeps => ({ run: (argv, init) => run($, argv, init), loadRepoConfig: () => loadRepoConfig($), redactRules: () => redactRules($), sessionIdOf: () => sessionIdOf($), recordDebrief: (sid, home) => recordDebrief($, sid, home), namesIn: (folder, ext) => namesIn($, folder, ext), harnessMine: (folder, names, sid, home) => harnessMine($, folder, names, sid, home), cfg: () => cfg })
 /** MOD-608: the helpers hooks/lib/retireprobe.ts calls, bound to this call's engine interface. */
@@ -9066,6 +9099,11 @@ async function dispatchBody($: Host, parsed: DispatchArgs): Promise<string> {
   // MOD-287: a card with no issue is matched against the planned tasks; a dry run says which to pass, and a strict repo's refusal lists them
   const plannedHits = issueRef(card.fields.issue) === undefined ? await plannedFor($, root, card.scope, [...new Set([tasksDir, cardDirPath(root, cfg.cardDir)])]) : []
   // MOD-359, MOD-587: a card with no issue is refused in a strict repo and noted in a loose one; not on a replay
+  // MOD-629: a card with no issue whose scope overlaps an unfiled item of a plan that is not approved is refused (not a replay; not a card for another repo or for none)
+  if (!replay && issueRef(card.fields.issue) === undefined && (card.repo ?? '').trim().toLowerCase() !== 'none' && !isRepoPath((card.repo ?? '').trim())) {
+    const hold = await planHoldOf($, root, card.scope)
+    if (hold !== undefined) return `/dispatch ${id}: ${planHoldLine(hold)}`
+  }
   const linkCheck = replay ? {} : issueLinkCheck(repoRules(cfg) === 'strict' ? 'require' : 'hint', { title: card.title, scope: card.scope, repo: card.repo, hasIssue: issueRef(card.fields.issue) !== undefined, matched: plannedHits.length > 0 })
   if (linkCheck.refuse !== undefined) return `/dispatch ${id}: refused — ${[linkCheck.refuse, ...plannedHits.map(plannedLine)].join('\n')}`
   const refusal = checkStatus({ ...card, status: statusRead(card.status, cfg.statusMap) }) ?? checkDomain(card, target ? target.domains : cfg.domains)
@@ -11754,6 +11792,8 @@ export const register: Register = (on, opts) => {
       await loadRepoConfig($)
       const root = await rootKey($)
       const sentence = arg.slice('plan'.length).trim()
+      const dropFile = /^drop\s+(\S+\.json)$/.exec(sentence)?.[1]
+      if (dropFile !== undefined) return { text: await planDropWith($, root, dropFile) }
       const plans = await planFolder($, root)
       if (sentence === '') return { text: planList(plans).join('\n') }
       const slug = planSlug(sentence)
@@ -11816,7 +11856,7 @@ export const register: Register = (on, opts) => {
       return { text: [`This screen does not show a mod's panes (${why}), so here is the dashboard as text. In Claude Code in a terminal, /delegation dashboard opens it as a live pane.`, '', dashboardText(view), ...driveLines(await readDrive($))].join('\n') }
     }
     if (arg === '' || arg === 'status') return { text: await statusReport($) }
-    return { text: 'usage: /delegation [setup [--scaffold] [--strict|--loose]|update|debrief|debrief ingest <note.md>|dashboard|work [refresh|text]|land <type> <title>|tree <n>|tree import <file>|focus [<n>|none]|plan [<a sentence>]|lesson <domain> [text|--pending|--approve <n>|--reject <n>]|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish]]' }
+    return { text: 'usage: /delegation [setup [--scaffold] [--strict|--loose]|update|debrief|debrief ingest <note.md>|dashboard|work [refresh|text]|land <type> <title>|tree <n>|tree import <file>|focus [<n>|none]|plan [<a sentence>|drop <file>]|lesson <domain> [text|--pending|--approve <n>|--reject <n>]|config [<field> [<value>]]|accept <id> [note]|merge <id> [--finish]]' }
   })
   on('tool.call', { tool: 'mcp__chassis-delegation__card' as never }, async ($, e) => (await landSeen($, 'card'), { result: await runCard($, e as unknown as Record<string, unknown>) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__verdict' as never }, async ($, e) => (await landSeen($, 'verdict'), { result: await runVerdictSafe($, e as unknown as Record<string, unknown>) }))

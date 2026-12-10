@@ -1,6 +1,7 @@
 // MOD-628: where a version 2 plan stands, read from its file each time. Pure: nothing is stored.
-import { flatten, parseTreePlan } from './landtree'
+import { flatten, parseTreePlan, type TreeNode } from './landtree'
 import { planProblems, type RequiredChecks } from './plancheck'
+import { scopeOverlap } from './brief'
 
 export type PlanStateName = 'not checked' | 'check fails' | 'waits for approval' | 'approved, not filed' | 'filed'
 /** `text` is the state as printed: the name, or `check fails (3)`. */
@@ -63,4 +64,51 @@ export function planList(plans: readonly { file: string; state: PlanState }[]): 
   if (plans.length === 0) return ['plans: none (start one: /delegation plan <a sentence>)']
   const sorted = [...plans].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0))
   return [`plans (${sorted.length}):`, ...sorted.map(p => `  ${p.file} · ${p.state.text}`)]
+}
+
+export type PlanHold = { file: string; title: string }
+
+/** MOD-629: the first unfiled task, bug or spike, in the files' order and then file order, whose paths overlap the scope and whose nearest feature (else epic) is not approved. */
+export function planHold(plans: readonly { file: string; source: string }[], scope: readonly string[], approved: (n: TreeNode) => boolean): PlanHold | undefined {
+  for (const { file, source } of plans) {
+    const parsed = parseTreePlan(source)
+    if ('errors' in parsed || parsed.plan.version !== 2) continue
+    const found = holdIn(parsed.plan.items, [], scope, approved)
+    if (found !== undefined) return { file, title: found }
+  }
+  return undefined
+}
+
+function holdIn(items: readonly TreeNode[], above: readonly TreeNode[], scope: readonly string[], approved: (n: TreeNode) => boolean): string | undefined {
+  for (const n of items) {
+    if ((n.type === 'task' || n.type === 'bug' || n.type === 'spike') && n.issue === undefined) {
+      const owner = [...above].reverse().find(a => a.type === 'feature') ?? [...above].reverse().find(a => a.type === 'epic')
+      if (owner !== undefined && n.paths.some(p => scopeOverlap(scope, [p]) !== undefined) && !approved(owner)) return n.title
+    }
+    const deeper = holdIn(n.children, [...above, n], scope, approved)
+    if (deeper !== undefined) return deeper
+  }
+  return undefined
+}
+
+/** MOD-629: every issue number an item of the file carries, at any depth, closed or not, in file order. Text that is not JSON, or has no items array, gives []. */
+export function filedIn(source: string): number[] {
+  let raw: unknown
+  try {
+    raw = JSON.parse(source)
+  } catch {
+    return []
+  }
+  const out: number[] = []
+  const walk = (items: unknown): void => {
+    if (!Array.isArray(items)) return
+    for (const it of items) {
+      if (typeof it !== 'object' || it === null) continue
+      const o = it as { issue?: unknown; children?: unknown }
+      if (typeof o.issue === 'number' && Number.isInteger(o.issue) && o.issue >= 1) out.push(o.issue)
+      walk(o.children)
+    }
+  }
+  walk((raw as { items?: unknown } | null)?.items)
+  return out
 }
