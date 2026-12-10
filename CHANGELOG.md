@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **The entry tool, reading.** `entry` with `list: true` prints the entries recorded on an issue: comments whose first line is `Decision ·`, `Discovery ·`, `Design ·`, `Question ·`, `Scope change ·`, `Update ·` or `Link ·`, written by someone with write access to the repo. One read form is added to the list of gh commands the mod may run: an issue's number, state and comments. (MOD-617, #945)
+
 ## 0.9.88 — 2026-12-09
 
 ### Fixed

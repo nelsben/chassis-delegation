@@ -491,6 +491,9 @@ describe('MOD-197: the merge allowlist passes the MOD-194 issue view', () => {
     ok(['gh', 'issue', 'view', '12', '--repo', 'o/r', '--json', 'number,title,state,labels,body,subIssues,stateReason'], MERGE) // MOD-446
     no(['gh', 'issue', 'view', '12', '--repo', 'o/r', '--json', 'number,title,state,labels,body,subIssues'], { ...MERGE, landRepo: undefined })
   })
+  test('MOD-617: the entry read is refused while merge runs', () => {
+    no(['gh', 'issue', 'view', '12', '--repo', 'o/r', '--json', 'number,state,comments'], MERGE)
+  })
 })
 
 describe('MOD-75: the merge shapes, on only while /delegation merge runs', () => {
@@ -633,6 +636,22 @@ describe('MOD-194: gh issue view', () => {
     no([...view(), '--comments'], A)
     no(['gh', 'issue', 'view', '50', '--repo', 'o/r', '--web'], A)
     no(view(), { ...A, landRepo: undefined })
+  })
+  test('MOD-617: the entry read, number,state,comments, passes with landRepo set', () => {
+    const E = 'number,state,comments'
+    ok(view({ json: E }), A)
+    ok(view({ n: '123456789', json: E }), A)
+  })
+  test('MOD-617: the entry read is refused with another field list, repo, number, an extra word or no landRepo', () => {
+    const E = 'number,state,comments'
+    no(view({ json: 'number,state,comments,body' }), A)
+    no(view({ json: 'number,comments' }), A)
+    no(view({ json: 'comments,number,state' }), A)
+    no(view({ json: E, repo: 'other/r' }), A)
+    no(view({ json: E, n: '1234567890' }), A)
+    no([...view({ json: E }), '--web'], A)
+    no([...view({ json: E }), 'extra'], A)
+    no(view({ json: E }), { ...A, landRepo: undefined })
   })
 })
 

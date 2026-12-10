@@ -225,6 +225,7 @@ import { advisorAllowed, advisorCueLine, advisorCueRow, advisorFieldRefusal, adv
 import { AUTO_NOTICE, LATCH_LINE, allRefused, blockedByEnvironment, blockedByHostStop, effectiveMode, hostRefusalText, isAutoMode, isHostRefusalError, resultWords, saysInputChanged, usableSha, withIdentity } from './lib/identity'
 import { INIT_FILES, PLUGIN_MANIFEST, PLUGIN_CARD_DIR, cardsLocalLine, initPlan, initText } from './lib/init'
 import { releasePlan, rewriteBlocked, stillBlockedLine } from './lib/blocked'
+import { ENTRY_TOOL, entriesOf, entriesText } from './lib/entries'
 import { TREE_TOOL, hasEpicLabel, isEpicView, treeOf, treeText, type TreeCard } from './lib/tree'
 import { actionLine, askedOn, findItem, parseWorkIssues, updatedText, workAction, workActivity, workBoard, workModel, workRows, workText, WORK_LIST_LIMIT, WORK_TTL_MS, type WorkAsked, type WorkCard, type BoardCol, type WorkIssue, type WorkModel, type WorkState } from './lib/work'
 import { workTree, type WorkHandlers, type WorkView } from './lib/workpane'
@@ -5307,6 +5308,31 @@ async function treeWith($: Host, issue: unknown): Promise<string> {
     return 'tree: gh printed something that is not JSON'
   }
   return treeText(treeOf(json, cards.filter(c => c.status !== 'merged' && c.status !== 'parked'), done))
+}
+
+/** MOD-617: the entry tool: one read-only gh issue view of the issue's comments, printed as its entries. The reading and printing rules are in lib/entries. Writes nothing. */
+async function entryWith($: Host, input: { issue?: unknown; list?: unknown }): Promise<string> {
+  if (input.list !== true) return 'entry: pass list: true (the tool only lists entries)'
+  const n = input.issue
+  if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 999999999) return 'entry: the issue must be a whole number, 1 or more'
+  await loadRepoConfig($)
+  const root = (await $.session.root()).replace(/\/+$/, '')
+  const origin = gitConfigValue((await readText($, `${root}/.git/config`)) ?? '', 'remote "origin"', 'url')
+  const ownerRepo = ownerRepoOf(origin ?? '')
+  landRepo = ownerRepo ?? ''
+  sessionRoot = root
+  if (!ownerRepo) return `entry: origin is not a GitHub remote (${(origin ?? '').trim() || 'no url'})`
+  const r = await run($, ['gh', 'issue', 'view', String(n), '--repo', ownerRepo, '--json', 'number,state,comments'], { cwd: root, timeoutMs: 60000 })
+  if (!r.ok) return `entry: gh did not run: ${r.why.trim().slice(0, 400)}`
+  if (r.exitCode !== 0) return `entry: gh issue view failed: ${(r.stderr || r.stdout).trim().slice(0, 400) || '(nothing on stderr)'}`
+  let json: unknown
+  try {
+    json = JSON.parse(r.stdout)
+  } catch {
+    return 'entry: gh printed something that is not JSON'
+  }
+  const read = entriesOf(json)
+  return read === undefined ? "entry: gh's answer has no comments list" : entriesText(read)
 }
 
 /**
@@ -11526,6 +11552,11 @@ export const register: Register = (on, opts) => {
     } catch (err) {
       debug($, `the tree tool was not registered: ${String(err)}`)
     }
+    try {
+      await $.tool.register({ name: ENTRY_TOOL.name, description: ENTRY_TOOL.description, inputSchema: ENTRY_TOOL.inputSchema })
+    } catch (err) {
+      debug($, `the entry tool was not registered: ${String(err)}`)
+    }
     // MOD-28: the load. The templates are read here, once, with the code that renders them.
     await loadedTemplates($)
     // MOD-89: a new session counts its own refused writes, and starts with the store pruned
@@ -11670,6 +11701,7 @@ export const register: Register = (on, opts) => {
     }
     return { result: await treeWith($, input.issue) }
   })
+  on('tool.call', { tool: 'mcp__chassis-delegation__entry' as never }, async ($, e) => ({ result: await entryWith($, e as unknown as { issue?: unknown; list?: unknown }) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__merge' as never }, async ($, e) => (await landSeen($, 'merge'), { result: await runMerge($, parseMergeTool(e as unknown as Record<string, unknown>)) }))
 
   // ---- GH-112: the band above the prompt and the dashboard pane ------------------------

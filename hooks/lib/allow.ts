@@ -44,6 +44,8 @@
 //                                                            (MOD-197: this one shape also passes while /delegation merge runs, ahead of
 //                                                             the remote refusal; every other gh is still refused then)
 //                                                            (MOD-194: the tree tool and /delegation tree; read-only, args in exactly that order)
+//   gh issue view <1-9 digits> --repo <landRepo> --json number,state,comments   (MOD-617: the entry tool's read of an issue's comments; read-only, args in exactly that order)
+//     (refused while /delegation merge runs: it is not one of the MOD-197 shapes)
 //   gh repo view <landRepo|issueRepo> --json visibility,defaultBranchRef   (read-only; also while /delegation merge runs)
 //   sysctl -n vm.loadavg hw.ncpu, nproc                      (MOD-230: the load read, exactly these two argvs)
 //   claude plugin validate|test <absolute folder>            (exact; a no-repo brief's gate)
@@ -292,8 +294,8 @@ function checkGhIssue(args: readonly string[], allow: AllowConfig): Check {
   }
   if (verb === 'view') {
     const lr = allow.landRepo ?? ''
-    const exact = lr !== '' && ISSUE_REPO.test(lr) && t.length === 5 && /^\d{1,9}$/.test(t[0] as string) && t[1] === '--repo' && t[2] === lr && t[3] === '--json' && VIEW_FIELDS.has(t[4] as string)
-    return exact ? ok : shape('view <number> --repo <landRepo> --json number,title,state,labels,body,subIssues[,parent]')
+    const exact = lr !== '' && ISSUE_REPO.test(lr) && t.length === 5 && /^\d{1,9}$/.test(t[0] as string) && t[1] === '--repo' && t[2] === lr && t[3] === '--json' && (VIEW_FIELDS.has(t[4] as string) || t[4] === ENTRY_VIEW_FIELDS)
+    return exact ? ok : shape('view <number> --repo <landRepo> --json number,title,state,labels,body,subIssues[,parent]; or view <number> --repo <landRepo> --json number,state,comments')
   }
   if (verb === 'close') return statusCloseOk(t, allow) ? ok : shape('close <number> --repo <landRepo> --comment <text not starting with ->')
   if (verb === 'comment' && statusCommentOk(t, allow)) return ok
@@ -438,6 +440,9 @@ export const mergedSubject = (id: string): string => `cards: ${id} merged`
 
 /** MOD-286: the --json lists the issue view may carry; the second adds `parent` so finish can walk up the tree. */
 const VIEW_FIELDS: ReadonlySet<string> = new Set(['number,title,state,labels,body,subIssues', 'number,title,state,labels,body,subIssues,parent', 'number,title,state,labels,body,subIssues,stateReason'])
+
+/** MOD-617: the entry tool's read, an issue's number, state and comments. Kept out of VIEW_FIELDS on purpose: isMergeIssueView reads that set, and this form must not pass while a merge runs. */
+const ENTRY_VIEW_FIELDS = 'number,state,comments'
 
 /** MOD-197: the one gh the merge command runs, the MOD-194 read-only issue view of the parent (MOD-195), landRepo set. */
 const isMergeIssueView = (argv: readonly string[], allow: AllowConfig): boolean => {
