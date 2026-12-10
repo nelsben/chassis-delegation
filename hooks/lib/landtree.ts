@@ -20,13 +20,59 @@ export type TreeNode = {
   close?: string
   /** The issue number the file already holds for this item (the manifest). */
   issue?: number
+  /** MOD-625, version 2 files only: the fields below. */
+  key?: string
+  outcome?: string
+  acceptance?: { line: string; check: string }[]
+  outOfScope?: string[]
+  checks?: string[]
+  after?: string[]
   children: TreeNode[]
   /** The item path in the file, such as `items[2].children[0]`. */
   at: string
   /** The index path from the top list: [2, 0] is items[2].children[0]. */
   idx: number[]
 }
-export type TreePlan = { parent?: number; items: TreeNode[] }
+export type TreePlan = {
+  parent?: number
+  items: TreeNode[]
+  /** MOD-625: 2 for a version 2 file; absent for version 1. */
+  version?: 2
+  decisions?: { text: string; why: string }[]
+  openQuestions?: { text: string; blocks: boolean }[]
+}
+
+/** MOD-625: the item fields a version 2 file adds, and the types each goes on. */
+const V2_ITEM_FIELDS: Record<string, readonly TreeType[]> = {
+  key: TREE_TYPES,
+  outcome: ['epic', 'feature'],
+  acceptance: ['epic', 'feature', 'story'],
+  out_of_scope: ['epic', 'feature'],
+  checks: ['task', 'bug'],
+  after: ['story', 'task', 'bug', 'spike'],
+}
+const BASE_ITEM_FIELDS = ['type', 'title', 'paths', 'note', 'close', 'issue', 'children']
+const KEY_RE = /^[a-z0-9][a-z0-9-]{0,39}$/
+const KEY_ERR = 'key must be 1 to 40 lower-case letters, digits or hyphens, starting with a letter or digit'
+const present = (v: unknown): boolean => v !== undefined && v !== null
+const text = (v: unknown): v is string => typeof v === 'string' && v.trim() !== ''
+/** A list of non-empty text, trimmed; undefined when it is not one. */
+const textList = (v: unknown): string[] | undefined => (Array.isArray(v) && v.every(text) ? (v as string[]).map(x => x.trim()) : undefined)
+/** The entries of a list of two-field objects: the entries, plus an unknown-field error per stray field. Undefined entries when the form is wrong. */
+function pairs<T>(v: unknown, label: string, names: [string, string], ok: (o: Record<string, unknown>) => T | undefined, errors: string[]): T[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const out: T[] = []
+  let bad = false
+  for (const [i, e] of v.entries()) {
+    if (!isObj(e)) { bad = true; continue }
+    const stray = Object.keys(e).filter(k => !names.includes(k))
+    for (const k of stray) errors.push(`${label}[${i}]: unknown field "${k}"`)
+    const r = ok(e)
+    if (r === undefined) bad = true
+    else out.push(r)
+  }
+  return bad ? undefined : out
+}
 
 /** MOD-284: a child ranks below its parent: epic 0, feature 1, story 2, then task, bug and spike 3. */
 const TYPE_RANK = new Map<string, number>([['epic', 0], ['feature', 1], ['story', 2], ['task', 3], ['bug', 3], ['spike', 3]])
@@ -52,7 +98,9 @@ export function parseTreePlan(source: string): { plan: TreePlan } | { errors: st
   }
   if (!isObj(raw)) return { errors: ['the file must hold a JSON object'] }
   const errors: string[] = []
-  if (raw.version !== 1) errors.push('version must be 1')
+  if (raw.version !== 1 && raw.version !== 2) errors.push('version must be 1 or 2')
+  const v2 = raw.version === 2
+  const keys = new Map<string, string>()
   let parent: number | undefined
   if (raw.parent !== undefined && raw.parent !== null) {
     if (!whole(raw.parent)) errors.push('parent must be a whole number, 1 or more')
@@ -73,6 +121,11 @@ export function parseTreePlan(source: string): { plan: TreePlan } | { errors: st
       }
       const before = errors.length
       const type = it.type as TreeType
+      if (v2) {
+        for (const k of Object.keys(it)) if (!BASE_ITEM_FIELDS.includes(k) && !(k in V2_ITEM_FIELDS)) errors.push(`${at}: unknown field "${k}"`)
+      } else if (raw.version === 1) {
+        for (const k of Object.keys(V2_ITEM_FIELDS)) if (k in it) errors.push(`${at}: "${k}" needs "version": 2`)
+      }
       if (typeof it.type !== 'string' || !TREE_TYPES.includes(type)) errors.push(`${at}: type must be one of ${TREE_TYPES.join(', ')}`)
       if (parentType !== undefined && typeof it.type === 'string') {
         const oe = orderError(parentType, it.type)
@@ -105,6 +158,53 @@ export function parseTreePlan(source: string): { plan: TreePlan } | { errors: st
         if (!whole(it.issue)) errors.push(`${at}: issue must be a whole number, 1 or more`)
         else issue = it.issue
       }
+      const extra: Partial<TreeNode> = {}
+      if (v2) {
+        const typeOk = typeof it.type === 'string' && TREE_TYPES.includes(type)
+        const has = (f: string): boolean => {
+          if (!present(it[f])) return false
+          const goes = V2_ITEM_FIELDS[f] as readonly TreeType[]
+          if (typeOk && !goes.includes(type)) {
+            errors.push(`${at}: "${f}" does not go on a ${type} (it goes on: ${goes.join(', ')})`)
+            return false
+          }
+          return true
+        }
+        if (has('key')) {
+          if (typeof it.key !== 'string' || !KEY_RE.test(it.key.trim())) errors.push(`${at}: ${KEY_ERR}`)
+          else {
+            const k = it.key.trim()
+            const first = keys.get(k)
+            if (first !== undefined) errors.push(`${at}: key "${k}" is also the key of ${first}`)
+            else keys.set(k, at)
+            extra.key = k
+          }
+        }
+        if (has('outcome')) {
+          if (!text(it.outcome)) errors.push(`${at}: outcome must be text, not empty`)
+          else extra.outcome = it.outcome.trim()
+        }
+        if (has('acceptance')) {
+          const a = pairs(it.acceptance, `${at}: acceptance`, ['line', 'check'], o => (text(o.line) && text(o.check) ? { line: o.line.trim(), check: o.check.trim() } : undefined), errors)
+          if (a === undefined) errors.push(`${at}: acceptance must be a list of { "line", "check" }, both text and not empty`)
+          else if (a.length > 0) extra.acceptance = a
+        }
+        if (has('out_of_scope')) {
+          const l = textList(it.out_of_scope)
+          if (l === undefined) errors.push(`${at}: out_of_scope must be a list of text`)
+          else if (l.length > 0) extra.outOfScope = l
+        }
+        if (has('checks')) {
+          const l = textList(it.checks)
+          if (l === undefined) errors.push(`${at}: checks must be a list of text`)
+          else if (l.length > 0) extra.checks = l
+        }
+        if (has('after')) {
+          const l = textList(it.after)
+          if (l === undefined || l.some(k => !KEY_RE.test(k))) errors.push(`${at}: after must be a list of keys`)
+          else if (l.length > 0) extra.after = l
+        }
+      }
       let children: TreeNode[] = []
       if (it.children !== undefined && it.children !== null) {
         if (!Array.isArray(it.children)) errors.push(`${at}: children must be a list`)
@@ -113,7 +213,7 @@ export function parseTreePlan(source: string): { plan: TreePlan } | { errors: st
           children = walk(it.children, `${at}.children`, depth + 1, paths.length > 0 ? paths : [], here, typeof it.type === 'string' && TREE_TYPES.includes(type) ? type : undefined)
         }
       }
-      if (errors.length === before) out.push({ type, title, paths, ...(note !== '' ? { note } : {}), ...(close !== '' ? { close } : {}), ...(issue !== undefined ? { issue } : {}), children, at, idx: here })
+      if (errors.length === before) out.push({ type, title, paths, ...(note !== '' ? { note } : {}), ...(close !== '' ? { close } : {}), ...(issue !== undefined ? { issue } : {}), ...extra, children, at, idx: here })
     }
     return out
   }
@@ -123,8 +223,25 @@ export function parseTreePlan(source: string): { plan: TreePlan } | { errors: st
     if (parent !== undefined && raw.items.length > SUB_ISSUE_CAP) errors.push(`items: ${raw.items.length} items under #${parent}; GitHub allows ${SUB_ISSUE_CAP} sub-issues per parent`)
     items = walk(raw.items, 'items', 1, [], [])
   }
+  let decisions: { text: string; why: string }[] | undefined
+  let openQuestions: { text: string; blocks: boolean }[] | undefined
+  if (v2) {
+    for (const k of Object.keys(raw)) if (!['version', 'parent', 'items', 'decisions', 'open_questions'].includes(k)) errors.push(`unknown field "${k}"`)
+    if (present(raw.decisions)) {
+      const d = pairs(raw.decisions, 'decisions', ['text', 'why'], o => (text(o.text) && text(o.why) ? { text: o.text.trim(), why: o.why.trim() } : undefined), errors)
+      if (d === undefined) errors.push('decisions must be a list of { "text", "why" }, both text and not empty')
+      else if (d.length > 0) decisions = d
+    }
+    if (present(raw.open_questions)) {
+      const q = pairs(raw.open_questions, 'open_questions', ['text', 'blocks'], o => (text(o.text) && typeof o.blocks === 'boolean' ? { text: o.text.trim(), blocks: o.blocks } : undefined), errors)
+      if (q === undefined) errors.push('open_questions must be a list of { "text", "blocks" }, text not empty and blocks true or false')
+      else if (q.length > 0) openQuestions = q
+    }
+  } else if (raw.version === 1) {
+    for (const k of ['decisions', 'open_questions']) if (k in raw) errors.push(`"${k}" needs "version": 2`)
+  }
   if (errors.length > 0) return { errors }
-  return { plan: { ...(parent !== undefined ? { parent } : {}), items } }
+  return { plan: { ...(v2 ? { version: 2 as const } : {}), ...(parent !== undefined ? { parent } : {}), items, ...(decisions ? { decisions } : {}), ...(openQuestions ? { openQuestions } : {}) } }
 }
 
 /** Every node, parents before their children. */

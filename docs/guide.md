@@ -373,6 +373,71 @@ To file a large multi-level plan (a backfill of many features, epics, stories an
 }
 ```
 
+A file that says `"version": 2` may give its items more fields. Version 1 files are read as before; a version 1 file that holds one of these fields is refused with `"<field>" needs "version": 2`.
+
+| Field | Goes on | Form |
+| --- | --- | --- |
+| `key` | any type | text of 1 to 40 lower-case letters, digits or hyphens, starting with a letter or digit; unique in the file |
+| `outcome` | epic, feature | text, not empty |
+| `acceptance` | epic, feature, story | a list of `{ "line", "check" }`, both text and not empty |
+| `out_of_scope` | epic, feature | a list of text |
+| `checks` | task, bug | a list of text |
+| `after` | story, task, bug, spike | a list of keys |
+
+At the top level a version 2 file may also hold `decisions`, a list of `{ "text", "why" }` (both text, not empty), and `open_questions`, a list of `{ "text", "blocks" }` (`text` not empty, `blocks` true or false). A version 2 file is read strictly: a field that is not named here or above is an error (`items[0]: unknown field "outcom"`), and so is a new field on a type it does not go on, a malformed value and a key used twice. A field that is absent, `null` or an empty list is the same as not given. This version only reads the fields; it does not yet check what they must hold, and the filed issue's body is the same as for a version 1 file.
+
+```json
+{
+  "version": 2,
+  "items": [
+    {
+      "type": "epic",
+      "key": "save-resume",
+      "title": "A player can save a run and resume it",
+      "outcome": "A player who quits mid-level returns to the same room with the same inventory.",
+      "out_of_scope": ["Cloud sync", "Multiple save slots"],
+      "paths": ["game/save/**", "game/ui/menu/**"],
+      "acceptance": [
+        { "line": "Quit and relaunch returns the player to the same room", "check": "person" }
+      ],
+      "children": [
+        {
+          "type": "story",
+          "key": "save-on-quit",
+          "title": "The game writes a save when the player quits",
+          "acceptance": [
+            { "line": "A save file exists after quit and loads without error", "check": "unit" }
+          ],
+          "children": [
+            {
+              "type": "task",
+              "key": "save-format",
+              "title": "A versioned save file format with a round-trip test",
+              "paths": ["game/save/format.*", "game/save/tests/**"],
+              "checks": ["unit"]
+            },
+            {
+              "type": "task",
+              "key": "write-on-quit",
+              "title": "The quit handler writes the save",
+              "paths": ["game/save/quit.*"],
+              "checks": ["unit"],
+              "after": ["save-format"]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    { "text": "Save files carry a version number from the start", "why": "An update must be able to read old saves" }
+  ],
+  "open_questions": [
+    { "text": "Do we keep old saves after a game update?", "blocks": false }
+  ]
+}
+```
+
 The dry run (and any call without `confirm`) prints the whole tree indented, with the count per type and how many items are new, may be reused and will be filed closed, and runs no `gh`. Add `--confirm` (the tool's `confirm: true`) after you have read it: the import files parents before children with the same shapes `land` uses, under `parent` when the file names one, and writes each issue number back into the file as `"issue": <n>` after its create. The file is the manifest: a re-run reads it first and skips an item whose recorded issue is open or closed (closed with or without `close`; the line reads `already filed #<n> (closed) <title>`), so after a failure or a stop it files only what is missing. Each run creates at most 20 issues, at least a second apart, and then stops with `filed k of n; run again to continue`.
 
 Create the type labels once per repo, with the owner and name of your repo in place of `acme/widgets`:

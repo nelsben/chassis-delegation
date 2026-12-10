@@ -103,6 +103,30 @@ describe('MOD-215: tree import', () => {
     expect(w.clockSleeps.length + w.runs.filter((r: any) => r.argv[0] === 'sleep').length).toBeGreaterThanOrEqual(3)
   })
 
+  test('MOD-625: a version 2 file is filed, the numbers are written into the file and the new fields stay', async ($, on) => {
+    const g = sim()
+    const v2 = {
+      version: 2,
+      items: [{
+        type: 'epic', key: 'alpha', title: 'Alpha', outcome: 'Alpha works.', out_of_scope: ['Beta things'],
+        acceptance: [{ line: 'Alpha runs', check: 'person' }],
+        children: [{ type: 'task', key: 'gamma', title: 'Gamma', paths: ['src/a.ts'], checks: ['unit'] }],
+      }],
+      decisions: [{ text: 'Keep it small', why: 'Fewer parts' }],
+      open_questions: [{ text: 'Later?', blocks: false }],
+    }
+    const w = setup(on, g.run, v2)
+    await $.session.start(sessionStart)
+    const out = text(await importTool($, { file: rel, confirm: true }))
+    expect(out).toContain('filed #50')
+    const saved = JSON.parse(w.files.get(`${PLANS}/p.json`) ?? '{}')
+    expect(saved.items[0].issue).toBe(50)
+    expect(saved.items[0].children[0].issue).toBe(51)
+    expect([saved.items[0].key, saved.items[0].outcome, saved.items[0].acceptance]).toEqual(['alpha', 'Alpha works.', [{ line: 'Alpha runs', check: 'person' }]])
+    expect(saved.items[0].children[0].checks).toEqual(['unit'])
+    expect(saved.decisions).toEqual(v2.decisions)
+  })
+
   test('a re-run after a partial failure files only the missing items', async ($, on) => {
     const g = sim({ failCreateAt: 3 })
     const w = setup(on, g.run)
