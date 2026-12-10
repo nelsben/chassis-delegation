@@ -25,7 +25,7 @@ import { bandTree, nudgeBandTree } from './lib/band'
 import { lockHeld, writeWithRetry } from './lib/storewrite'
 import { RELOAD_CAPS, restoreReload, snapshotReload, type ReloadSnapshot } from './lib/reloadstate'
 import { describesWork, nudgeLine, parentNudge } from './lib/landnudge'
-import { bashCommits, bashWrites, inTempFolder, emptyBrain, brainCompacted, brainEdit, brainFamily, brainLine, brainSummary, brainTurn, brainWindow, delegateDecision, DELEGATE_DENY, isRestricted, PREMIUM_POSTURE, toolPath, warnRow, WRITE_TOOLS, brainStamp, type BrainRecord, type BrainFamily, type BrainStamp } from './lib/brain'
+import { bashCommits, bashWrites, inTempFolder, emptyBrain, brainCompacted, brainEdit, brainFamily, brainLine, brainSummary, brainTurn, brainWindow, delegateDecision, DELEGATE_DENY, isRestricted, PREMIUM_POSTURE, ROUTINE_POSTURE, toolPath, warnRow, WRITE_TOOLS, brainStamp, type BrainRecord, type BrainFamily, type BrainStamp } from './lib/brain'
 import { paneTree, type PaneTable } from './lib/pane'
 import { attempts as attemptsOf, dashboardText, isActive, liveView, pickScheme, SAMPLE_LIVE_MS, sampleEvery, sampleMoved, sessionRecords, spendSeries, workersUsd as workersUsdOf, type LiveView, type SpendPoint } from './lib/live'
 import { metricsFromRecords } from './lib/metrics'
@@ -12042,7 +12042,7 @@ export const register: Register = (on, opts) => {
     try {
       // MOD-367: one brainSeat answer for the premium posture and the advisor line, which closes the posture for every brain
       const family = await brainSeat($, e.model)
-      const posture = [...(cfg.delegateOnly !== 'off' && family === 'fable' ? PREMIUM_POSTURE : []), brainAdvisorLine(family)]
+      const posture = [...(cfg.delegateOnly !== 'off' && family === 'fable' ? PREMIUM_POSTURE : []), brainAdvisorLine(family), ...(earlyOn(cfg, 'planRoutine') ? ROUTINE_POSTURE : [])]
       section = composeSection(await composeSnapshot($), posture, !cfg.wakeOnVerdict)
     } catch (err) {
       debug($, `delegation state section not built: ${String(err)}`)

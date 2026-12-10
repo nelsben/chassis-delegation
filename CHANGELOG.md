@@ -7,6 +7,7 @@
 - **The entry tool, reading.** `entry` with `list: true` prints the entries recorded on an issue: comments whose first line is `Decision ·`, `Discovery ·`, `Design ·`, `Question ·`, `Scope change ·`, `Update ·` or `Link ·`, written by someone with write access to the repo. One read form is added to the list of gh commands the mod may run: an issue's number, state and comments. (MOD-617, #945)
 - **Brain dollars per turn in the scorecard.** `node bin/evidence.mjs --scorecard` prints, for each model and effort the main assistant ran on, its dollars, its turns and dollars per turn. `--from` and `--to` limit it to a window. (MOD-618, #947)
 - **A focus epic per session** (where the repo file's `early` list names `planRoutine`). The tree tool with `focus: true`, or `/delegation focus <n>`, makes an epic the session's focus. The main assistant then sees one line each turn: the epic, how many of its stories are done, what is in flight, the open questions and the age of the last update, and the epics other sessions on the machine are on. (MOD-619, MOD-620, #948, #950)
+- **A planning skill and a routine for project work.** The plugin ships a skill, `planning`: how to interview, slice stories, write an acceptance line and write an update. Where `planRoutine` is named, the main assistant's state section also carries a five-step routine for each message: place it, answer it, record the outcome, file new work without starting it, amend the plan or ask for a scope change. (MOD-623, #956)
 
 ## 0.9.88 — 2026-12-09
 
