@@ -408,11 +408,36 @@ describe('MOD-21: an optional reviewer stage after a consistent verdict', () => 
       expect(ledgerOf(w).at(-1)).toMatchObject({ kind: 'review', verdict: 'reviewed', next: 'accept' })
     })
 
-    test('a malformed review block is no block', ON, async ($, on) => {
-      const { row } = await reviewed($, on, 'refuted: all of it\n[[review v=1 task=T-4 confirmed=2 refuted=lots unverifiable=0]]')
+    test('a malformed review block with no refuted row is no block', ON, async ($, on) => {
+      const { row } = await reviewed($, on, 'confirmed: all of it — a:1\n[[review v=1 task=T-4 confirmed=2 refuted=lots unverifiable=0]]')
       expect(row).toContain('next=accept')
       expect(row).toContain('review: no review block')
       expect(row).not.toContain('next=resume')
+    })
+
+    const NO_LINE = 'confirmed: a/x.ts gains the parser — a/x.ts:12\nrefuted: the gate passes — ran npx prettier --check a/x.ts, exit 1'
+    const ROWS_LINE = "no review line: the counts are read from the reviewer's rows"
+
+    test('MOD-622: a refuted row and no review line is a refuting review, counts read from the rows', ON, async ($, on) => {
+      const { w, row } = await reviewed($, on, NO_LINE)
+      expect(row).toContain('next=resume agent=agent-4')
+      expect(row).toContain('refuted: the gate passes')
+      expect(row).toContain(ROWS_LINE)
+      expect(row).not.toContain('next=accept')
+      expect(row).not.toContain('no review block')
+      expect(kinds(w, 'review')[0]).toMatchObject({ verdict: 'reviewed', review: { confirmed: 1, refuted: 1, unverifiable: 0 } })
+    })
+
+    test('MOD-622: the same with the budget spent says check by hand', { options: { review: 'on', ...FULL } }, async ($, on) => {
+      const { row } = await reviewed($, on, NO_LINE, HEADER.replace('budget=2-attempts', 'budget=1-attempts'))
+      expect(row).toContain('next=check by hand')
+      expect(row).toContain(ROWS_LINE)
+    })
+
+    test('MOD-622: a malformed block with a refuted row is read from the rows', ON, async ($, on) => {
+      const { row } = await reviewed($, on, 'refuted: all of it — a:1\n[[review v=1 task=T-4 confirmed=2 refuted=lots unverifiable=0]]')
+      expect(row).toContain('next=resume agent=agent-4')
+      expect(row).toContain(ROWS_LINE)
     })
 
     test('a foreground reviewer is judged from its Agent result, like a foreground worker', ON, async ($, on) => {

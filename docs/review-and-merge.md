@@ -39,9 +39,10 @@ It ends `[[review v=1 task=T-4 confirmed=1 refuted=1 unverifiable=1 misreported=
 | `refuted=0` | `accept` | `review: 3 confirmed, 1 unverifiable` |
 | `misreported>0` | never changes `next=`: `refuted=0` is still `accept`; the count is added to the clause as `, 2 misreported` and each misreported row is shown under the row, also on `accept` | `review: 3 confirmed, 1 unverifiable, 2 misreported` |
 | `refuted>0` | `resume agent=<the worker>` while the budget lasts, else `check by hand` | `review: 3 confirmed, 1 refuted, 0 unverifiable`, rows quoted |
-| missing, malformed, other task | `accept` | `review: no review block` |
+| missing, malformed, other task, and no refuted: row | `accept` | `review: no review block` |
+| missing, malformed, other task, with at least one refuted: row | as `refuted>0`, the counts read from the rows | `review: 3 confirmed, 1 refuted, 0 unverifiable`, rows quoted, then `no review line: the counts are read from the reviewer's rows` |
 
-A failed review never blocks. Refuted rows go to the worker with `SendMessage`; that resume spends `budget=` and is reviewed again.
+A failed review never blocks, unless it holds a refuted row: then the rows are the review. Refuted rows go to the worker with `SendMessage`; that resume spends `budget=` and is reviewed again.
 
 With `verdictVerbosity: full` the row is `chassis-delegation: review task=T-4 attempt=1/3 confirmed=3 refuted=0 unverifiable=1 usd=… model=… next=accept`. The long row adds ` misreported=N` after `unverifiable=N` when it is above 0. The ledger keeps `review: {confirmed, refuted, unverifiable}` (plus `misreported`, present only when above 0), verdict `reviewed`. The row also names the worker's tier (`workerTier`; its `tier` is the reviewer's), where the reviewer's copy of the hand-back came from (`handback`: `transcript` or `report-only`, absent when the worker's own turn supplied it) and the rows themselves (`refutedLines`, `misreportedLines`: at most 12 each, 300 characters a line), so an audit reads the ledger alone.
 

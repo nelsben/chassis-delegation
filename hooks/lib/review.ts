@@ -109,6 +109,17 @@ export function reviewRows(text: string): ReviewRow[] {
 /** The refuted rows, each as `refuted: <claim> — <what decides it>`, in the order the reviewer wrote them. */
 export const refutedRows = (text: string): string[] => reviewRows(text).filter(r => r.label === 'refuted').map(r => r.line)
 
+/**
+ * MOD-622: the counts read from the rows, for a hand-back with no usable review line. With no refuted row there is
+ * nothing to act on and this is undefined; else each label's rows are counted (misreported only above 0).
+ */
+export function rowCounts(text: string, task: string): ReviewCounts | undefined {
+  const rows = reviewRows(text)
+  const n = (label: ReviewLabel): number => rows.filter(r => r.label === label).length
+  if (n('refuted') === 0) return undefined
+  return { task, confirmed: n('confirmed'), refuted: n('refuted'), unverifiable: n('unverifiable'), ...(n('misreported') > 0 ? { misreported: n('misreported') } : {}) }
+}
+
 /** MOD-415: the misreported rows, each as `misreported: <statement> — <what is true>`, in the order written. */
 export const misreportedRows = (text: string): string[] => reviewRows(text).filter(r => r.label === 'misreported').map(r => r.line)
 
@@ -412,7 +423,7 @@ export type ReviewAdviceInput = {
 }
 
 /**
- * Nothing refuted, or no usable block: accept (the review never blocks on its own
+ * Nothing refuted, or no usable block and no refuted row: accept (the review never blocks on its own
  * failure). Something refuted: resume the worker while the budget lasts, else
  * check by hand: a resume the budget would refuse is not advised.
  */
