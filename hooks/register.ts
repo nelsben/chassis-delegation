@@ -7917,6 +7917,18 @@ async function reviewSeenLine($: Host, task: string, text: string): Promise<stri
 /** MOD-231: the verdict tool's answer for an attempt whose review said next=accept. */
 const reviewedAcceptLine = (label: string, attempt: number): string => `${PLUGIN}: ${label} attempt ${attempt} consistent · next=accept (reviewed)`
 
+/**
+ * MOD-621: the record that holds the latest attempt's verdict and the reviewer's block: the one found by the attempt's agent id (else its
+ * tool use id) when it is on that attempt; for a verify attempt the worker's record stays on the worker's own attempt, so the verify's
+ * own record, `verify-<task>-<subtask>-<attempt>`, is the one. undefined: none.
+ */
+async function spawnOfAttempt($: Host, latest: Pick<AttemptRecord, 'attempt' | 'agentId' | 'toolUseId'> & { kind?: string }, task: string, subtask: string): Promise<SpawnRecord | undefined> {
+  const on = (r: SpawnRecord | undefined): SpawnRecord | undefined => (r && r.attempt === latest.attempt && r.task === task && r.subtask === subtask ? r : undefined)
+  const found = on((await spawnByAgent($, latest.agentId)) ?? (latest.toolUseId ? await storeGet<SpawnRecord>($, K.spawn(latest.toolUseId)) : undefined))
+  if (found || latest.kind !== 'verify') return found
+  return on(await storeGet<SpawnRecord>($, K.spawn(`verify-${task}-${subtask}-${latest.attempt}`)))
+}
+
 async function verdictNow($: Host, task: string, subtask: string): Promise<VerdictNow> {
   const label = taskLabel(task, subtask)
   // MOD-97: the id alone is the repo its dispatch remembered (else the session's); the attempt and the worker are that repo's
@@ -7939,8 +7951,8 @@ async function verdictNow($: Host, task: string, subtask: string): Promise<Verdi
   if (latest.verdict === 'pending') return { kind: 'wait' }
   // MOD-231: a review of this attempt that said next=accept is the answer: the verdict stands as next=accept, with no new review block
   if (latest.verdict === 'consistent' && reviewAcceptedAttempt(await ledgerText($), task) === latest.attempt) return { kind: 'judged', text: reviewedAcceptLine(label, latest.attempt) }
-  const spawn = (await spawnByAgent($, latest.agentId)) ?? (latest.toolUseId ? await storeGet<SpawnRecord>($, K.spawn(latest.toolUseId)) : undefined)
-  if (!spawn || spawn.attempt !== latest.attempt || spawn.task !== task || spawn.subtask !== subtask) return { kind: 'judged', text: `${PLUGIN}: ${label} attempt ${latest.attempt} ${latest.verdict}` }
+  const spawn = await spawnOfAttempt($, latest, task, subtask)
+  if (!spawn) return { kind: 'judged', text: `${PLUGIN}: ${label} attempt ${latest.attempt} ${latest.verdict}` }
   // the verdict is patched into the attempt record before its row is stored
   if (spawn.verdictAttempt !== spawn.attempt || !hasVerdictText(spawn)) return { kind: 'wait' }
   const judged = await postedOf($, spawn, latest.verdictAt)
@@ -8093,8 +8105,8 @@ async function reviewViaMod($: Host, task: string, subtask: string, text: string
   }
   const latest = stored ?? fromLedger?.latest
   if (!latest || latest.verdict !== 'consistent') return undefined
-  const spawn = (await spawnByAgent($, latest.agentId)) ?? (latest.toolUseId ? await storeGet<SpawnRecord>($, K.spawn(latest.toolUseId)) : undefined)
-  if (!spawn || spawn.attempt !== latest.attempt || spawn.task !== task || spawn.subtask !== subtask) return undefined
+  const spawn = await spawnOfAttempt($, latest, task, subtask)
+  if (!spawn) return undefined
   const block = await heldSpawn($, spawn)
   let started = false
   let agentId: string | undefined
@@ -8168,7 +8180,7 @@ async function unstartedReview($: Host, task: string, subtask: string, text: str
   const latest = stored ?? fromLedger?.latest
   if (!latest) return unstartedGoneAnswer({ text, task, subtask })
   if (latest.verdict !== 'consistent') return undefined
-  const spawn = fromLedger ? fromLedger.spawn : (await spawnByAgent($, latest.agentId)) ?? (latest.toolUseId ? await storeGet<SpawnRecord>($, K.spawn(latest.toolUseId)) : undefined)
+  const spawn = fromLedger ? fromLedger.spawn : await spawnOfAttempt($, latest, task, subtask)
   const sha = latest.sha ?? ''
   if (!spawn || spawn.attempt !== latest.attempt || spawn.task !== task || spawn.subtask !== subtask) return unstartedGoneAnswer({ text, task, subtask })
   const said = spawn.agentId ? await workerText($, spawn.agentId, '') : ''
