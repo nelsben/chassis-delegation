@@ -236,7 +236,7 @@ import { cardsComment, childrenComment, doneComment, epicLines, epicsOf, isReope
 import { TREE_IMPORT_TOOL, countsLine, parseTreeImportArgs, parseTreeImportTool, parseTreePlan, flatten, planFileOf, rateLimited, setApprovedAt, setIssueAt, TREE_BATCH_DEFAULT, treeCounts, treeLines, type TreeNode } from './lib/landtree'
 import { doneBeforeFiling, withClosedLine, doneTasks, freeName, issueLineOf, issueUrlOf, planKey, subIssuesOf, withoutIssueLine, LAND_TOOL, landedBody, openCards, parentHint, parseLandArgs, parseLandTool, parseProject, type LandArgs, type LandCard } from './lib/land'
 import { suggest as suggestPair, suggestionLine, wouldApplyOf } from './lib/adaptive'
-import { planWaits, type PlanWait } from './lib/planorder'
+import { planWaits, planParent, addChildAt, type PlanWait, type PlanParent } from './lib/planorder'
 import { cachedState, rememberState, landedTail, matchPlanned, openCandidates, MATCH_POOL, type StateCache, plannedFromLanded, plannedFromPlan, suggestionLine as plannedLine, type Planned, issueLinkCheck } from './lib/issuematch'
 import { choiceLine, cleanReason, historyLine, pairHistory, reasonsCut, type ClassOf } from './lib/choice'
 import { classOfCardText } from './lib/classof'
@@ -5193,6 +5193,11 @@ async function landWith($: Host, a: LandArgs | { error: string }): Promise<strin
   if ('error' in a) return a.error
   await loadRepoConfig($)
   const root = (await $.session.root()).replace(/\/+$/, '')
+  // MOD-633: inside an approved feature a story, task, bug or spike is filed without confirm; a path outside is refused
+  const inPlan = a.parent !== undefined ? await planParentOf($, root, a.parent, a.type, a.paths) : undefined
+  if (inPlan?.kind === 'refuse') return inPlan.line
+  const auto = inPlan?.kind === 'file' && a.dryRun !== true
+  const confirmed = a.confirm === true || auto
   const cardDir = cardDirPath(root, cfg.cardDir)
   const found: LandCard[] = []
   try {
@@ -5227,7 +5232,7 @@ async function landWith($: Host, a: LandArgs | { error: string }): Promise<strin
   let name = ''
   let alreadyFiled: { number: number; url: string; closed?: boolean } | undefined
   let mayBeFiled: { number: number; url: string } | undefined
-  const filing = a.confirm === true
+  const filing = confirmed
   if (!a.dryRun && ownerRepo) {
     let same: { name: string; text: string } | undefined
     for (let n = 1; ; n++) {
@@ -5283,7 +5288,7 @@ async function landWith($: Host, a: LandArgs | { error: string }): Promise<strin
   const supersedeLine = a.supersedes !== undefined && ownerRepo ? [`gh issue close ${a.supersedes} --repo ${ownerRepo} --comment ${shellWord(`superseded by #<new>: ${supersedeNote}`)}`] : []
   if (a.dryRun || !ownerRepo) return [file, ghLine, ...closedLine, ...supersedeLine, ...hintLine, 'nothing was filed or dispatched'].join('\n')
   // MOD-205: land shows the issue and files only when asked again with confirm
-  if (a.confirm !== true) return [file, `title: ${title}`, `type: ${a.type}`, `parent: ${a.parent ?? 'none'}`, ghLine, ...closedLine, ...supersedeLine, ...hintLine, ...(mayBeFiled ? [`may already be filed #${mayBeFiled.number} ${mayBeFiled.url} (checked on confirm)`] : []), 'nothing filed: call land again with confirm: true once the person says yes'].join('\n')
+  if (!confirmed) return [file, `title: ${title}`, `type: ${a.type}`, `parent: ${a.parent ?? 'none'}`, ghLine, ...closedLine, ...supersedeLine, ...hintLine, ...(mayBeFiled ? [`may already be filed #${mayBeFiled.number} ${mayBeFiled.url} (checked on confirm)`] : []), 'nothing filed: call land again with confirm: true once the person says yes'].join('\n')
   const r = await fileOne($, { root, ownerRepo, file, body, title, type: a.type, ...(a.parent !== undefined ? { parent: a.parent } : {}) })
   if ('failed' in r) return [file, `gh issue create failed; the line it tried: ${ghLine}`, `gh said: ${r.failed === '' ? '(nothing on stderr)' : r.failed}`, ...hintLine].join('\n')
   const projectLines = await addToProject($, root, r.issue.url, a.noProject === true)
@@ -5297,7 +5302,49 @@ async function landWith($: Host, a: LandArgs | { error: string }): Promise<strin
         : [`gh issue close failed; the line it tried: ${closing.slice(0, 6).join(' ')} --comment ${shellWord(closing[7] as string)}`, `gh said: ${(c.ok ? c.stderr || c.stdout : c.why).trim().slice(0, 400) || '(nothing on stderr)'}`]
   }
   const doneLines = closedEv !== undefined ? [await closeFiled($, root, ownerRepo, r.issue.number, closedEv, file)] : []
-  return [file, `filed #${r.issue.number} ${r.issue.url}`, ...projectLines, ...doneLines, ...supersedeLines, ...hintLine].join('\n')
+  const lines = [file, `filed #${r.issue.number} ${r.issue.url}`, ...projectLines, ...doneLines, ...supersedeLines, ...hintLine]
+  if (auto && inPlan?.kind === 'file') {
+    const added = await addToPlan($, root, inPlan, { type: a.type, title, paths: a.paths, issue: r.issue.number })
+    lines.splice(lines.length - 1, 0, `filed without confirm: inside the approved ${inPlan.owner.type} "${inPlan.owner.title}" (${inPlan.file})`, added)
+  }
+  return lines.join('\n')
+}
+
+/** MOD-633: planParent over the plan files of `<root>/.delegation/plans` (`.json` only, by name); a missing folder holds nothing. */
+async function planParentOf($: Host, root: string, parent: number, type: string, paths: readonly string[]): Promise<PlanParent | undefined> {
+  const dir = `${root}/.delegation/plans`
+  let entries: Awaited<ReturnType<Host['fs']['list']>>
+  try {
+    entries = await $.fs.list(dir)
+  } catch {
+    return undefined
+  }
+  const plans: { file: string; source: string }[] = []
+  const records = new Map<string, (n: TreeNode) => ApprovalRecord | undefined>()
+  for (const e of entries.filter(x => x.kind === 'file' && x.name.endsWith('.json')).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+    const source = await readText($, `${dir}/${e.name}`)
+    if (source === undefined) continue
+    plans.push({ file: `.delegation/plans/${e.name}`, source })
+    records.set(`.delegation/plans/${e.name}`, await approvalRecordsOf($, `${dir}/${e.name}`, source))
+  }
+  return planParent(plans, parent, type, paths, (n, file) => approvalOf(n, records.get(file)?.(n)) === 'approved')
+}
+
+/** MOD-633: adds the filed item under its parent in the plan file, read again; nothing is added when the file already holds the issue. The line it returns is for the result. */
+async function addToPlan($: Host, root: string, at: Extract<PlanParent, { kind: 'file' }>, child: { type: string; title: string; paths: string[]; issue: number }): Promise<string> {
+  const abs = `${root}/${at.file}`
+  try {
+    const source = await readText($, abs)
+    if (source === undefined) return `plan ${at.file} not updated: the file could not be read`
+    if (!filedIn(source).includes(child.issue)) {
+      const raw: unknown = JSON.parse(source)
+      if (!addChildAt(raw, at.idx, child)) return `plan ${at.file} not updated: the parent is no longer at its place in the file`
+      await $.fs.write(abs, `${JSON.stringify(raw, null, 2)}\n`)
+    }
+    return `added to the plan ${at.file} under "${at.parent.title}"`
+  } catch (err) {
+    return `plan ${at.file} not updated: ${String(err)}`
+  }
 }
 
 /** MOD-194: the tree tool and /delegation tree <n>: one gh issue view, printed as done / in flight / planned. Read-only; writes no file. */

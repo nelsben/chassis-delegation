@@ -19,6 +19,7 @@
 ### Changed
 
 - An issue filed from a version 2 plan carries the item's outcome, acceptance lines and out-of-scope list in its body. (MOD-627, #963)
+- Inside a feature the owner has approved, the land tool files a story, task, bug or spike without asking, when its paths sit inside the feature's, and adds it to the plan file. Work that reaches outside is refused until the owner approves a wider scope. (MOD-633, #977)
 
 ### Removed
 
