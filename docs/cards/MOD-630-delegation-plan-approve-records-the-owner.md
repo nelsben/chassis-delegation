@@ -159,6 +159,21 @@ export function ownerRefusal(origin: { kind: string } | undefined): string | und
 - hooks/register.ts stays under the 720,000-byte ceiling
 - the gates pass: validate, node, typecheck, test
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-630/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 17 s · verify pass reused at merge
+- Gate node: pass · 3081 pass, 0 fail, 1631 skipped (engine tests: claude plugin test runs them) · 32 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 12 s · verify pass reused at merge
+- Gate test: pass · 2747 pass, 0 fail, Ran 2747 tests across 156 files. [182.85s] · 7.6 min · verify pass reused at merge
+- Test files changed: 3 (tests/node/landtree.node.mjs, tests/node/planstate.node.mjs, tests/plan.test.ts); tests added: 20
+- Worker ran:
+  - node suite -> 3081 pass, 0 fail
+  - `node bin/typecheck.mjs .` -> exit 0
+  - `claude plugin validate` -> exit 0
+  - `claude plugin test` (whole engine suite, foreground) -> 2747 pass, 0 fail
+
 ## Review
 
 Brain review (Opus 5.5): the diff matches the card. approvalSum is taken over the card's exact array; the store key is delegation.planApproval.<abs>#<key>. approvalOf gives four answers, in the card's order. ownerRefusal lets a composer origin through. plan approve has the nine outcomes, and strict refuses before any write. The hold now reads the stored records, plan drop deletes a plan's keys, and the usage and guide match. The worker's added outcomes (a plan with no epic or feature to approve; a file that is not JSON) are sensible and listed as choices. The plan list's "type /delegation plan approve" line builds its path from the bare file name, which is correct. The hygiene scan found nothing. Review: 19 confirmed, 1 unverifiable (the red run's timing).
