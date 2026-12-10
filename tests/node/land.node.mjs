@@ -79,6 +79,12 @@ describe('MOD-627: outcome, acceptance and out of scope in the body', () => {
     const { landedBody } = await lib()
     expect(landedBody({ outcome: 'First half\n  second half. ', paths: [], cards: [], defaultBranch: 'main' })).toBe('## Outcome\n\nFirst half second half.\n')
   })
+  test('a run of spaces without a line break is kept; spaces around a line break become one space', async () => {
+    const { landedBody } = await lib()
+    expect(landedBody({ outcome: 'a  b', paths: [], cards: [], defaultBranch: 'main' })).toBe('## Outcome\n\na  b\n')
+    expect(landedBody({ outcome: 'a  \n  b', paths: [], cards: [], defaultBranch: 'main' })).toBe('## Outcome\n\na b\n')
+    expect(landedBody({ outOfScope: ['x \r\n y'], paths: [], cards: [], defaultBranch: 'main' })).toBe('## Out of scope\n\n- x y\n')
+  })
   test('an acceptance line with [check: a] in the middle is read back with the check at the end', async () => {
     const { landedBody, planSections } = await lib()
     const body = landedBody({ acceptance: [{ line: 'Mentions [check: a] in the middle', check: 'unit' }], paths: [], cards: [], defaultBranch: 'main' })
