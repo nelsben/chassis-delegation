@@ -148,6 +148,17 @@ Paths are single-quoted, as every printed paste line is. A plan under `dropped/`
 - hooks/register.ts stays under the 720,000-byte ceiling
 - the gates pass: validate, node, typecheck, test
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-629/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 4 s
+- Gate node: pass · 3073 pass, 0 fail, 1650 skipped (engine tests: claude plugin test runs them) · 11 s
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s
+- Gate test: pass · 2766 pass, 0 fail, Ran 2766 tests across 156 files. [148.47s] · 2.5 min
+- Test files changed: 2 (tests/node/planstate.node.mjs, tests/plan.test.ts); tests added: 17
+- Attempts: 2
+
 ## Review
 
 Brain review (Opus 5.5): the diff matches the card. planHold and filedIn are in planstate.ts. The card tool and dispatch both check for a hold, skipping a card that names an issue, a replay, a repo of none or a path, and any version 1 plan. The dispatch refusal now carries the card's `refused — ` prefix: attempt 1 left it out, the review refuted that, and attempt 2 fixed it. `plan drop` prints a quoted mkdir/mv block with five outcomes. Approval is fixed at `() => false` until MOD-630. The hygiene scan found nothing. Review: 15 confirmed and 1 refuted on attempt 1 (fixed), then 6 confirmed on attempt 2. A small note left for later: the printed move line wraps paths in single quotes, so a path holding a single quote would break the line.
