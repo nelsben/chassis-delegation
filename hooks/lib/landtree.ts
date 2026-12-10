@@ -122,7 +122,7 @@ export function parseTreePlan(source: string): { plan: TreePlan } | { errors: st
       const before = errors.length
       const type = it.type as TreeType
       if (v2) {
-        for (const k of Object.keys(it)) if (!BASE_ITEM_FIELDS.includes(k) && !(k in V2_ITEM_FIELDS)) errors.push(`${at}: unknown field "${k}"`)
+        for (const k of Object.keys(it)) if (!BASE_ITEM_FIELDS.includes(k) && !Object.hasOwn(V2_ITEM_FIELDS, k)) errors.push(`${at}: unknown field "${k}"`)
       } else if (raw.version === 1) {
         for (const k of Object.keys(V2_ITEM_FIELDS)) if (k in it) errors.push(`${at}: "${k}" needs "version": 2`)
       }
@@ -165,7 +165,7 @@ export function parseTreePlan(source: string): { plan: TreePlan } | { errors: st
           if (!present(it[f])) return false
           const goes = V2_ITEM_FIELDS[f] as readonly TreeType[]
           if (typeOk && !goes.includes(type)) {
-            errors.push(`${at}: "${f}" does not go on a ${type} (it goes on: ${goes.join(', ')})`)
+            errors.push(`${at}: "${f}" does not go on ${type === 'epic' ? 'an' : 'a'} ${type} (it goes on: ${goes.join(', ')})`)
             return false
           }
           return true

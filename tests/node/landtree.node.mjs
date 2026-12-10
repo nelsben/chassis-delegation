@@ -194,6 +194,7 @@ describe('MOD-625: version 2 plan files', () => {
     const parseTreePlan = await lib2()
     expect(parseTreePlan(file(one({ outcom: 'x' }))).errors).toEqual(['items[0]: unknown field "outcom"'])
     expect(parseTreePlan(file(one({}, { decision: [] }))).errors).toEqual(['unknown field "decision"'])
+    for (const f of ['constructor', 'toString']) expect(parseTreePlan(`{"version":2,"items":[{"type":"epic","title":"E","${f}":1}]}`).errors).toEqual([`items[0]: unknown field "${f}"`])
     expect(parseTreePlan(file(one({ budget: 3 }))).errors).toEqual(['items[0]: unknown field "budget"'])
     expect(parseTreePlan(file(one({ acceptance: [{ line: 'a', check: 'unit', x: 1 }] }))).errors).toEqual(['items[0]: acceptance[0]: unknown field "x"'])
     expect(parseTreePlan(file(one({}, { decisions: [{ text: 'a', why: 'b', x: 1 }] }))).errors).toEqual(['decisions[0]: unknown field "x"'])
@@ -210,7 +211,7 @@ describe('MOD-625: version 2 plan files', () => {
     const tk = extra => parseTreePlan(file({ version: 2, items: [{ type: 'epic', title: 'E', children: [{ ...task('T'), ...extra }] }] })).errors
     expect(tk({ acceptance: [{ line: 'a', check: 'b' }] })).toEqual(['items[0].children[0]: "acceptance" does not go on a task (it goes on: epic, feature, story)'])
     expect(t({ checks: ['unit'] })).toEqual(['items[0].children[0]: "checks" does not go on a story (it goes on: task, bug)'])
-    expect(parseTreePlan(file(one({ after: ['x'] }))).errors).toEqual(['items[0]: "after" does not go on a epic (it goes on: story, task, bug, spike)'])
+    expect(parseTreePlan(file(one({ after: ['x'] }))).errors).toEqual(['items[0]: "after" does not go on an epic (it goes on: story, task, bug, spike)'])
     expect(t({ outcome: 'x' })).toEqual(['items[0].children[0]: "outcome" does not go on a story (it goes on: epic, feature)'])
     expect(tk({ out_of_scope: ['x'] })).toEqual(['items[0].children[0]: "out_of_scope" does not go on a task (it goes on: epic, feature)'])
   })
