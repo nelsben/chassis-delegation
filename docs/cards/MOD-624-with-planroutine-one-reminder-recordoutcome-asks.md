@@ -92,6 +92,18 @@ Everything below applies only where `earlyOn(cfg, 'planRoutine')`. Without it, n
 - docs/guide.md and docs/internals.md name the reminder and what followed means; CHANGELOG.md carries the entry in Decided.
 - validate, the node suite, the typecheck and the engine suite pass.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-624/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 3012 pass, 0 fail, 1626 skipped (engine tests: claude plugin test runs them) · 10 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2742 pass, 0 fail, Ran 2742 tests across 155 files. [155.17s] · 2.6 min · verify pass reused at merge
+- Test files changed: 4 (tests/node/focus.node.mjs, tests/node/outcome.node.mjs, tests/node/reminders.node.mjs, tests/reminders.test.ts); tests added: 14
+- Worker ran:
+  - engine tests in `tests/reminders.test.ts` (new describe for `recordOutcome`) -> all pass in the full engine run
+
 ## Review
 
 Brain review (Fable 5.2): read the source diff at 0cf72d7. `statesDecision`, `outcomeSignal` and `outcomeLine` are as the card gives them; `recordOutcome` sits after `parentNudge` with its own branch in `settles` (land, land_plan and card follow it; a counted turn end does not; nothing else touches it). In register.ts the prompt hook sets `outcomePending` only with `planRoutine`, the turn end clears the shown line and raises after the turn-end settle, the parent line is not set with `planRoutine`, and the band and the state section read `outcomeShown`. Without `planRoutine` the land reminders are unchanged. Reviewer: 14 confirmed, 0 refuted, 2 unverifiable (the order of the worker's own runs). Gate green at the sha. Known limit, stated in the card: the entry tool does not settle this reminder until it can write.
