@@ -11,6 +11,10 @@
 5. **Read your step** below for what to do.
 6. **From this version on, the mod reads your step to the session.** The first prompt after a repo's session loads a newer version, the brain is shown the step for each version since the one that repo last ran (the newest twelve), and tells you what is owed. The last version a repo ran is kept in `.delegation/seen-version`.
 
+### From 0.9.88 to 0.9.89
+
+The `land_plan` tool is gone. To file a feature with its tasks, write a plan file under `.delegation/plans/` and run tree import on it. Issues it filed before are untouched. Nothing else to set: the planning routine stays off unless a repo file's `early` list names `planRoutine`.
+
 ### From 0.9.87 to 0.9.88
 
 Nothing to set. A repo folder whose path has a space now works: the gates run, land, the land plan, a debrief post and the status comments reach GitHub, the debrief file is found, and the command lines the mod prints for you to paste quote such a path. The space may sit only in the repo folder's own path (the folder, a path under it, or a worktree beside it): a card's `repo` field, a configured worktree root and an output folder with a space are still refused. Five functions moved out of the hooks module into files of their own, with no change in behaviour.
