@@ -247,3 +247,31 @@ describe('MOD-625: version 2 plan files', () => {
     expect([e.issue, e.key, e.outcome, e.acceptance.length]).toEqual([7, 'save-resume', 'A player who quits mid-level returns to the same room with the same inventory.', 1])
   })
 })
+
+describe('MOD-630: approved', () => {
+  const v2 = approved => ({ version: 2, items: [{ type: 'epic', key: 'e', title: 'E', approved, children: [{ type: 'task', title: 'T', paths: ['a'] }] }] })
+  test('a good approved on an epic parses', async () => {
+    const { parseTreePlan } = await lib()
+    const r = parseTreePlan(file(v2({ on: '2026-12-10', sum: 'abcdef012345' })))
+    expect('errors' in r).toBe(false)
+    expect(r.plan.items[0].approved).toEqual({ on: '2026-12-10', sum: 'abcdef012345' })
+  })
+  test('a bad sum, or a bad shape, gives the error', async () => {
+    const { parseTreePlan } = await lib()
+    const msg = 'items[0]: "approved" must be { "on": "YYYY-MM-DD", "sum": "<12 hex>" }'
+    expect(parseTreePlan(file(v2({ on: '2026-12-10', sum: 'ABCDEF012345' }))).errors).toEqual([msg])
+    expect(parseTreePlan(file(v2({ on: '10 Dec', sum: 'abcdef012345' }))).errors).toEqual([msg])
+    expect(parseTreePlan(file(v2('yes'))).errors).toEqual([msg])
+  })
+  test('approved on a task gives the does-not-go-on error', async () => {
+    const { parseTreePlan } = await lib()
+    const r = parseTreePlan(file({ version: 2, items: [{ type: 'task', title: 'T', paths: ['a'], approved: { on: '2026-12-10', sum: 'abcdef012345' } }] }))
+    expect(r.errors.join('\n')).toContain('"approved" does not go on a task')
+  })
+  test('setApprovedAt puts the field on a nested item', async () => {
+    const { setApprovedAt } = await lib()
+    const raw = { version: 2, items: [{ type: 'epic', title: 'A', children: [{ type: 'feature', title: 'F', children: [] }] }] }
+    expect(setApprovedAt(raw, [0, 0], { on: '2026-12-10', sum: 'abcdef012345' })).toBe(true)
+    expect(raw.items[0].children[0].approved).toEqual({ on: '2026-12-10', sum: 'abcdef012345' })
+  })
+})

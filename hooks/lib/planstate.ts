@@ -2,6 +2,7 @@
 import { flatten, parseTreePlan, type TreeNode } from './landtree'
 import { planProblems, type RequiredChecks } from './plancheck'
 import { scopeOverlap } from './brief'
+import { sha256Text } from './land'
 
 export type PlanStateName = 'not checked' | 'check fails' | 'waits for approval' | 'approved, not filed' | 'filed'
 /** `text` is the state as printed: the name, or `check fails (3)`. */
@@ -15,8 +16,43 @@ export function planSlug(sentence: string): string {
   return words.length === 0 ? 'plan' : words.join('-')
 }
 
+export type ApprovalRecord = { sum: string; on: string }
+export type Approval = 'approved' | 'changed since approval' | 'approval not recorded here' | 'not approved'
+
+/** MOD-630: the first 12 hex digits of the hash of what the person agreed to: type, title, outcome, acceptance, paths, out of scope. Children are not in it. */
+export function approvalSum(n: TreeNode): string {
+  return sha256Text(JSON.stringify([n.type, n.title, n.outcome ?? '', (n.acceptance ?? []).map(a => [a.line, a.check]), n.paths, n.outOfScope ?? []])).slice(0, 12)
+}
+
+/** The store key of one item's approval: `delegation.planApproval.<abs file>#<key>`. */
+export function approvalKey(absFile: string, key: string): string {
+  return `delegation.planApproval.${absFile}#${key}`
+}
+
+/** not approved: no `approved` field. changed: the field's sum is not approvalSum(n). not recorded: no record, or the record's sum differs from the field's. */
+export function approvalOf(n: TreeNode, record: ApprovalRecord | undefined): Approval {
+  if (n.approved === undefined) return 'not approved'
+  if (n.approved.sum !== approvalSum(n)) return 'changed since approval'
+  if (record === undefined || record.sum !== n.approved.sum) return 'approval not recorded here'
+  return 'approved'
+}
+
+/** undefined when the run may approve; else the one line to print. The only place origin kinds are named. */
+export function ownerRefusal(origin: { kind: string } | undefined): string | undefined {
+  if (origin?.kind === 'composer') return undefined
+  if (origin?.kind === 'bridge') return "approval is the person's: type this command in the session's own window, not over Remote Control"
+  return "approval is the person's: type the command"
+}
+
+/** The epics and features of a plan with a key, each with where it stands; for the plan list. Text that is not a parsed version 2 plan gives []. */
+export function planApprovals(source: string, records: (n: TreeNode) => ApprovalRecord | undefined): { key: string; approval: Approval }[] {
+  const parsed = parseTreePlan(source)
+  if ('errors' in parsed) return []
+  return flatten(parsed.plan.items).filter(n => (n.type === 'epic' || n.type === 'feature') && n.key !== undefined).map(n => ({ key: n.key as string, approval: approvalOf(n, records(n)) }))
+}
+
 /** undefined: the file is not a version 2 plan file and is not listed. */
-export function planState(source: string, checks: readonly string[], required: RequiredChecks, rules: 'strict' | 'loose'): PlanState | undefined {
+export function planState(source: string, checks: readonly string[], required: RequiredChecks, rules: 'strict' | 'loose', records: (n: TreeNode) => ApprovalRecord | undefined = () => undefined): PlanState | undefined {
   let raw: unknown
   try {
     raw = JSON.parse(source)
@@ -31,6 +67,8 @@ export function planState(source: string, checks: readonly string[], required: R
     const problems = planProblems(parsed.plan, checks, required)
     if (problems.length > 0) return named('check fails', problems.length)
   }
+  const targets = flatten(parsed.plan.items).filter(n => n.type === 'epic' || n.type === 'feature')
+  if (targets.length > 0 && targets.every(n => approvalOf(n, records(n)) === 'approved')) return named('approved, not filed')
   return named('waits for approval')
 }
 
@@ -60,20 +98,28 @@ export function planStart(slug: string, exists?: string): string[] {
 }
 
 /** What `/delegation plan` prints. */
-export function planList(plans: readonly { file: string; state: PlanState }[]): string[] {
+export function planList(plans: readonly { file: string; state: PlanState; approvals?: readonly { key: string; approval: Approval }[] }[]): string[] {
   if (plans.length === 0) return ['plans: none (start one: /delegation plan <a sentence>)']
   const sorted = [...plans].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0))
-  return [`plans (${sorted.length}):`, ...sorted.map(p => `  ${p.file} · ${p.state.text}`)]
+  return [
+    `plans (${sorted.length}):`,
+    ...sorted.flatMap(p => [
+      `  ${p.file} · ${p.state.text}`,
+      ...(p.approvals ?? []).flatMap(a =>
+        a.approval === 'changed since approval' ? [`  ${a.key}: changed since approval`] : a.approval === 'approval not recorded here' ? [`  ${a.key}: approval not recorded here · type /delegation plan approve .delegation/plans/${p.file} ${a.key}`] : [],
+      ),
+    ]),
+  ]
 }
 
 export type PlanHold = { file: string; title: string }
 
 /** MOD-629: the first unfiled task, bug or spike, in the files' order and then file order, whose paths overlap the scope and whose nearest feature (else epic) is not approved. */
-export function planHold(plans: readonly { file: string; source: string }[], scope: readonly string[], approved: (n: TreeNode) => boolean): PlanHold | undefined {
+export function planHold(plans: readonly { file: string; source: string }[], scope: readonly string[], approved: (n: TreeNode, file: string) => boolean): PlanHold | undefined {
   for (const { file, source } of plans) {
     const parsed = parseTreePlan(source)
     if ('errors' in parsed || parsed.plan.version !== 2) continue
-    const found = holdIn(parsed.plan.items, [], scope, approved)
+    const found = holdIn(parsed.plan.items, [], scope, n => approved(n, file))
     if (found !== undefined) return { file, title: found }
   }
   return undefined

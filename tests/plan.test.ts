@@ -153,3 +153,123 @@ describe('MOD-629: the plan hold', () => {
     expect(w.files.has(`${PLANS}/save.json`)).toBe(true)
   })
 })
+
+// MOD-630 (#968): /delegation plan approve records the owner's approval in the plan file and the store.
+describe('MOD-630: /delegation plan approve', () => {
+  const TOOL = 'mcp__chassis-delegation__card'
+  const CARD_FOLDER = `${ROOT}/agents/tasks`
+  const resultText = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
+  const O = { options: { briefDir: '/scratch/briefs' } }
+  const A = { line: 'It saves', check: 'test' }
+  const plan = (extra: object = {}) => JSON.stringify({ version: 2, items: [{ type: 'epic', key: 'save', title: 'Save and resume', outcome: 'Players resume', acceptance: [A], ...extra, children: [{ type: 'feature', key: 'fmt', title: 'Save', outcome: 'A format', acceptance: [A], paths: ['src/save/**'], children: [{ type: 'task', title: 'Write the save format', paths: ['src/save/**'], checks: ['test'] }] }] }] })
+  const FILE = `${PLANS}/save.json`
+  const KEY = (k: string) => `delegation.planApproval.${FILE}#${k}`
+  const given = (scope: string[]) => ({ tool: TOOL, title: 'Write the save file', why: 'Players lose a game.', doneWhen: ['a save file is written'], scope, redTest: 'npm test' })
+  const mk = (on: never, rules: 'strict' | undefined, source = plan()) =>
+    world(on, {
+      files: { [REPO_FILE]: JSON.stringify({ gateMap: { test: 'npm test' }, domains: ['ops'], ...(rules !== undefined ? { rules } : {}) }), [FILE]: source },
+      dirs: { [CARD_FOLDER]: ['README.md'], [PLANS]: ['save.json'] },
+      store: { 'delegation.agentTypes': ['general-purpose'] },
+    })
+  const say = async ($: any, args: string, kind = 'composer') => String(((await $.command.run({ command: 'delegation', args, origin: { kind }, presentation: { isFullscreen: false, columns: 120 } } as never)) as { text?: string }).text ?? '')
+  const cardFiles = (w: { files: Map<string, string> }) => [...w.files.keys()].filter(f => f.startsWith(CARD_FOLDER) && !f.endsWith('README.md'))
+
+  test('a composer approves: the file gains approved, the store gains records, the lines print', O, async ($, on) => {
+    const w = mk(on as never, undefined)
+    await $.session.start(sessionStart)
+    const out = await say($, 'plan approve save.json')
+    const file = JSON.parse(w.files.get(FILE) ?? '{}')
+    const epic = file.items[0]
+    expect(epic.approved.on).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(epic.approved.sum).toMatch(/^[0-9a-f]{12}$/)
+    expect(epic.children[0].approved.sum).toMatch(/^[0-9a-f]{12}$/)
+    expect(w.store.get(KEY('save'))).toEqual({ sum: epic.approved.sum, on: epic.approved.on })
+    expect(w.store.get(KEY('fmt'))).toEqual({ sum: epic.children[0].approved.sum, on: epic.children[0].approved.on })
+    expect(out.split('\n')).toEqual([`approved: save "Save and resume" · sum ${epic.approved.sum}`, `approved: fmt "Save" · sum ${epic.children[0].approved.sum}`, 'file it: /delegation tree import .delegation/plans/save.json --confirm'])
+    expect(await say($, 'plan')).toContain('save.json · approved, not filed')
+  })
+
+  test('a bridge origin prints the bridge line and changes nothing', O, async ($, on) => {
+    const w = mk(on as never, undefined)
+    await $.session.start(sessionStart)
+    const before = w.files.get(FILE)
+    expect(await say($, 'plan approve save.json', 'bridge')).toBe("approval is the person's: type this command in the session's own window, not over Remote Control")
+    expect(await say($, 'plan approve save.json', 'plugin')).toBe("approval is the person's: type the command")
+    expect(w.files.get(FILE)).toBe(before)
+    expect([...w.store.keys()].filter(k => k.startsWith('delegation.planApproval'))).toEqual([])
+  })
+
+  test('a strict repo refuses a plan that fails its check and leaves the file; a loose repo prints the block and approves', O, async ($, on) => {
+    const bad = JSON.stringify({ version: 2, items: [{ type: 'epic', key: 'e', title: 'E', children: [{ type: 'feature', key: 'f', title: 'F', paths: ['a/**'], children: [{ type: 'task', title: 'T', paths: ['a/x.ts'] }] }] }] })
+    const w = mk(on as never, 'strict', bad)
+    await $.session.start(sessionStart)
+    const out = await say($, 'plan approve save.json')
+    expect(out).toContain('plan check (strict)')
+    expect(out.split('\n').at(-1)).toBe('plan approve: refused: .delegation/plans/save.json fails its check; nothing approved')
+    expect(w.files.get(FILE)).toBe(bad)
+  })
+
+  test('a loose repo with a failing plan prints the block above the approval lines', O, async ($, on) => {
+    const bad = JSON.stringify({ version: 2, items: [{ type: 'epic', key: 'e', title: 'E', children: [{ type: 'feature', key: 'f', title: 'F', paths: ['a/**'], children: [{ type: 'task', title: 'T', paths: ['a/x.ts'] }] }] }] })
+    const w = mk(on as never, undefined, bad)
+    await $.session.start(sessionStart)
+    const out = await say($, 'plan approve save.json e')
+    expect(out).toContain('plan check (loose)')
+    expect(out).toContain('approved: e "E" · sum ')
+    expect(JSON.parse(w.files.get(FILE) ?? '{}').items[0].approved.sum).toMatch(/^[0-9a-f]{12}$/)
+  })
+
+  test('the refusals of the card, one line each', O, async ($, on) => {
+    const w = mk(on as never, undefined, JSON.stringify({ version: 2, items: [{ type: 'epic', title: 'No key', children: [] }] }))
+    w.files.set(`${PLANS}/v1.json`, JSON.stringify({ items: [{ type: 'task', title: 'T', paths: ['a'] }] }))
+    w.files.set(`${PLANS}/broken.json`, JSON.stringify({ version: 2, items: [{ type: 'epic', title: '' }] }))
+    await $.session.start(sessionStart)
+    expect(await say($, 'plan approve ../x.json')).toBe('plan approve: ../x.json is not a plan file in .delegation/plans')
+    expect(await say($, 'plan approve nothing.json')).toBe('plan approve: .delegation/plans/nothing.json does not exist')
+    expect(await say($, 'plan approve v1.json')).toBe('plan approve: .delegation/plans/v1.json is not a version 2 plan file')
+    expect((await say($, 'plan approve broken.json')).split('\n')[0]).toBe('plan approve: .delegation/plans/broken.json does not parse:')
+    expect(await say($, 'plan approve save.json')).toBe('plan approve: refused: items[0] "No key" has no key; give every epic and feature a key')
+    w.files.set(FILE, plan())
+    expect(await say($, 'plan approve save.json nope')).toBe('plan approve: "nope" is no epic or feature key in .delegation/plans/save.json')
+  })
+
+  test('after approval the held card is no longer held: loose writes it, strict is refused by the issue rule only', O, async ($, on) => {
+    const w = mk(on as never, undefined)
+    await $.session.start(sessionStart)
+    expect(resultText(await $.tool.call(given(['src/save/format.ts']) as never))).toContain('which is not approved')
+    await say($, 'plan approve save.json')
+    const out = resultText(await $.tool.call(given(['src/save/format.ts']) as never))
+    expect(out).not.toContain('which is not approved')
+    expect(cardFiles(w)).toHaveLength(1)
+  })
+
+  test('strict: after approval the plan line is gone', O, async ($, on) => {
+    mk(on as never, 'strict')
+    await $.session.start(sessionStart)
+    await say($, 'plan approve save.json')
+    expect(resultText(await $.tool.call(given(['src/save/format.ts']) as never))).not.toContain('which is not approved')
+  })
+
+  test('an edit to the epic outcome after approval reads changed since approval; a missing record reads not recorded here', O, async ($, on) => {
+    const w = mk(on as never, undefined)
+    await $.session.start(sessionStart)
+    await say($, 'plan approve save.json')
+    const file = JSON.parse(w.files.get(FILE) ?? '{}')
+    file.items[0].outcome = 'Players resume anywhere'
+    w.files.set(FILE, JSON.stringify(file))
+    const out = await say($, 'plan')
+    expect(out).toContain('save.json · waits for approval')
+    expect(out).toContain('  save: changed since approval')
+    w.store.delete(KEY('fmt'))
+    expect(await say($, 'plan')).toContain('  fmt: approval not recorded here · type /delegation plan approve .delegation/plans/save.json fmt')
+  })
+
+  test('plan drop of an approved plan deletes its store keys', O, async ($, on) => {
+    const w = mk(on as never, undefined)
+    await $.session.start(sessionStart)
+    await say($, 'plan approve save.json')
+    w.store.set('delegation.planApproval./other/x.json#k', { sum: 'a', on: 'b' })
+    expect(await say($, 'plan drop save.json')).toContain('mkdir -p')
+    expect([...w.store.keys()].filter(k => k.startsWith('delegation.planApproval'))).toEqual(['delegation.planApproval./other/x.json#k'])
+  })
+})

@@ -154,3 +154,83 @@ describe('MOD-629: filedIn', () => {
     expect(filedIn('{"version":2}')).toEqual([])
   })
 })
+
+// MOD-630: approval of a version 2 plan's epics and features.
+describe('MOD-630: approvalSum, approvalKey, approvalOf', () => {
+  const parse = async p => (await import('../../hooks/lib/landtree.ts')).parseTreePlan(JSON.stringify(p)).plan.items[0]
+  const epic = (extra = {}) => ({ version: 2, items: [{ type: 'epic', key: 'e', title: 'E', outcome: 'O', acceptance: [acc], out_of_scope: ['x'], paths: ['a/**'], ...extra }] })
+  test('the sum is 12 lower-case hex digits, stable, and moves with a summed field but not with a child', async () => {
+    const { approvalSum } = await lib()
+    const a = approvalSum(await parse(epic()))
+    expect(a).toMatch(/^[0-9a-f]{12}$/)
+    expect(approvalSum(await parse(epic()))).toBe(a)
+    expect(approvalSum(await parse(epic({ outcome: 'P' })))).not.toBe(a)
+    expect(approvalSum(await parse(epic({ acceptance: [{ line: 'Other', check: 'unit' }] })))).not.toBe(a)
+    expect(approvalSum(await parse(epic({ paths: ['b'] })))).not.toBe(a)
+    expect(approvalSum(await parse(epic({ children: [{ type: 'feature', title: 'F', paths: ['a/x.ts'] }] })))).toBe(a)
+  })
+  test('approvalKey', async () => {
+    const { approvalKey } = await lib()
+    expect(approvalKey('/r/.delegation/plans/s.json', 'e')).toBe('delegation.planApproval./r/.delegation/plans/s.json#e')
+  })
+  test('approvalOf gives each of the four answers', async () => {
+    const { approvalOf, approvalSum } = await lib()
+    const plain = await parse(epic())
+    const sum = approvalSum(plain)
+    const at = async (field, extra = {}) => parse(epic({ approved: field, ...extra }))
+    expect(approvalOf(plain, undefined)).toBe('not approved')
+    const good = await at({ on: '2026-12-10', sum })
+    expect(approvalOf(good, { sum, on: '2026-12-10' })).toBe('approved')
+    const stale = await at({ on: '2026-12-10', sum: '000000000000' })
+    expect(approvalOf(stale, { sum: '000000000000', on: '2026-12-10' })).toBe('changed since approval')
+    expect(approvalOf(good, undefined)).toBe('approval not recorded here')
+    expect(approvalOf(good, { sum: '111111111111', on: '2026-12-10' })).toBe('approval not recorded here')
+  })
+})
+
+describe('MOD-630: ownerRefusal', () => {
+  test('composer approves; bridge, sdk, plugin and none each give their line', async () => {
+    const { ownerRefusal } = await lib()
+    expect(ownerRefusal({ kind: 'composer' })).toBeUndefined()
+    expect(ownerRefusal({ kind: 'bridge' })).toBe("approval is the person's: type this command in the session's own window, not over Remote Control")
+    for (const o of [{ kind: 'sdk' }, { kind: 'plugin' }, undefined]) expect(ownerRefusal(o)).toBe("approval is the person's: type the command")
+  })
+})
+
+describe('MOD-630: planState with approvals, planList lines', () => {
+  const E = (extra = {}) => ({ version: 2, items: [{ type: 'epic', key: 'e', title: 'E', outcome: 'O', acceptance: [acc], ...extra, children: [{ type: 'feature', key: 'f', title: 'F', paths: ['a.ts'], children: [{ type: 'task', title: 'T', paths: ['a.ts'] }] }] }] })
+  const withApproval = async () => {
+    const { approvalSum } = await lib()
+    const { parseTreePlan } = await import('../../hooks/lib/landtree.ts')
+    const p = E()
+    const items = parseTreePlan(JSON.stringify(p)).plan.items
+    const sums = { e: approvalSum(items[0]), f: approvalSum(items[0].children[0]) }
+    p.items[0].approved = { on: '2026-12-10', sum: sums.e }
+    p.items[0].children[0].approved = { on: '2026-12-10', sum: sums.f }
+    return { p, sums }
+  }
+  const stx = async (p, records) => (await lib()).planState(JSON.stringify(p), CHECKS, none, 'loose', records)
+  test('all approved with records: approved, not filed', async () => {
+    const { p, sums } = await withApproval()
+    const rec = n => ({ sum: sums[n.key], on: '2026-12-10' })
+    expect((await stx(p, rec)).text).toBe('approved, not filed')
+  })
+  test('one changed, or a field with no record: waits for approval', async () => {
+    const { p, sums } = await withApproval()
+    const rec = n => ({ sum: sums[n.key], on: '2026-12-10' })
+    p.items[0].outcome = 'Changed'
+    expect((await stx(p, rec)).text).toBe('waits for approval')
+    const q = (await withApproval()).p
+    expect((await stx(q, () => undefined)).text).toBe('waits for approval')
+  })
+  test('planList prints a line for each changed or unrecorded item', async () => {
+    const { planList } = await lib()
+    const s = { state: 'waits for approval', problems: 0, text: 'waits for approval' }
+    expect(planList([{ file: 'a.json', state: s, approvals: [{ key: 'e', approval: 'approved' }, { key: 'f', approval: 'changed since approval' }, { key: 'g', approval: 'approval not recorded here' }, { key: 'h', approval: 'not approved' }] }])).toEqual([
+      'plans (1):',
+      '  a.json · waits for approval',
+      '  f: changed since approval',
+      '  g: approval not recorded here · type /delegation plan approve .delegation/plans/a.json g',
+    ])
+  })
+})
