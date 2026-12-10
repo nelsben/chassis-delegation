@@ -76,6 +76,19 @@ The red test here is an engine test, so the red run is the engine suite with the
 - The diff in hooks/register.ts stays inside verdictNow, reviewViaMod, unstartedReview and one new helper placed directly above verdictNow, with no new import line
 - The hand-back lists each choice made as a choice: line and ends with the report line; validate, the node suite, the type check and the whole engine suite pass
 
+## Testing
+
+- Planned: claude plugin test . (tests/latereview.test.ts: after a dispatch verify that opens a new attempt, one verdict call starts no reviewer and answers with the bare line)
+- Red test: failed before the change (.delegation/MOD-621/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 3 s · verify pass reused at merge
+- Gate node: pass · 2986 pass, 0 fail, 1593 skipped (engine tests: claude plugin test runs them) · 11 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 2 s · verify pass reused at merge
+- Gate test: pass · 2709 pass, 0 fail, Ran 2709 tests across 153 files. [159.37s] · 2.7 min · verify pass reused at merge
+- Test files changed: 1 (tests/latereview.test.ts); tests added: 4
+- Worker ran:
+  - the node suite and the typecheck ran after the engine suite was already green, and the engine suite ran once more after the last edit -> all passed.
+  - could not directly exercise the re-judge copy in `mirrorVerifyReview` (point 3) on its own. The second-verify test is the only coverage, and it passes.
+
 ## Review
 
 Brain review (Fable 5.2): read the whole source diff. One helper, spawnOfAttempt, sits above verdictNow and is the only lookup in verdictNow, reviewViaMod and unstartedReview's store branch; for an attempt not of kind verify it returns what the old lines returned. mirrorVerifyReview keeps the same-attempt writes and adds the plain-key copy for a re-judge. No import line, no text change, no CHANGELOG entry (the release card carries it). The reviewer's one misreported line is about the red file's wording, not the work: all four new tests failed before the fix. The worker's finding that the fault needs a lost in-memory record (a reload) matches how the bug was hit live. Not covered by a test of its own: the plain-key copy branch, reached only through the second-verify test.
