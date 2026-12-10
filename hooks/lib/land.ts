@@ -182,11 +182,11 @@ export function withoutIssueLine(text: string): string {
 /** The Markdown issue body: the note, the scope block when paths were given, and the open cards that overlap those paths. Redact it before it is written. */
 export function landedBody(o: { note?: string; supersedes?: number; paths: readonly string[]; /** MOD-213: a plan item with no paths says `scope: none` in place of the paths list. */ noScope?: boolean; /** MOD-627: a version 2 plan item's outcome, acceptance lines and out-of-scope list, written above the scope block. */ outcome?: string; acceptance?: readonly { line: string; check: string }[]; outOfScope?: readonly string[]; cards: readonly { id: string; title: string; scope?: readonly string[] }[]; defaultBranch: string }): string {
   const parts: string[] = []
-  const one = (t: string): string => t.replace(/\s+/g, ' ').trim()
+  const one = (t: string): string => t.replace(/[^\S\r\n]*[\r\n]\s*/g, ' ').trim()
   if (o.note && o.note.trim() !== '') parts.push(o.note.trim())
   if (o.supersedes !== undefined) parts.push(`supersedes: #${o.supersedes}`)
   if (o.outcome !== undefined && one(o.outcome) !== '') parts.push(`## Outcome\n\n${one(o.outcome)}`)
-  const acc = (o.acceptance ?? []).map(a => `- ${one(a.line)} [check: ${one(a.check)}]`)
+  const acc = (o.acceptance ?? []).map(a => `- ${one(a.line)} [check: ${a.check.trim()}]`)
   if (acc.length > 0) parts.push(`## Acceptance\n\n${acc.join('\n')}`)
   const out = (o.outOfScope ?? []).map(one).filter(t => t !== '').map(t => `- ${t}`)
   if (out.length > 0) parts.push(`## Out of scope\n\n${out.join('\n')}`)
