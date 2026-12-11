@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **The entry tool, writing.** `entry` records an outcome on an issue as a comment with a fixed first line: a decision, a discovery, a design, a question, a scope change, an update or a link. The text passes your redaction list first. On a repo that is not private, a design or a discovery is kept in a local file and the comment holds its title and where the file is. An update lists the decisions recorded since the update before it. A writing call counts as recording the outcome for the `recordOutcome` reminder. (MOD-639, #986)
+
 ### Changed
 
 - **Nothing is posted to a public repo while your redaction list is empty.** The mod asks GitHub whether the repo is public. Where it is, or where GitHub does not answer, filing an issue (`land`, `tree import`), a card's status comments and `tree reconcile --confirm` are refused until the `redact` option holds at least one word. A preview ends with the line that says so, setup gives one advice line, and the state section shows it as a fault. A private repo is unchanged. (MOD-636, MOD-638, #983, #985)

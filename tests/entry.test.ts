@@ -28,8 +28,8 @@ describe('MOD-617: entry', () => {
   test('without list: true no command runs and the refusal is returned', async ($, on) => {
     const w = setup(on, async argv => (argv[0] === 'gh' ? { exitCode: 0, stdout: FIXTURE } : undefined))
     await $.session.start(sessionStart)
-    expect(text(await call($, { issue: 50 }))).toBe('entry: pass list: true, or draft: true with kind update')
-    expect(text(await call($, { issue: 50, list: false }))).toBe('entry: pass list: true, or draft: true with kind update')
+    expect(text(await call($, { issue: 50 }))).toBe('entry: pass list: true, draft: true with kind update, or a kind and a title to record an entry')
+    expect(text(await call($, { issue: 50, list: false }))).toBe('entry: pass list: true, draft: true with kind update, or a kind and a title to record an entry')
     expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
   })
   test('a bad issue number runs no command', async ($, on) => {
@@ -160,11 +160,108 @@ describe('MOD-634: entry draft', () => {
   test('the four refusals run no gh command', async ($, on) => {
     const w = draftWorld(on, [])
     await $.session.start(sessionStart)
-    expect(text(await call($, { issue: 50 }))).toBe('entry: pass list: true, or draft: true with kind update')
+    expect(text(await call($, { issue: 50 }))).toBe('entry: pass list: true, draft: true with kind update, or a kind and a title to record an entry')
     expect(text(await call($, { issue: 50, list: true, draft: true, kind: 'update' }))).toBe('entry: pass list: true or draft: true, not both')
     expect(text(await call($, { issue: 50, draft: true }))).toBe('entry: draft needs kind: update')
     expect(text(await call($, { issue: 50, draft: true, kind: 'decision' }))).toBe('entry: draft needs kind: update')
     expect(text(await call($, { issue: 50, draft: true, kind: 'update' }))).toBe('entry: draft needs "planRoutine" in the repo file\'s early list')
     expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
+  })
+})
+
+describe('MOD-639: entry writing', () => {
+  const COMMENT_URL = 'https://github.com/acme/acme-app/issues/50#issuecomment-900'
+  const PUBLIC = '{"visibility":"PUBLIC","defaultBranchRef":{"name":"main"}}'
+  const statusFiles = (w: any) => [...w.files.keys()].filter((k: string) => k.startsWith(`${ROOT}/.delegation/status/`))
+  const entryFiles = (w: any) => [...w.files.keys()].filter((k: string) => k.startsWith(`${ROOT}/.delegation/entries/`))
+  const gh = (w: any) => w.runs.map((r: any) => r.argv).filter((a: string[]) => a[0] === 'gh')
+  const comments = (w: any) => gh(w).filter((a: string[]) => a[1] === 'issue' && a[2] === 'comment')
+  const setupW = (on: any, over: { pub?: boolean; view?: string } = {}) =>
+    setup(on, async argv => {
+      if (argv[0] !== 'gh') return undefined
+      if (argv[1] === 'repo') return over.pub ? { exitCode: 0, stdout: PUBLIC } : undefined
+      if (argv[2] === 'comment') return { exitCode: 0, stdout: COMMENT_URL }
+      if (argv[2] === 'view') return { exitCode: 0, stdout: over.view ?? FIXTURE }
+      return { exitCode: 0, stdout: '' }
+    })
+  const OPTS = { options: { redact: 'globex' } }
+
+  test('a private repo, a decision: one comment from a file under .delegation/status', async ($, on) => {
+    const w = setupW(on)
+    await $.session.start(sessionStart)
+    const out = text(await call($, { issue: 50, kind: 'decision', title: 'drop the menu', body: 'because' })).split('\n')
+    const g = gh(w)
+    expect(g.map((a: string[]) => a.slice(0, 3).join(' '))).toEqual(['gh repo view', 'gh issue comment'])
+    expect(g[1].slice(0, 6)).toEqual(['gh', 'issue', 'comment', '50', '--repo', 'acme/acme-app'])
+    expect(g[1][6]).toBe('--body-file')
+    const file = g[1][7] as string
+    expect(file.startsWith(`${ROOT}/.delegation/status/entry-50-`)).toBe(true)
+    expect(w.files.get(file)?.split('\n')[0]).toBe('Decision · drop the menu')
+    expect(out).toEqual(['recorded on #50: Decision · drop the menu', COMMENT_URL])
+  })
+  test('a private repo, a design: posted in full', async ($, on) => {
+    const w = setupW(on)
+    await $.session.start(sessionStart)
+    await call($, { issue: 50, kind: 'design', title: 'the shape', body: 'the whole plan' })
+    expect(w.files.get(comments(w)[0][7])).toContain('the whole plan')
+    expect(entryFiles(w)).toEqual([])
+  })
+  test('a public repo with a list: a design is kept in a local file', { ...OPTS }, async ($, on) => {
+    const w = setupW(on, { pub: true })
+    await $.session.start(sessionStart)
+    await call($, { issue: 50, kind: 'design', title: 'the shape', body: 'the whole plan' })
+    const posted = (w.files.get(comments(w)[0][7]) as string).split('\n').filter(l => l !== '')
+    const kept = entryFiles(w)
+    expect(kept).toHaveLength(1)
+    expect(posted).toEqual(['Design · the shape', `Kept in a local file: ${kept[0].slice(ROOT.length + 1)}`])
+    expect(kept[0].startsWith(`${ROOT}/.delegation/entries/50/`)).toBe(true)
+    expect(w.files.get(kept[0])).toContain('the whole plan')
+  })
+  test('a public repo with an empty list is refused and nothing is written', async ($, on) => {
+    const w = setupW(on, { pub: true })
+    await $.session.start(sessionStart)
+    const out = text(await call($, { issue: 50, kind: 'decision', title: 'x' }))
+    expect(out.startsWith('refused: acme/acme-app is public and your redaction list is empty; ')).toBe(true)
+    expect(statusFiles(w)).toEqual([])
+    expect(comments(w)).toEqual([])
+  })
+  test('a listed word in the title is redacted', { ...OPTS }, async ($, on) => {
+    const w = setupW(on, { pub: true })
+    await $.session.start(sessionStart)
+    await call($, { issue: 50, kind: 'decision', title: 'Globex export' })
+    const first = (w.files.get(comments(w)[0][7]) as string).split('\n')[0] as string
+    expect(first).toContain('<redacted>')
+    expect(first.toLowerCase()).not.toContain('globex')
+  })
+  test('an update lists the decisions since the last update', async ($, on) => {
+    const view = JSON.stringify({ number: 50, state: 'OPEN', comments: [comment(201, 'Update · first', '2026-12-01T10:00:00Z'), comment(202, 'Decision · one', '2026-12-02T10:00:00Z'), comment(203, 'Decision · two', '2026-12-03T10:00:00Z')] })
+    const w = setupW(on, { view })
+    await $.session.start(sessionStart)
+    await call($, { issue: 50, kind: 'update', title: 'next', body: 'status' })
+    expect(gh(w).map((a: string[]) => a.slice(0, 3).join(' '))).toEqual(['gh repo view', 'gh issue view', 'gh issue comment'])
+    const lines = (w.files.get(comments(w)[0][7]) as string).trimEnd().split('\n')
+    expect(lines.slice(-3)).toEqual(['Decisions since the last update', '- one https://github.com/acme/acme-app/issues/50#issuecomment-202', '- two https://github.com/acme/acme-app/issues/50#issuecomment-203'])
+  })
+  test('answers naming no counted entry is refused', async ($, on) => {
+    const w = setupW(on)
+    await $.session.start(sessionStart)
+    expect(text(await call($, { issue: 50, kind: 'decision', title: 'x', answers: '999' }))).toBe('entry: 999 is not an entry counted on #50 (see entry list)')
+    expect(comments(w)).toEqual([])
+  })
+  test('dryRun posts and writes nothing', { ...OPTS }, async ($, on) => {
+    const w = setupW(on, { pub: true })
+    await $.session.start(sessionStart)
+    const out = text(await call($, { issue: 50, kind: 'design', title: 'the shape', body: 'b', dryRun: true }))
+    expect(out.startsWith('dry run: nothing posted to #50')).toBe(true)
+    expect(out).toContain('the body would be kept in a local file under .delegation/entries/50/')
+    expect(comments(w)).toEqual([])
+    expect(statusFiles(w)).toEqual([])
+    expect(entryFiles(w)).toEqual([])
+  })
+  test('a reserved decision title is refused with no gh command', async ($, on) => {
+    const w = setupW(on)
+    await $.session.start(sessionStart)
+    expect(text(await call($, { issue: 50, kind: 'decision', title: 'Approved by the owner today' }))).toBe('entry: that first line is written only when the owner approves a plan: /delegation plan approve')
+    expect(gh(w)).toEqual([])
   })
 })

@@ -227,7 +227,7 @@ import { advisorAllowed, advisorCueLine, advisorCueRow, advisorFieldRefusal, adv
 import { AUTO_NOTICE, LATCH_LINE, allRefused, blockedByEnvironment, blockedByHostStop, effectiveMode, hostRefusalText, isAutoMode, isHostRefusalError, resultWords, saysInputChanged, usableSha, withIdentity } from './lib/identity'
 import { INIT_FILES, PLUGIN_MANIFEST, PLUGIN_CARD_DIR, cardsLocalLine, initPlan, initText } from './lib/init'
 import { releasePlan, rewriteBlocked, stillBlockedLine } from './lib/blocked'
-import { ENTRY_TOOL, entriesOf, entriesText, updateDraftText, type DraftCard } from './lib/entries'
+import { ENTRY_TOOL, KEPT_KINDS, entriesOf, entriesText, entryText, entryWriteOf, keptText, updateDraftText, type DraftCard } from './lib/entries'
 import { TREE_TOOL, hasEpicLabel, isEpicView, treeOf, treeText, type TreeCard } from './lib/tree'
 import { clearFocus, focusCounts, focusLine, focusTitle, noFocusLine, otherFocuses, othersLine, ownFocus, parseFocuses, setFocus, touchFocus, FOCUS_FACTS_MS, FOCUS_RETRY_MS, updateDue, type FocusFacts, type Focuses } from './lib/focus'
 import { actionLine, askedOn, findItem, parseWorkIssues, updatedText, workAction, workActivity, workBoard, workModel, workRows, workText, WORK_LIST_LIMIT, WORK_TTL_MS, type WorkAsked, type WorkCard, type BoardCol, type WorkIssue, type WorkModel, type WorkState } from './lib/work'
@@ -438,7 +438,7 @@ async function originOwnerAt($: Host, dir: string): Promise<string | undefined> 
 import { configPlan, fieldAnswer, manifestFields, rowsByField, viewFields, type CfgRow, type CfgView, type Source } from './lib/configcmd'
 import { CONFIG_TABLE } from './lib/configtable'
 import { parseUserOptions, repoFileWith, repoProjectOf, resolveOptions, userFileWith, userOptionsPath, type Resolved } from './lib/configeff'
-import { askLine, parsePostMode, postModeLine, REDACT_EMPTY } from './lib/findings'
+import { askLine, parsePostMode, postModeLine, REDACT_EMPTY, survivingWord } from './lib/findings'
 import { dropLocalQuotes, gitConfigValue, parseRedactList, redact, type RedactRules } from './lib/redact'
 import { allowOf, missingBlocks, missingBlockRefusal, noLocalRefusal, renderLocal, trackedRefusal, unreadableRefusal } from './lib/brieflocal'
 import { cardsOf, syncCardIndex, type CardIndex } from './lib/cardcache'
@@ -1253,9 +1253,9 @@ let outcomePending = false
 let outcomeShown: string | undefined
 
 /** A land, card, dispatch, verdict or merge call was seen: the turn is driving work, so the prompt nudge clears (MOD-210). The parent line is cleared by all but verdict and merge (a merge finish sets it after). */
-async function landSeen($: Host, tool: 'land' | 'card' | 'dispatch' | 'verdict' | 'merge') {
+async function landSeen($: Host, tool: 'land' | 'card' | 'entry' | 'dispatch' | 'verdict' | 'merge') {
   await settleReminders($, { on: 'tool', tool })
-  const recorded = tool === 'land' || tool === 'card'
+  const recorded = tool === 'land' || tool === 'card' || tool === 'entry'
   const had = landLine !== undefined || parentLine !== undefined || (recorded && outcomeShown !== undefined)
   landPending = undefined
   landLine = undefined
@@ -5610,16 +5610,22 @@ async function withFocusTouch<T>($: Host, run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** MOD-617: the entry tool: one read-only gh issue view of the issue's comments, printed as its entries. The reading and printing rules are in lib/entries. Writes nothing. */
+/** MOD-639: an entry call that records: a kind, and no list, draft or dry run. It settles recordOutcome whatever it returns. */
+const isEntryWrite = (e: Record<string, unknown>): boolean => e.kind !== undefined && e.list !== true && e.draft !== true && e.dryRun !== true
+
+/** MOD-617: the entry tool: lists an issue's entries, drafts an update, or (MOD-639) records one entry as a comment. The reading and printing rules are in lib/entries. */
 async function entryWith($: Host, input: { issue?: unknown; list?: unknown; draft?: unknown; kind?: unknown }): Promise<string> {
   const draft = input.draft === true
-  if (input.list !== true && !draft) return 'entry: pass list: true, or draft: true with kind update'
   if (input.list === true && draft) return 'entry: pass list: true or draft: true, not both'
+  if (input.list === true && input.kind !== undefined) return 'entry: pass list: true or a kind, not both'
+  if (input.list !== true && !draft && input.kind === undefined) return 'entry: pass list: true, draft: true with kind update, or a kind and a title to record an entry'
   if (draft && input.kind !== 'update') return 'entry: draft needs kind: update'
   if (draft) {
     await loadRepoConfig($)
     if (!earlyOn(cfg, 'planRoutine')) return 'entry: draft needs "planRoutine" in the repo file\'s early list'
   }
+  const write = input.list === true || draft ? undefined : entryWriteOf(input as Record<string, unknown>)
+  if (write !== undefined && 'error' in write) return write.error
   const n = input.issue
   if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 999999999) return 'entry: the issue must be a whole number, 1 or more'
   await loadRepoConfig($)
@@ -5629,10 +5635,62 @@ async function entryWith($: Host, input: { issue?: unknown; list?: unknown; draf
   landRepo = ownerRepo ?? ''
   sessionRoot = root
   if (!ownerRepo) return `entry: origin is not a GitHub remote (${(origin ?? '').trim() || 'no url'})`
+  if (write !== undefined) return entryRecord($, root, ownerRepo, n, write)
   const got = await entryRead($, root, ownerRepo, n, 60000)
   if ('fail' in got) return got.fail
   if (got.read === undefined) return "entry: gh's answer has no comments list"
   return draft ? entryDraft($, root, ownerRepo, n, got.read) : entriesText(got.read)
+}
+
+/** MOD-639: the writing form of the entry tool, after the checks of entryWith: the posting rule, the redaction, a kept file, then one gh issue comment. */
+async function entryRecord($: Host, root: string, ownerRepo: string, n: number, w: Exclude<ReturnType<typeof entryWriteOf>, { error: string }>): Promise<string> {
+  const vis = await repoVisibility($, root, ownerRepo)
+  const why = postRefusal(ownerRepo, vis, cfg.redact.length)
+  if (why !== undefined) return `refused: ${why}`
+  let answersUrl: string | undefined
+  let decisions: { title: string; url: string }[] | undefined
+  if (w.kind === 'update' || w.answers !== undefined) {
+    const got = await entryRead($, root, ownerRepo, n, 60000)
+    if ('fail' in got) return got.fail
+    if (got.read === undefined) return "entry: gh's answer has no comments list"
+    if (w.answers !== undefined) {
+      const hit = got.read.entries.find(e => e.id === w.answers)
+      if (hit === undefined) return `entry: ${w.answers} is not an entry counted on #${n} (see entry list)`
+      answersUrl = hit.url
+    }
+    if (w.kind === 'update') decisions = got.read.decisionsSinceUpdate.map(e => ({ title: e.title, url: e.url }))
+  }
+  const stamp = new Date(await now($)).toISOString().replace(/[^0-9TZ]/g, '-')
+  const keptFile = `.delegation/entries/${n}/${stamp}-${w.kind}.md`
+  const full = entryText({ kind: w.kind, title: w.title, ...(answersUrl !== undefined ? { answersUrl } : {}), ...(w.blocks === true ? { blocks: true } : {}), ...(w.url !== undefined ? { url: w.url } : {}), ...(w.body !== undefined ? { body: w.body } : {}), ...(decisions !== undefined ? { decisions } : {}) })
+  const kept = vis !== 'private' && KEPT_KINDS.includes(w.kind)
+  const raw = kept ? keptText({ kind: w.kind, title: w.title, ...(answersUrl !== undefined ? { answersUrl } : {}), file: keptFile }) : full
+  const posted = redact(raw, await redactRules($, true))
+  if (vis !== 'private') {
+    const left = survivingWord(posted, cfg.redact)
+    if (left !== undefined) return `refused: "${left}" from the redact list survives in the entry; nothing posted`
+  }
+  if (w.dryRun) return [`dry run: nothing posted to #${n}`, posted, ...(kept ? [`the body would be kept in a local file under .delegation/entries/${n}/`] : [])].join('\n')
+  if (kept) {
+    try {
+      await $.fs.write(`${root}/${keptFile}`, `${full}\n`)
+    } catch (err) {
+      return `entry: the local file was not written: ${String(err)}`
+    }
+  }
+  const file = `${root}/.delegation/status/entry-${n}-${stamp}.md`
+  try {
+    await $.fs.write(file, `${posted}\n`)
+  } catch (err) {
+    return `entry: the comment body was not written: ${String(err)}`
+  }
+  landRepo = ownerRepo
+  sessionRoot = root
+  const r = await run($, ['gh', 'issue', 'comment', String(n), '--repo', ownerRepo, '--body-file', file], { cwd: root, timeoutMs: 30000 })
+  if (!r.ok) return `entry: gh did not run: ${r.why.trim().slice(0, 400)}`
+  if (r.exitCode !== 0) return `entry: gh issue comment failed: ${(r.stderr || r.stdout).trim().slice(0, 400)}`
+  const url = r.stdout.split('\n').map(l => l.trim()).filter(l => l.startsWith('https://')).pop()
+  return [`recorded on #${n}: ${posted.split('\n')[0]}`, ...(url !== undefined ? [url] : [])].join('\n')
 }
 
 /** MOD-634 (#978): the facts for an Update entry on epic `n`. Reads only: the issue list the focus read uses, the cards, the ledger and the live workers. Posts nothing. */
@@ -12164,7 +12222,7 @@ export const register: Register = (on, opts) => {
     }
     return { result: await treeWith($, input.issue) }
   })
-  on('tool.call', { tool: 'mcp__chassis-delegation__entry' as never }, async ($, e) => ({ result: await withFocusTouch($, () => entryWith($, e as unknown as { issue?: unknown; list?: unknown; draft?: unknown; kind?: unknown })) }))
+  on('tool.call', { tool: 'mcp__chassis-delegation__entry' as never }, async ($, e) => (isEntryWrite(e as unknown as Record<string, unknown>) && (await landSeen($, 'entry')), { result: await withFocusTouch($, () => entryWith($, e as unknown as { issue?: unknown; list?: unknown; draft?: unknown; kind?: unknown })) }))
   on('tool.call', { tool: 'mcp__chassis-delegation__merge' as never }, async ($, e) => (await landSeen($, 'merge'), { result: await ((e as { finish?: unknown }).finish === true ? withFocusTouch($, () => runMerge($, parseMergeTool(e as unknown as Record<string, unknown>))) : runMerge($, parseMergeTool(e as unknown as Record<string, unknown>))) }))
 
   // ---- GH-112: the band above the prompt and the dashboard pane ------------------------
