@@ -243,6 +243,7 @@ import { classOfCardText } from './lib/classof'
 import { cardClassName, cardKind, cardSize, liveClass, clampExplore, explorePlan, exploreLabel, type ExplorePlan } from './lib/explore'
 import { CARD_TOOL, fixesOf, spikeLinkOf, slugOf, doneStatementCount, doneWhenOf, forbidCollisions, forbidFix, globGapWarnings, redTestWarnings } from './lib/card'
 import { readRepoView, type RepoViewCache } from './lib/repoview'
+import { postRefusal } from './lib/postrule'
 import { PATH_TOOLS, ROOT_MARKERS, SHADOWS, labelNames, treeLines as setupTreeLines, treeText as setupTreeText, untypedIssues, type TreeProbe, allRequiredHold, configLines, detectGate, foundOf, gateMapFirst, proposedSpend, handoverText, BRAIN_HANDOVER, scaffoldConfig, setupChecks, setupText, wouldSet, rulesResult, RULES_LOOSE_REFUSED, type SetupProbe } from './lib/setup'
 import { artefactsCheck, bashReadOnly, chargeDelta, commandNamesRoot, deltaPaths, defaultScratch, normalizePath, expandTilde, globList, globRoot, isAbsolute, isNotWorkTree, noRepoVerdict, outdirOf, outsideCheck, outsideRoots, reportArtefacts, reportFiles, reportMetrics, scopeCheck, workTreeArgv, type ArtefactStat, type DeltaWindow, type WriteEvent } from './lib/norepo'
 import { ceilingMs, gateIdOf, gateOutput, gateProgressText, pastCeilingWith, spawnExitCode, passedGateLines, shapeOldGates, GATES_SWEEP_BYTES, GATES_SWEEP_EXAMINE, GATES_SWEEP_REWRITE, gateDeadlineEnv, outputTail, GATE_TAIL_LINES as GATE_KEEP_LINES, type GateNote, type GateProgress } from './lib/gaterun'
@@ -5228,6 +5229,9 @@ async function landWith($: Host, a: LandArgs | { error: string }): Promise<strin
   const ownerRepo = ownerRepoOf(origin ?? '')
   landRepo = ownerRepo ?? ''
   sessionRoot = root
+  const blocked = ownerRepo ? await postBlocked($, root, ownerRepo) : undefined
+  if (blocked && confirmed && !a.dryRun) return `refused: ${blocked}`
+  const wouldRefuse = blocked ? [`would be refused: ${blocked}`] : []
   // MOD-207: the newest <slug>[-n].md whose body is this body (an issue: line aside) is this landing's file; a copy with no issue: line is reused, one with an issue: line is a resume
   let name = ''
   let alreadyFiled: { number: number; url: string; closed?: boolean } | undefined
@@ -5286,9 +5290,9 @@ async function landWith($: Host, a: LandArgs | { error: string }): Promise<strin
   const supersedeNote = (a.note ?? title).replace(/\s+/g, ' ').trim()
   const closeArgv = (newNumber: string): string[] | undefined => (a.supersedes !== undefined && ownerRepo ? ['gh', 'issue', 'close', String(a.supersedes), '--repo', ownerRepo, '--comment', superseded(Number(newNumber), supersedeNote)] : undefined)
   const supersedeLine = a.supersedes !== undefined && ownerRepo ? [`gh issue close ${a.supersedes} --repo ${ownerRepo} --comment ${shellWord(`superseded by #<new>: ${supersedeNote}`)}`] : []
-  if (a.dryRun || !ownerRepo) return [file, ghLine, ...closedLine, ...supersedeLine, ...hintLine, 'nothing was filed or dispatched'].join('\n')
+  if (a.dryRun || !ownerRepo) return [file, ghLine, ...closedLine, ...supersedeLine, ...hintLine, 'nothing was filed or dispatched', ...wouldRefuse].join('\n')
   // MOD-205: land shows the issue and files only when asked again with confirm
-  if (!confirmed) return [file, `title: ${title}`, `type: ${a.type}`, `parent: ${a.parent ?? 'none'}`, ghLine, ...closedLine, ...supersedeLine, ...hintLine, ...(mayBeFiled ? [`may already be filed #${mayBeFiled.number} ${mayBeFiled.url} (checked on confirm)`] : []), 'nothing filed: call land again with confirm: true once the person says yes'].join('\n')
+  if (!confirmed) return [file, `title: ${title}`, `type: ${a.type}`, `parent: ${a.parent ?? 'none'}`, ghLine, ...closedLine, ...supersedeLine, ...hintLine, ...(mayBeFiled ? [`may already be filed #${mayBeFiled.number} ${mayBeFiled.url} (checked on confirm)`] : []), 'nothing filed: call land again with confirm: true once the person says yes', ...wouldRefuse].join('\n')
   const r = await fileOne($, { root, ownerRepo, file, body, title, type: a.type, ...(a.parent !== undefined ? { parent: a.parent } : {}) })
   if ('failed' in r) return [file, `gh issue create failed; the line it tried: ${ghLine}`, `gh said: ${r.failed === '' ? '(nothing on stderr)' : r.failed}`, ...hintLine].join('\n')
   const projectLines = await addToProject($, root, r.issue.url, a.noProject === true)
@@ -6149,6 +6153,7 @@ async function treeImportWith($: Host, a: ReturnType<typeof parseTreeImportArgs>
   const ownerRepo = ownerRepoOf(origin ?? '')
   landRepo = ownerRepo ?? ''
   sessionRoot = root
+  const blocked = ownerRepo ? await postBlocked($, root, ownerRepo) : undefined
   const total = treeCounts(plan)
   const preview = [`plan: ${a.file}${plan.parent !== undefined ? ` under #${plan.parent}` : ''}`, ...treeLines(plan), countsLine(total)]
   // MOD-626: a version 2 file is checked for whether it can be built from; a strict repo files nothing that fails
@@ -6159,9 +6164,10 @@ async function treeImportWith($: Host, a: ReturnType<typeof parseTreeImportArgs>
     preview.push(...planCheckLines(plan, problems, setting))
     if (setting === 'strict') planFails = problems.length
   }
-  if (a.dryRun || !a.confirm) return [...preview, a.dryRun ? 'nothing filed: dry run' : 'nothing filed: call tree_import again with confirm: true once the person says yes'].join('\n')
+  if (a.dryRun || !a.confirm) return [...preview, a.dryRun ? 'nothing filed: dry run' : 'nothing filed: call tree_import again with confirm: true once the person says yes', ...(blocked ? [`would be refused: ${blocked}`] : [])].join('\n')
   if (planFails > 0) return [...preview, `tree import: refused: the plan fails its check (${planFails} problem${planFails === 1 ? '' : 's'}); nothing filed`].join('\n')
   if (!ownerRepo) return [...preview, `origin is not a GitHub remote (${(origin ?? '').trim() || 'no url'}); nothing can be filed`].join('\n')
+  if (blocked) return `refused: ${blocked}`
   let raw: unknown
   try {
     raw = JSON.parse(src)
@@ -9905,6 +9911,17 @@ async function setupTargetView($: Host, root: string, onPath: readonly string[])
     return r
   })
   return { target, ...(view.visibility !== 'unknown' && view.defaultBranch ? { remoteDefault: view.defaultBranch } : {}) }
+}
+
+/** MOD-636: the refusal text when nothing may be posted to this repo (public or unreadable, and no redact word); no command runs once a word is set. */
+async function postBlocked($: Host, root: string, ownerRepo: string): Promise<string | undefined> {
+  if (cfg.redact.length > 0) return undefined
+  const view = await readRepoView(ownerRepo, Date.now(), repoViews, async argv => {
+    const r = await run($, argv, { cwd: root, timeoutMs: 60000 })
+    if (!r.ok) throw new Error(r.why)
+    return r
+  })
+  return postRefusal(ownerRepo, view.visibility, cfg.redact.length)
 }
 
 /** MOD-315: the gateMap the gate check reads: the repo's config read the way loadTarget reads it (parseRepoConfig, then mergeConfig). */

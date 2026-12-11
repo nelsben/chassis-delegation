@@ -96,7 +96,7 @@ Shows the options in force and where each value came from; works in VS Code.
 | `debriefMinEvents` | user | `5` | without breadcrumbs: events needed. |
 | `debriefCooldownHours` | user | `6` | hours between debriefs, from the latest start (failed checks count). |
 | `debriefAgent` | user | `general-purpose` | the debrief's subagent type. |
-| `redact` | user | `""` | words the findings scrub replaces; `/config` only, never the repo file. |
+| `redact` | user | `""` | words the findings scrub replaces; `/config` only, never the repo file; on a repo that is not private, an empty list also stops land and tree import from filing |
 
 ### The debrief from your review note
 
@@ -155,6 +155,8 @@ severity: P1 | P2 | P3, title, body, evidence }`. The mod scrubs them into `<sam
 **The scrub** (`hooks/lib/redact.ts`) turns `/Users/<name>/…` and `/home/<name>/…` into `<home>/…`, the root folder name and origin URL into `<repo>`,
 git `user.name` and `user.email` into `<person>`, and each `redact` word (whole word, any case) into `<redacted>`.
 `redact` is never read from the repo file: it is committed, and would publish the names.
+
+Where the repo is public, or its visibility cannot be read, an empty `redact` list refuses a filing run of `land` or `tree import` with `refused: …`, and a preview ends with `would be refused: …`. A private repo is unchanged. The fix is `/delegation config redact <words>`.
 
 ### Posting the findings
 
