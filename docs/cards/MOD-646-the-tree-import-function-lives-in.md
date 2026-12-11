@@ -63,6 +63,18 @@ The rest of the design is yours. `hooks/lib/landrun.ts` and the `landDeps` line 
 - Every engine and node test named in the card passes with no edit, and the node, typecheck and engine suites are green
 - `hooks/register.ts` is at least 14,000 bytes smaller than 693,085 bytes, and no behaviour, wording, option or stored value changed
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-646/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 7 s · verify pass reused at merge
+- Gate node: pass · 3164 pass, 0 fail, 1692 skipped (engine tests: claude plugin test runs them) · 21 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.341 from .claude-plugin/types · 8 s · verify pass reused at merge
+- Gate test: pass · 2808 pass, 0 fail, Ran 2808 tests across 158 files. [218.84s] · 3.7 min · verify pass reused at merge
+- Test files changed: 1 (tests/node/treeimport.node.mjs); tests added: 7
+- Worker ran:
+  - node suite before the move -> 7 failures, all the new MOD-646 tests, since the lib file did not exist; saved to red-1.txt
+
 ## Review
 
 Brain review (Opus 5.5): a mechanical diff of the old body at c6c4143 against hooks/lib/treeimport.ts shows only the deps substitutions (d.loadRepoConfig, d.redactRules, d.setLandRoot for the two module writes in the same order, d.postBlocked, d.cfg() for repoRules and baseRef, d.knownChecks, d.approvalRecordsOf, d.pauseOffBudget, d.repoVisibility, d.entryPost, d.entryRead, d.fileOne, d.closeFiled, d.addToProject, viewIssueForTree taking d); no wording or logic change. The wrapper and treeImportDeps sit beside landDeps; unused imports removed. register.ts 693,085 to 677,999 bytes. Reviewer: 16 confirmed, 1 unverifiable (test stand-in shape). Gates green (node 3164, engine 2808). Hygiene scan clean.
