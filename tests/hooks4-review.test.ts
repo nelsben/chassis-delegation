@@ -85,7 +85,7 @@ describe('MOD-21: an optional reviewer stage after a consistent verdict', () => 
     const rows = [...w.store].filter(([k]) => k.startsWith('delegation.postedRow.')).map(([, v]) => String(v))
     expect(rows.length).toBeGreaterThan(0)
     for (const r of rows) expect(r).not.toContain('[[review-of')
-    const answer = resultText(await $.tool.call({ tool: 'mcp__chassis-delegation__verdict', task: 'T-4', waitSeconds: 0 } as never))
+    const answer = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__verdict', task: 'T-4', waitSeconds: 0 } as never))
     expect(answer).toContain('[[review-of v=1 task=T-4')
     expect(answer).toContain('Edit nothing.')
     await review($, w)
@@ -247,7 +247,7 @@ describe('MOD-21: an optional reviewer stage after a consistent verdict', () => 
 
   describe('the reviewer never edits', () => {
     const tool = async ($: Tester, w: Parameters<typeof workerCall>[1], agentId: string, input: Record<string, unknown>) => {
-      const out = await workerCall($, w, agentId, input)
+      const out = await workerCall($ as never, w, agentId, input)
       return out.seen ? out.result.deny : 'unseen'
     }
 
@@ -312,14 +312,14 @@ describe('MOD-21: an optional reviewer stage after a consistent verdict', () => 
       await review($, w)
       expect(await tool($, w, 'agent-4', { tool: 'Write', file_path: `${ROOT}/a/x.ts`, content: 'x' })).toBeUndefined()
       expect(await tool($, w, 'agent-4', { tool: 'Bash', command: 'echo x > a/x.ts' })).toBeUndefined()
-      expect(((await $.tool.call({ tool: 'Write', file_path: `${ROOT}/a/x.ts`, content: 'x' } as never)) as { deny?: string }).deny).toBeUndefined()
+      expect(((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Write', file_path: `${ROOT}/a/x.ts`, content: 'x' } as never)) as { deny?: string }).deny).toBeUndefined()
     })
 
     test('the reviewer is not given the worker identity in its Bash environment; a worker still is', ON, async ($, on) => {
       const w = await handBack($, on)
       await review($, w)
-      await workerCall($, w, 'agent-2', { tool: 'Bash', command: 'git diff HEAD~1' })
-      await workerCall($, w, 'agent-4', { tool: 'Bash', command: 'git status' })
+      await workerCall($ as never, w, 'agent-2', { tool: 'Bash', command: 'git diff HEAD~1' })
+      await workerCall($ as never, w, 'agent-4', { tool: 'Bash', command: 'git status' })
       expect(bottom.find(b => b.agentId === 'agent-2')?.command).toBe('git diff HEAD~1')
       expect(String(bottom.find(b => b.agentId === 'agent-4')?.command)).toContain('CHASSIS_SESSION_ID=T-4-a1')
     })
@@ -443,7 +443,7 @@ describe('MOD-21: an optional reviewer stage after a consistent verdict', () => 
     test('a foreground reviewer is judged from its Agent result, like a foreground worker', ON, async ($, on) => {
       const w = await handBack($, on, { agentSays: REVIEW_REFUTED })
       await review($, w)
-      const r = await $.tool.call({ tool: 'Agent', description: 'T-4 review economy haiku', prompt: 'x', tool_use_id: 'toolu_REVIEW01' } as never)
+      const r = await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Agent', description: 'T-4 review economy haiku', prompt: 'x', tool_use_id: 'toolu_REVIEW01' } as never)
       const context = (r.context ?? []).join('\n')
       expect(context).toContain('chassis-delegation: review task=T-4 attempt=1/2')
       expect(context).toContain('next=resume agent=agent-4')

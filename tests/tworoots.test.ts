@@ -47,12 +47,12 @@ describe('MOD-117: a card id reused in a second repo is that repo\'s own', () =>
     const w = world(on, { files: files(), dirs: dirs(), run, trees: ['/out/a', '/out/b'], store: { 'delegation.agentTypes': ['general-purpose', 'ops'] } })
     // repo A dispatches its OPS-4; the worker is still out
     await $.session.start(sessionStart)
-    await brainSpawn($, resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-4' } as never)))
+    await brainSpawn($, resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'OPS-4' } as never)))
     expect(w.notices.at(-1)).toContain('attempt 1/2')
     // a session in repo B dispatches B's OPS-4 against the same store
     w.root = B
     await $.session.start({ ...(sessionStart as object), cwd: B } as never)
-    await brainSpawn($, resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-4' } as never)), { tool_use_id: 'toolu_second' })
+    await brainSpawn($, resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'OPS-4' } as never)), { tool_use_id: 'toolu_second' })
     expect(w.spawns).toHaveLength(2)
     expect(w.notices.at(-1)).toContain('attempt 1/2')
     // B's worker wrote under B's outside folder and hands back: judged against B's listing, its row posted
@@ -85,7 +85,7 @@ describe('MOD-117: a card id reused in a second repo is that repo\'s own', () =>
     const other = { task: 'OPS-4', subtask: 'main', attempt: 1, kind: 'spawn', lineage: 1, tier: 'standard', alias: 'sonnet', verdict: 'refuted', at: 1, verdictAt: 2, root: B, sessionId: 'sess-0', agentId: 'agent-b', toolUseId: 'toolu_b' }
     const w = world(on, { files: files(), dirs: dirs(), run, trees: ['/out/a', '/out/b'], store: { 'delegation.agentTypes': ['general-purpose', 'ops'], 'delegation.tasks.OPS-4': [other] } })
     await $.session.start(sessionStart)
-    await brainSpawn($, resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-4' } as never)))
+    await brainSpawn($, resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'OPS-4' } as never)))
     expect(w.notices.at(-1)).toContain('attempt 1/2')
     expect(w.store.get(`delegation.tasks.OPS-4@${B}`)).toEqual([other])
   })

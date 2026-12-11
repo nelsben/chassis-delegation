@@ -39,7 +39,7 @@ describe('MOD-632: a plan item with an after list', () => {
   test('a queued card for the waited-on issue blocks the new card', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = setup(on as never, { board: 'queued' })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     const text = written(w)
     expect(text).toContain('status: blocked')
     expect(text).toContain('blocked_by: [OPS-9]')
@@ -49,7 +49,7 @@ describe('MOD-632: a plan item with an after list', () => {
   test('a merged card for the waited-on issue is not a blocker', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = setup(on as never, { board: 'merged' })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     expect(written(w)).toContain('status: queued')
     expect(out).toContain('note: blockedBy OPS-9 already merged; not a blocker')
   })
@@ -57,7 +57,7 @@ describe('MOD-632: a plan item with an after list', () => {
   test('no card for the waited-on issue, which is open: refused and nothing is written', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = setup(on as never, { state: 'OPEN' })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     expect(out).toBe('card refused: this item waits on #20 "Save format", which has no card yet; cut that card first')
     expect(written(w)).toBe('')
   })
@@ -65,14 +65,14 @@ describe('MOD-632: a plan item with an after list', () => {
   test('no card for the waited-on issue, which is closed: written queued', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = setup(on as never, { state: 'CLOSED' })
     await $.session.start(sessionStart)
-    await $.tool.call({ tool: TOOL, ...given } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never)
     expect(written(w)).toContain('status: queued')
   })
 
   test('a waited-on item the file holds no issue for refuses the card', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = setup(on as never, { plan: planOf(false) })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     expect(out).toBe('card refused: this item waits on "Save format", which is not filed yet; file the plan first (/delegation tree import .delegation/plans/save.json --dry-run)')
     expect(written(w)).toBe('')
   })
@@ -80,7 +80,7 @@ describe('MOD-632: a plan item with an after list', () => {
   test('a caller blockedBy for the same issue names the blocker once', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = setup(on as never, { board: 'queued' })
     await $.session.start(sessionStart)
-    await $.tool.call({ tool: TOOL, ...given, blockedBy: ['#20'] } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given, blockedBy: ['#20'] } as never)
     expect(written(w)).toContain('blocked_by: [OPS-9]\n')
   })
 })

@@ -370,14 +370,14 @@ describe('MOD-586: setup shows and sets the repo\'s rules', () => {
   test('the setup tool with rules "strict" writes it', async ($, on) => {
     const w = withFile(on)
     await $.session.start(sessionStart)
-    const out = resultOf(await $.tool.call({ tool: 'mcp__chassis-delegation__setup', rules: 'strict' } as never) as { result?: unknown; text?: string })
+    const out = resultOf(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__setup', rules: 'strict' } as never) as { result?: unknown; text?: string })
     expect(out).toContain(WRITTEN)
     expect(JSON.parse(w.files.get(FILE) ?? '{}').rules).toBe('strict')
   })
   test('the setup tool with rules "loose": the refusal line, and the file is unchanged', async ($, on) => {
     const w = withFile(on)
     await $.session.start(sessionStart)
-    const out = resultOf(await $.tool.call({ tool: 'mcp__chassis-delegation__setup', rules: 'loose' } as never) as { result?: unknown; text?: string })
+    const out = resultOf(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__setup', rules: 'loose' } as never) as { result?: unknown; text?: string })
     expect(out).toBe('refused: a repo is made loose by the person: /delegation setup --loose')
     expect(w.files.get(FILE)).toBe(REPO_FILE)
   })

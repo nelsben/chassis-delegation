@@ -84,7 +84,7 @@ const nativeRun = () => {
   }
 }
 const verdictTool = async ($: Tester) => {
-  const r = (await $.tool.call({ tool: 'mcp__chassis-delegation__verdict', task: 'T-4', waitSeconds: 0 } as never)) as { result?: unknown; text?: string }
+  const r = (await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__verdict', task: 'T-4', waitSeconds: 0 } as never)) as { result?: unknown; text?: string }
   return typeof r.result === 'string' ? r.result : r.text ?? ''
 }
 const reviewSpawns = (w: { spawns: unknown[] }) => w.spawns.filter(s => String((s as { prompt?: unknown }).prompt ?? '').startsWith('[[review-of v=1 task=T-4'))

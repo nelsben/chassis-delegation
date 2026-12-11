@@ -13,7 +13,7 @@ const FIXTURE = JSON.stringify({
 })
 const VIEW = ['gh', 'issue', 'view', '50', '--repo', 'acme/acme-app', '--json', 'number,state,comments']
 const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
-const call = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__entry', ...input } as never)
+const call = ($: any, input: Record<string, unknown>) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__entry', ...input } as never)
 const setup = (on: any, run: (argv: string[]) => any, origin = 'https://github.com/acme/acme-app.git') =>
   world(on, { files: { [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'] }), ...gitCfg(origin) }, run })
 

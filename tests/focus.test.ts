@@ -12,7 +12,7 @@ const gitCfg = `[remote "origin"]\n\turl = https://github.com/acme/acme-app.git\
 const view = (n: number, over: Record<string, unknown> = {}) => JSON.stringify({ number: n, title: 'Export\nrework', state: 'OPEN', labels: [{ name: 'type:epic' }], body: '', subIssues: [], ...over })
 const VIEW12 = ['gh', 'issue', 'view', '12', '--repo', 'acme/acme-app', '--json', 'number,title,state,labels,body,subIssues']
 const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
-const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__tree', ...input } as never)
+const tool = ($: any, input: Record<string, unknown>) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', ...input } as never)
 const cmd = ($: any, args: string) => $.command.run({ command: 'delegation', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as never)
 const record = (w: { files: Map<string, string> }) => JSON.parse(w.files.get(FILE) ?? '{}') as Record<string, { issue: number; title: string; at: number }>
 const setup = (on: any, stdout: string, early: string[] = ['planRoutine'], files: Record<string, string> = {}) =>
@@ -107,11 +107,11 @@ describe('MOD-619: focus', () => {
   test('a call of the entry tool moves this session\'s at; with no focus set it writes no file', async ($, on) => {
     const w = setup(on, view(12))
     await $.session.start(sessionStart)
-    await $.tool.call({ tool: 'mcp__chassis-delegation__entry', issue: 12, list: true } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__entry', issue: 12, list: true } as never)
     expect(w.files.has(FILE)).toBe(false)
     await tool($, { issue: 12, focus: true })
     await w.clock.advance(2 * HOUR)
-    await $.tool.call({ tool: 'mcp__chassis-delegation__entry', issue: 12, list: true } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__entry', issue: 12, list: true } as never)
     expect(record(w)[ME]?.at).toBe(NOW + 2 * HOUR)
   })
 })
@@ -156,7 +156,7 @@ describe('MOD-620: the focus line', () => {
     await $.turn.complete(mainTurn())
     expect(w.runs.length).toBeGreaterThan(n)
     const m = w.runs.length
-    await $.tool.call({ tool: 'mcp__chassis-delegation__entry', issue: 12, list: true } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__entry', issue: 12, list: true } as never)
     const k = w.runs.length
     await $.turn.complete(mainTurn())
     expect(w.runs.length).toBeGreaterThan(k)

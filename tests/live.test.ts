@@ -182,9 +182,9 @@ describe('MOD-240: liveState and spawnByAgent reads', () => {
     const w = world(on, { files: { [brief]: head + '\nbody' }, run: () => undefined, agentId: 'agent-7' })
     ;(on as unknown as (n: string, h: unknown) => void)('tool.call', async () => ({ result: 'ok' }))
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${brief}.` }))
-    await workerCall($, w, 'agent-7', { tool: 'Bash', command: 'git status' })
+    await workerCall($ as never, w, 'agent-7', { tool: 'Bash', command: 'git status' })
     const before = w.storeGets
-    await workerCall($, w, 'agent-7', { tool: 'Bash', command: 'git commit -m x' })
+    await workerCall($ as never, w, 'agent-7', { tool: 'Bash', command: 'git commit -m x' })
     expect(w.storeGets - before).toBeLessThanOrEqual(2)
   })
 })

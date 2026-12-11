@@ -146,7 +146,7 @@ describe("MOD-569: a worker's call ends its wait", () => {
     const w = await setup($ as never, on as never)
     await $.turn.complete(turnInput('agent-4', WAITING, undefined, 'turn-w0'))
     await w.clock.advance(5 * MIN)
-    await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'agent-4' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'ls', agentId: 'agent-4' } as never)
     await $.turn.complete(turnInput('agent-4', WAITING, undefined, 'turn-w1'))
     expect(texts(w).filter(t => t.includes('T-4 waiting on its own background job'))).toHaveLength(1)
     expect(w.submitted).toHaveLength(1)
@@ -160,7 +160,7 @@ describe("MOD-569: a worker's call ends its wait", () => {
     const w = await setup($ as never, on as never)
     await $.turn.complete(turnInput('agent-4', WAITING, undefined, 'turn-w0'))
     await w.clock.advance(10 * MIN)
-    await $.tool.call({ tool: 'SubagentHandback', message: WAITING, agentId: 'agent-4' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'SubagentHandback', message: WAITING, agentId: 'agent-4' } as never)
     await $.turn.complete(turnInput('agent-4', WAITING, undefined, 'turn-w1'))
     expect(texts(w).filter(t => t.includes('T-4 waiting on its own background job'))).toHaveLength(1)
     expect(w.submitted).toHaveLength(1)
@@ -183,7 +183,7 @@ describe('MOD-570: a turn end after a background start is a wait', () => {
   for (const [name, start] of [['a background Bash command', BG], ['a monitor', MON]] as const) {
     test(`${name}, then plain words: a wait, no verdict; the next turn's report is attempt 1`, { options: { ...OPTS } }, async ($, on) => {
       const w = await setup($ as never, on as never)
-      await $.tool.call(start as never)
+      await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(start as never)
       await $.turn.complete(turnInput('agent-4', 'Gate started.', undefined, 'turn-b0'))
       expect(texts(w)).toHaveLength(1)
       expect(texts(w)[0]).toContain('T-4 waiting on its own background job')
@@ -195,22 +195,22 @@ describe('MOD-570: a turn end after a background start is a wait', () => {
 
   test('a Bash call with no run_in_background, then plain words: no-report', { options: { ...OPTS } }, async ($, on) => {
     const w = await setup($ as never, on as never)
-    await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'agent-4' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'ls', agentId: 'agent-4' } as never)
     await $.turn.complete(turnInput('agent-4', 'Gate started.', undefined, 'turn-b0'))
     expect(texts(w).some(t => t.includes('no-report'))).toBe(true)
   })
 
   test('a background start and a hand-back call in the turn: judged as today', { options: { ...OPTS } }, async ($, on) => {
     const w = await setup($ as never, on as never)
-    await $.tool.call(BG as never)
-    await $.tool.call({ tool: 'SubagentHandback', message: 'Gate started.', agentId: 'agent-4' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(BG as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'SubagentHandback', message: 'Gate started.', agentId: 'agent-4' } as never)
     await $.turn.complete(turnInput('agent-4', 'Gate started.', undefined, 'turn-b0'))
     expect(texts(w).some(t => t.includes('no-report'))).toBe(true)
   })
 
   test('a background start and a usage-limit text: judged as rate limited', { options: { ...OPTS } }, async ($, on) => {
     const w = await setup($ as never, on as never)
-    await $.tool.call(BG as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(BG as never)
     await $.turn.complete(turnInput('agent-4', "You've hit your usage limit. Please wait for the background job; resets at 5pm.", undefined, 'turn-b0'))
     expect(texts(w).some(t => t.includes('no-report (rate limited'))).toBe(true)
   })
@@ -306,8 +306,8 @@ describe('MOD-422: an own-job wait is not an attempt', () => {
     world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: repo, agentId: 'agent-4' })
     on('tool.call', { tool: 'Agent' }, () => agentResult('Bench started.\n\nI am waiting on my background render to finish.', 'agent-4'))
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.`, tool_use_id: 'toolu_fg000001' }))
-    const r = await $.tool.call({ tool: 'Agent', description: 'T-4', prompt: `Your brief is the file ${BRIEF}.` })
-    const ours = (r.context ?? []).filter(c => c.startsWith('chassis-delegation:')).join('\n')
+    const r = await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Agent', description: 'T-4', prompt: `Your brief is the file ${BRIEF}.` })
+    const ours = (r.context ?? []).filter((c: string) => c.startsWith('chassis-delegation:')).join('\n')
     expect(ours).toContain('paused')
     expect(ours).not.toContain('no-report')
   })
@@ -332,7 +332,7 @@ describe('MOD-573: a pause after a background start gets the own-job allowance',
 
   test('three pauses after a background start are all pauses, none charged', { options: { ...OPTS } }, async ($, on) => {
     const w = await setup($ as never, on as never)
-    await $.tool.call({ tool: 'Bash', command: 'npm test', run_in_background: true, agentId: 'agent-4' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'npm test', run_in_background: true, agentId: 'agent-4' } as never)
     for (let i = 1; i <= 3; i++) await $.turn.complete(turnInput('agent-4', `Stopped (${i}).\n` + RENDER_PAUSE, undefined, `turn-q${i}`))
     expect(texts(w).some(t => t.includes('no-report'))).toBe(false)
     expect(texts(w).filter(t => t.includes('paused'))).toHaveLength(3)

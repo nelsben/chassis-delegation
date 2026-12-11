@@ -56,7 +56,7 @@ describe('MOD-97: a card for another repo counts, resumes and verifies as a loca
   test('#163: the same id in two repos counts one attempt each; the B dispatch is attempt 1/2 and its verdict names B\'s sha', { options: BRIEFS }, async ($, on) => {
     const w = world(on, { files: files(), dirs: dirs(), run: otherRun(), agentId: 'agent-4', store: { 'delegation.agentTypes': ['general-purpose', 'ops'], 'delegation.tasks.T-1': [A_RECORD] } })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: DISPATCH, task: 'T-1', repo: OTHER } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'T-1', repo: OTHER } as never))
     await brainSpawn($, out)
     expect(w.spawns).toHaveLength(1)
     expect(w.notices.at(-1)).toContain('attempt 1/2')
@@ -66,7 +66,7 @@ describe('MOD-97: a card for another repo counts, resumes and verifies as a loca
     expect(row).toContain(HEAD.slice(0, 9))
     expect(row).not.toContain(A_SHA.slice(0, 9))
     // the verdict tool, asked by id, answers B's attempt
-    const asked = resultText(await $.tool.call({ tool: VERDICT, task: 'T-1', waitSeconds: 0 } as never))
+    const asked = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: VERDICT, task: 'T-1', waitSeconds: 0 } as never))
     expect(asked).toContain('verdict=consistent task=T-1 attempt=1/2')
     expect(asked).toContain(HEAD.slice(0, 9))
     // A's record stands as it was; B's is its own attempt 1, rooted in B, at B's sha
@@ -85,7 +85,7 @@ describe('MOD-97: a card for another repo counts, resumes and verifies as a loca
       return { model: 'claude-sonnet-5-5', agentId: 'agent-4' }
     }) as never)
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: DISPATCH, task: 'T-1', repo: OTHER } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'T-1', repo: OTHER } as never))
     await brainSpawn($, out)
     await $.turn.complete(turnInput('agent-4', `Done.\n${report(HEAD)}`))
     expect(delivered(w)).toContain('chassis-delegation: verdict=consistent task=T-1 attempt=1/2')
@@ -114,7 +114,7 @@ describe('MOD-97: a card for another repo counts, resumes and verifies as a loca
       return { model: 'claude-sonnet-5-5', agentId: 'agent-4' }
     }) as never)
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: DISPATCH, task: 'T-1' } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'T-1' } as never))
     await brainSpawn($, out)
     await $.turn.complete(turnInput('agent-4', `Done.\n${report(HEAD)}`))
     expect(delivered(w)).toContain('chassis-delegation: verdict=consistent task=T-1 attempt=1/2')
@@ -136,7 +136,7 @@ describe('MOD-97: a card for another repo counts, resumes and verifies as a loca
     const stale = { at: 1, briefPath: BRIEF, roots: [{ root: '/s/a-out', error: 'EACCES: permission denied' }] }
     const w = world(on, { files: files(), dirs: dirs(), run: otherRun(), agentId: 'agent-4', store: { 'delegation.agentTypes': ['general-purpose', 'ops'], 'delegation.outside.T-1': stale } })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: DISPATCH, task: 'T-1', repo: OTHER } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'T-1', repo: OTHER } as never))
     await brainSpawn($, out)
     await $.turn.complete(turnInput('agent-4', `Done.\n${report(HEAD)}`))
     const row = delivered(w)
@@ -149,7 +149,7 @@ describe('MOD-97: a card for another repo counts, resumes and verifies as a loca
   test('#164: a real out-of-scope file inside B is still refuted on scope', { options: BRIEFS }, async ($, on) => {
     const w = world(on, { files: files(), dirs: dirs(), run: otherRun(['docs/notes.md']), agentId: 'agent-4', store: { 'delegation.agentTypes': ['general-purpose', 'ops'] } })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: DISPATCH, task: 'T-1', repo: OTHER } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'T-1', repo: OTHER } as never))
     await brainSpawn($, out)
     await $.turn.complete(turnInput('agent-4', `Done.\n${report(HEAD, ',docs/notes.md')}`))
     const row = delivered(w)
@@ -162,7 +162,7 @@ describe('MOD-97: a card for another repo counts, resumes and verifies as a loca
     const localFiles = { [`${ROOT}/agents/tasks/${CARD_NAME}`]: LOCAL, [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ domains: ['ops'], gateMap: { test: 'npm test' } }) }
     const w = world(on, { files: localFiles, dirs: { [`${ROOT}/agents/tasks`]: [CARD_NAME], [`${ROOT}-T-1`]: [] }, run: otherRun(), agentId: 'agent-4', store: { 'delegation.agentTypes': ['general-purpose', 'ops'] } })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: DISPATCH, task: 'T-1' } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'T-1' } as never))
     expect(out).toContain(`\`${SCRATCH}/Client Sandbox/briefs/T-1.brief.md\``)
     await brainSpawn($, out)
     const mine = allOf(w)
@@ -170,7 +170,7 @@ describe('MOD-97: a card for another repo counts, resumes and verifies as a loca
     expect(mine[0]).toMatchObject({ attempt: 1, kind: 'spawn', tier: 'standard', alias: 'sonnet' })
     expect(String(mine[0]?.task)).not.toContain('adhoc')
     await $.turn.complete(turnInput('agent-4', `Done.\n${report(HEAD)}`))
-    const asked = resultText(await $.tool.call({ tool: VERDICT, task: 'T-1', waitSeconds: 0 } as never))
+    const asked = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: VERDICT, task: 'T-1', waitSeconds: 0 } as never))
     expect(asked).toContain('verdict=consistent task=T-1 attempt=1/2')
   })
 })

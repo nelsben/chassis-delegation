@@ -25,7 +25,7 @@ const go = async ($: Parameters<NonNullable<Parameters<typeof test>[2]>>[0], on:
   const w = world(on, { run: git, store: { [TASKS('T-1')]: [record], ...store } })
   on('tool.call', { tool: 'Bash' }, ran)
   await $.session.start(sessionStart)
-  await $.tool.call({ tool: 'Bash', command, ...(agentId ? { agentId } : {}) } as never)
+  await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command, ...(agentId ? { agentId } : {}) } as never)
   return w
 }
 

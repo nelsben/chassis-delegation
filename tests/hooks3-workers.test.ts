@@ -24,7 +24,7 @@ describe('MOD-12 (#22): the brain spawns, the mod shapes', () => {
   test('the dispatch tool writes the brief, cuts the worktree and picks the tier, then spawns nothing: its result ends with the spawn block', { options: { ...BRIEFS, wakeOnVerdict: true } }, async ($, on) => {
     const w = world(on, { files: files(), dirs, store: offered })
     await $.session.start(sessionStart)
-    const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
+    const text = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
     expect(argvs(w).filter(a => a[0] === 'git')).toEqual([
       ['git', '-C', ROOT, 'fetch', '-q', 'origin', 'main'],
       ['git', '-C', ROOT, 'worktree', 'add', '-q', '-b', 'agent/backend/BE-101', `${ROOT}-BE-101`, 'origin/main'],
@@ -49,7 +49,7 @@ describe('MOD-12 (#22): the brain spawns, the mod shapes', () => {
   test("the brain's Agent call carrying the brief is tiered, takes a slot and is recorded as attempt 1 (source brief); a second spawn of the same brief while it runs is denied naming it", { options: { ...BRIEFS, maxWorkers: 1 } }, async ($, on) => {
     const w = world(on, { files: { ...files(), [`${ROOT}/.chassis-delegation.json`]: '{"explore":0}' }, dirs, store: offered, listAgents: true })
     await $.session.start(sessionStart)
-    const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
+    const text = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
     const r = await brainSpawn($, text, { tool_use_id: 'toolu_BRAIN0001' })
     expect(r.deny).toBeUndefined()
     expect(r.agentId).toBe('agent-1')
@@ -68,7 +68,7 @@ describe('MOD-12 (#22): the brain spawns, the mod shapes', () => {
     expect(w.spawns).toHaveLength(1)
     expect(records(w, 'BE-101')).toHaveLength(1)
     // the dispatch tool gives the same one-line reason, and no block
-    const again = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
+    const again = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
     expect(again).toContain(String(second.deny))
     expect(spawnCallOf(again)).toBeUndefined()
   })
@@ -76,7 +76,7 @@ describe('MOD-12 (#22): the brain spawns, the mod shapes', () => {
   test('MOD-274, MOD-276: a dispatched frontier card always has a tier_reason, so it never explores even when its id draws below the explore in the repo file', { options: { ...BRIEFS, maxWorkers: 1 } }, async ($, on) => {
     const w = world(on, { files: { ...files(), [`${ROOT}/.chassis-delegation.json`]: '{"explore":0.5}' }, dirs, store: offered, listAgents: true })
     await $.session.start(sessionStart)
-    const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
+    const text = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
     const r = await brainSpawn($, text, { tool_use_id: 'toolu_BRAIN0001' })
     expect(r.deny).toBeUndefined()
     expect(w.notices).toContain('tier=frontier → opus (brief) · attempt 1/2')
@@ -145,12 +145,12 @@ describe('MOD-12 (#22): the brain spawns, the mod shapes', () => {
     const text = String((await $.command.run(commandInput(`BE-101 --here --scope ${LLM}`))).text)
     expect(w.spawns).toHaveLength(0)
     const call = spawnCallOf(text) as SpawnCall
-    const agentCall = $.tool.call({ tool: 'Agent', tool_use_id: 'toolu_BRAINFG01', ...call } as never)
+    const agentCall = ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Agent', tool_use_id: 'toolu_BRAINFG01', ...call } as never)
     const spawned = await brainSpawn($, text, { tool_use_id: 'toolu_BRAINFG01', background: false })
     expect(spawned.agentId).toBe('agent-1')
     expect(w.spawnedBy.get('agent-1')).toBe('engine')
     expect(w.spawns[0]).toMatchObject({ cwd: ROOT })
-    const commit = await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'git commit -m x' })
+    const commit = await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'git commit -m x' })
     expect(commit.seen).toBe(true)
     expect(commit.seen ? commit.result.deny : undefined).toBe('chassis-delegation: no commit on main (BE-101); branch first (git checkout -b agent/<domain>/<id>)')
     // a turn ends mid-run (no report yet): its usage is the attempt's own cost, the attempt still pending
@@ -173,11 +173,11 @@ describe('MOD-12 (#22): the brain spawns, the mod shapes', () => {
     const selfId = await oldPath()
     expect(w.spawnedBy.get(selfId)).toBe('chassis-delegation')
     expect(w.agents.find(a => a.id === selfId)?.spawnedBy).toBe('chassis-delegation')
-    expect(await workerCall($, w, selfId, { tool: 'Bash', command: 'git commit -m x' })).toEqual({ seen: false, why: STEPPED_PAST })
+    expect(await workerCall($ as never, w, selfId, { tool: 'Bash', command: 'git commit -m x' })).toEqual({ seen: false, why: STEPPED_PAST })
     // the brain's spawn of a brief comes from the engine: the mod sees its worker
     const brainId = String((await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-1 subtask=main tier=standard repo=here]]\nDo it.', tool_use_id: 'toolu_BRAIN0009' }))).agentId)
     expect(w.spawnedBy.get(brainId)).toBe('engine')
-    const seen = await workerCall($, w, brainId, { tool: 'Bash', command: 'git commit -m x' })
+    const seen = await workerCall($ as never, w, brainId, { tool: 'Bash', command: 'git commit -m x' })
     expect(seen.seen ? seen.result.deny : undefined).toContain('no commit on main')
   })
 
@@ -185,7 +185,7 @@ describe('MOD-12 (#22): the brain spawns, the mod shapes', () => {
     const w = world(on, { files: files(), dirs, store: offered, listAgents: true })
     await $.session.start(sessionStart)
     await $.agent.spawn(spawnInput({ prompt: '[[brief v=1 task=T-1 subtask=main tier=standard budget=3-attempts]]\nDo it.', tool_use_id: 'toolu_BRAIN0001' }))
-    const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
+    const text = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
     expect(text).toContain('queued: BE-101 — the mod will tell you when a slot frees')
     expect(spawnCallOf(text)).toBeUndefined()
     expect(queueOf(w).map(q => q.task)).toEqual(['BE-101'])
@@ -249,17 +249,17 @@ describe('MOD-13: workers under the mod hooks', () => {
 
   test('git guard: a repo=here worker `git push origin main` is denied naming its task; a worktree worker pushing its own branch passes', { options: { ...GM } }, async ($, on) => {
     const here = await boot($, on, 'T-7', HEAD('T-7', ' repo=here'), 'agent-7')
-    const push = await workerCall($, here, 'agent-7', { tool: 'Bash', command: 'git push origin main' })
+    const push = await workerCall($ as never, here, 'agent-7', { tool: 'Bash', command: 'git push origin main' })
     expect(push.seen ? push.result.deny : undefined).toBe('chassis-delegation: no push on main (T-7); branch first (git checkout -b agent/<domain>/<id>)')
-    const commit = await workerCall($, here, 'agent-7', { tool: 'Bash', command: 'git commit -m x' })
+    const commit = await workerCall($ as never, here, 'agent-7', { tool: 'Bash', command: 'git commit -m x' })
     expect(commit.seen ? commit.result.deny : undefined).toContain('(T-7)')
   })
 
   test('git guard: a worktree worker on its own agent/mod/X branch is untouched', { options: { ...GM } }, async ($, on) => {
     const w = await boot($, on, 'T-8', HEAD('T-8'), 'agent-8', argv => (argv[3] === 'rev-parse' && argv[4] === '--abbrev-ref' ? { exitCode: 0, stdout: 'agent/mod/T-8\n' } : undefined))
-    const ok = await workerCall($, w, 'agent-8', { tool: 'Bash', command: 'git push origin agent/mod/T-8' })
+    const ok = await workerCall($ as never, w, 'agent-8', { tool: 'Bash', command: 'git push origin agent/mod/T-8' })
     expect(ok.seen ? ok.result.deny : 'unseen').toBeUndefined()
-    const commit = await workerCall($, w, 'agent-8', { tool: 'Bash', command: 'git commit -m x' })
+    const commit = await workerCall($ as never, w, 'agent-8', { tool: 'Bash', command: 'git commit -m x' })
     expect(commit.seen ? commit.result.deny : 'unseen').toBeUndefined()
   })
 
@@ -269,18 +269,18 @@ describe('MOD-13: workers under the mod hooks', () => {
     const warned = wrapRows(w).filter(l => l.includes('T-6') && l.includes('$2.20') && l.startsWith('chassis-delegation:'))
     expect(warned).toHaveLength(1)
     expect(warned[0]).toContain('$2 ceiling')
-    const fine = await workerCall($, w, 'agent-6', { tool: 'Read', file_path: '/x' })
+    const fine = await workerCall($ as never, w, 'agent-6', { tool: 'Read', file_path: '/x' })
     expect(fine.seen ? fine.result.deny : 'unseen').toBeUndefined()
     await $.turn.complete(turnInput('agent-6', 'more', usage(SONNET, 1_000_000, 0))) // $4.20
     expect(wrapRows(w).filter(l => l.includes('reached its'))).toHaveLength(1) // once
     expect(records(w, 'T-6')[0]).toMatchObject({ verdict: 'over-spend' })
-    const denied = await workerCall($, w, 'agent-6', { tool: 'Read', file_path: '/x' })
+    const denied = await workerCall($ as never, w, 'agent-6', { tool: 'Read', file_path: '/x' })
     expect(denied.seen ? denied.result.deny : undefined).toBe('chassis-delegation: T-6 is over twice its $2 ceiling; hand back now with what you have (SubagentHandback)')
     // the hand-back itself is never refused
-    const back = await workerCall($, w, 'agent-6', { tool: 'SubagentHandback', message: 'done' })
+    const back = await workerCall($ as never, w, 'agent-6', { tool: 'SubagentHandback', message: 'done' })
     expect(back.seen ? back.result.deny : 'unseen').toBeUndefined()
     // the brain is never held to a worker's ceiling
-    expect((await $.tool.call({ tool: 'Read', file_path: '/x' } as never) as { deny?: string }).deny).toBeUndefined()
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Read', file_path: '/x' } as never) as { deny?: string }).deny).toBeUndefined()
   })
 
   test('MOD-269: a fable attempt (allowFable on) over its ceiling is stopped the same way an opus one is', { options: { ...GM, allowFable: true } }, async ($, on) => {
@@ -290,7 +290,7 @@ describe('MOD-13: workers under the mod hooks', () => {
     expect(wrapRows(w).filter(l => l.includes('T-6') && l.includes('$2 ceiling'))).toHaveLength(1)
     await $.turn.complete(turnInput('agent-6', 'more', usage(SONNET, 1_000_000, 0))) // $4.20
     expect(records(w, 'T-6')[0]).toMatchObject({ alias: 'fable', tier: 'premium', verdict: 'over-spend' })
-    const denied = await workerCall($, w, 'agent-6', { tool: 'Read', file_path: '/x' })
+    const denied = await workerCall($ as never, w, 'agent-6', { tool: 'Read', file_path: '/x' })
     expect(denied.seen ? denied.result.deny : undefined).toBe('chassis-delegation: T-6 is over twice its $2 ceiling; hand back now with what you have (SubagentHandback)')
   })
 
@@ -345,9 +345,9 @@ describe('MOD-16: each worker gets its own identity in its Bash environment', ()
     const w = world(on, { files: { [briefOf('T-6')]: HEAD('T-6') + '\nbody' }, run: branchRun('agent/mod/T-6'), agentId: 'agent-6' })
     const seen = bottom(on)
     await spawnBrief($, briefOf('T-6'), 'toolu_W0000006')
-    await workerCall($, w, 'agent-6', { tool: 'Bash', command: 'lock acquire --org one' })
-    await workerCall($, w, 'agent-6', { tool: 'Bash', command: 'cd /w && make test\nls' })
-    await workerCall($, w, 'agent-6', { tool: 'Read', file_path: '/w/a.md' })
+    await workerCall($ as never, w, 'agent-6', { tool: 'Bash', command: 'lock acquire --org one' })
+    await workerCall($ as never, w, 'agent-6', { tool: 'Bash', command: 'cd /w && make test\nls' })
+    await workerCall($ as never, w, 'agent-6', { tool: 'Read', file_path: '/w/a.md' })
     expect(seen).toEqual([
       { tool: 'Bash', command: PREFIX('T-6-a1', 'T-6', 1) + 'lock acquire --org one' },
       { tool: 'Bash', command: PREFIX('T-6-a1', 'T-6', 1) + 'cd /w && make test\nls' },
@@ -360,8 +360,8 @@ describe('MOD-16: each worker gets its own identity in its Bash environment', ()
     const seen = bottom(on)
     await spawnBrief($, briefOf('BE-101'), 'toolu_W0000001')
     await spawnBrief($, briefOf('BE-101', 'ui'), 'toolu_W0000002')
-    await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'lock acquire' })
-    await workerCall($, w, 'agent-2', { tool: 'Bash', command: 'lock acquire' })
+    await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'lock acquire' })
+    await workerCall($ as never, w, 'agent-2', { tool: 'Bash', command: 'lock acquire' })
     expect(seen.map(s => s.command)).toEqual([PREFIX('BE-101-a1', 'BE-101', 1) + 'lock acquire', PREFIX('BE-101.ui-a1', 'BE-101', 1) + 'lock acquire'])
   })
 
@@ -370,10 +370,10 @@ describe('MOD-16: each worker gets its own identity in its Bash environment', ()
     const w = world(on, { files: { [T4]: HEAD('T-4') + '\nbody', ...MOD_RESUME }, run: nativeRun(), agentId: 'agent-4' })
     const seen = bottom(on)
     await spawnBrief($, T4, 'toolu_W0000004')
-    await workerCall($, w, 'agent-4', { tool: 'Bash', command: 'ls' })
+    await workerCall($ as never, w, 'agent-4', { tool: 'Bash', command: 'ls' })
     await $.turn.complete(turnInput('agent-4', 'Done.\n[[report v=1 task=T-4 subtask=main branch=agent/frontend/T-4 pr=none sha=1234abcd gate=pass files=a/x.ts]]'))
     expect(w.sent).toHaveLength(1) // refuted on the gate: the mod resumes the same worker (modResume)
-    await workerCall($, w, 'agent-4', { tool: 'Bash', command: 'ls' })
+    await workerCall($ as never, w, 'agent-4', { tool: 'Bash', command: 'ls' })
     expect(seen.map(s => s.command)).toEqual([PREFIX('T-4-a1', 'T-4', 1) + 'ls', PREFIX('T-4-a2', 'T-4', 2) + 'ls'])
   })
 
@@ -382,11 +382,11 @@ describe('MOD-16: each worker gets its own identity in its Bash environment', ()
     const seen = bottom(on)
     await spawnBrief($, briefOf('T-6'), 'toolu_W0000006') // agent-1, recorded
     await $.agent.spawn(spawnInput({ prompt: 'Look around and tell me what you find.', tool_use_id: 'toolu_ADHOC0002' })) // agent-2, ad hoc: no brief header
-    await $.tool.call({ tool: 'Bash', command: 'lock acquire' } as never) // the brain
-    await workerCall($, w, 'agent-2', { tool: 'Bash', command: 'lock acquire' })
-    await workerCall($, w, 'agent-zz', { tool: 'Bash', command: 'lock acquire' })
-    await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'CHASSIS_SESSION_ID=mine lock acquire' })
-    await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'export CHASSIS_SESSION_ID=mine; lock acquire' })
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'lock acquire' } as never) // the brain
+    await workerCall($ as never, w, 'agent-2', { tool: 'Bash', command: 'lock acquire' })
+    await workerCall($ as never, w, 'agent-zz', { tool: 'Bash', command: 'lock acquire' })
+    await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'CHASSIS_SESSION_ID=mine lock acquire' })
+    await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'export CHASSIS_SESSION_ID=mine; lock acquire' })
     expect(seen.map(s => s.command)).toEqual([
       'lock acquire',
       'lock acquire',
@@ -400,9 +400,9 @@ describe('MOD-16: each worker gets its own identity in its Bash environment', ()
     const w = world(on, { files: { [briefOf('T-7')]: HEAD('T-7', ' repo=here') + '\nbody' }, run: branchRun('main'), agentId: 'agent-7' })
     const seen = bottom(on)
     await spawnBrief($, briefOf('T-7'), 'toolu_W0000007')
-    const commit = await workerCall($, w, 'agent-7', { tool: 'Bash', command: 'git commit -m x' })
+    const commit = await workerCall($ as never, w, 'agent-7', { tool: 'Bash', command: 'git commit -m x' })
     expect(commit.seen ? commit.result.deny : undefined).toBe('chassis-delegation: no commit on main (T-7); branch first (git checkout -b agent/<domain>/<id>)')
-    const push = await workerCall($, w, 'agent-7', { tool: 'Bash', command: 'git push origin main' })
+    const push = await workerCall($ as never, w, 'agent-7', { tool: 'Bash', command: 'git push origin main' })
     expect(push.seen ? push.result.deny : undefined).toBe('chassis-delegation: no push on main (T-7); branch first (git checkout -b agent/<domain>/<id>)')
     expect(seen).toEqual([])
     // the guard's own log line carries the command it read: the typed one, no prefix
@@ -413,7 +413,7 @@ describe('MOD-16: each worker gets its own identity in its Bash environment', ()
     const w = world(on, { files: { [briefOf('T-8')]: HEAD('T-8') + '\nbody' }, run: branchRun('agent/mod/T-8'), agentId: 'agent-8' })
     const seen = bottom(on)
     await spawnBrief($, briefOf('T-8'), 'toolu_W0000008')
-    const ok = await workerCall($, w, 'agent-8', { tool: 'Bash', command: 'git commit -m x' })
+    const ok = await workerCall($ as never, w, 'agent-8', { tool: 'Bash', command: 'git commit -m x' })
     expect(ok.seen ? ok.result.deny : 'unseen').toBeUndefined()
     expect(seen.map(s => s.command)).toEqual([PREFIX('T-8-a1', 'T-8', 1) + 'git commit -m x'])
   })
@@ -530,7 +530,7 @@ describe('MOD-15: work keeps moving without the person', () => {
     const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: nativeRun(), agentId: 'agent-4' })
     on('tool.call', { tool: 'Agent' }, () => agentResult('Done.\n' + REPORT('1234abcd'), 'agent-4'))
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}. Read it whole.`, tool_use_id: 'toolu_fg000001' }))
-    const r = await $.tool.call({ tool: 'Agent', description: 'T-4', prompt: `Your brief is the file ${BRIEF}. Read it whole.` })
+    const r = await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Agent', description: 'T-4', prompt: `Your brief is the file ${BRIEF}. Read it whole.` })
     expect((r.context ?? []).join('\n')).toContain('verdict=refuted task=T-4')
     expect(w.submitted).toEqual([])
   })

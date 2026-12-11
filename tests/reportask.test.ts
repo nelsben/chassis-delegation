@@ -135,7 +135,7 @@ describe('MOD-482: the report ask', () => {
     ;(on as unknown as (n: string, h: unknown) => void)('tool.call', async () => ({ result: 'ok' }))
     await $.session.start(sessionStart)
     await $.agent.spawn(spawnInput({ prompt: PROMPT }))
-    await $.tool.call({ tool: 'Bash', command: 'npm test', run_in_background: true, agentId: 'agent-4' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'npm test', run_in_background: true, agentId: 'agent-4' } as never)
     await $.turn.complete(turnInput('agent-4', 'Gate started.'))
     expect(asks(w)).toHaveLength(0)
     expect(raised(w)).toHaveLength(0)

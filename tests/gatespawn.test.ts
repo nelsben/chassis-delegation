@@ -84,7 +84,7 @@ const handBack = async ($: any, w: World, max: number, at?: { minute: number; lo
   await judged
   return minutes
 }
-const verdictNow = async ($: any) => resultText(await $.tool.call({ tool: VERDICT_TOOL_NAME, task: 'T-4', waitSeconds: 0 } as never))
+const verdictNow = async ($: any) => resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: VERDICT_TOOL_NAME, task: 'T-4', waitSeconds: 0 } as never))
 
 describe('MOD-229: the gate is spawned, under the mod\'s own ceiling', () => {
   test('an 11-minute gate under gateTimeoutMinutes 30 passes: the verdict is consistent', async ($, on) => {

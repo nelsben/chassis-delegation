@@ -132,7 +132,7 @@ describe('MOD-366: dispatch writes the rule into the brief and the row', () => {
   test('the card tool with advisor none on a frontier card writes the line, and the brief it leads to holds the none line', { options: OPTIONS }, async ($, on) => {
     const w = setup(on, { [`${tasksDir}/README.md`]: '' })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: CARD_TOOL, title: 'Rename the hair files', why: 'Hard.', doneWhen: ['the files are renamed'], redTest: 'none', repo: 'none', gate: 'check', scope: ['/out/hair/**'], tier: 'frontier', tierReason: 'ambiguous', advisor: 'none' } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, title: 'Rename the hair files', why: 'Hard.', doneWhen: ['the files are renamed'], redTest: 'none', repo: 'none', gate: 'check', scope: ['/out/hair/**'], tier: 'frontier', tierReason: 'ambiguous', advisor: 'none' } as never))
     const text = w.files.get(`${tasksDir}/OPS-1-rename-the-hair-files.md`) ?? ''
     expect(text).toContain('\nadvisor: none\n')
     expect(out).toContain('tier frontier')

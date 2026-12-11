@@ -75,7 +75,7 @@ describe('MOD-94 (#159): the live count survives a refused spawn record', () => 
     const third = await $.agent.spawn(spawnInput({ prompt: brief('T-3'), tool_use_id: 'toolu_C0000003' }))
     expect(third.deny).toBe('queued: T-3 — the mod will tell you when a slot frees (2 live: T-1, T-2; 1 queued: T-3; limit: maxWorkers 2 from the host options) — queued: position 1 of 1 (maxWorkers 2 running)')
     expect(w.spawns).toHaveLength(2)
-    const text = resultText(await $.tool.call({ tool: DISPATCH, task: 'BE-101', scope: 'app/**' } as never))
+    const text = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'BE-101', scope: 'app/**' } as never))
     expect(text).toContain('queued: BE-101 — the mod will tell you when a slot frees')
     expect(w.spawns).toHaveLength(2)
   })
@@ -116,7 +116,7 @@ describe('MOD-94 (#157): a hand-back whose spawn record did not land still gets 
     expect(verdicts).toHaveLength(1)
     expect(verdicts[0]).toMatchObject({ task: 'T-4', subtask: 'main', attempt: 1, kind: 'spawn', verdict: 'consistent', next: 'accept', agentId: 'agent-4' })
     // the verdict tool, in the same process, returns the row as posted
-    expect(resultText(await $.tool.call({ tool: VERDICT, task: 'T-4' } as never))).toContain('T-4 attempt 1/3 consistent')
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: VERDICT, task: 'T-4' } as never))).toContain('T-4 attempt 1/3 consistent')
     // a second fire of the same hand-back judges nothing again
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT))
     expect(ledgerOf(w).filter(r => typeof r.verdict === 'string')).toHaveLength(1)
@@ -151,21 +151,21 @@ describe('MOD-94 (#157): a hand-back whose spawn record did not land still gets 
       transcripts: { 'agent-4': handedBack('All green.\n' + REPORT) },
     })
     w.agents.push({ id: 'agent-4', type: 'general-purpose', description: 'task', status: 'completed' })
-    const out = resultText(await $.tool.call({ tool: VERDICT, task: 'T-4' } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: VERDICT, task: 'T-4' } as never))
     expect(out).toContain('T-4 attempt 1/3 consistent')
     expect(out).toContain('(from the ledger: the store had no record)')
     expect(w.runs.some(r => r.argv[0] === 'npx')).toBe(true)
     expect(ledgerOf(w).at(-1)).toMatchObject({ task: 'T-4', attempt: 1, verdict: 'consistent', next: 'accept' })
     // asked again, it answers from what it judged, and runs nothing more
     const runs = w.runs.length
-    expect(resultText(await $.tool.call({ tool: VERDICT, task: 'T-4' } as never))).toContain('T-4 attempt 1/3 consistent')
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: VERDICT, task: 'T-4' } as never))).toContain('T-4 attempt 1/3 consistent')
     expect(w.runs.filter(r => r.argv[0] === 'npx')).toHaveLength(1)
     expect(w.runs.length).toBeLessThanOrEqual(runs + 2)
   })
 
   test('(c) no store record, no memory, no ledger row: the verdict tool answers the noSuchAttempt line', async ($, on) => {
     world(on, { files: { [LEDGER]: `${JSON.stringify({ ...SPAWN_ROW, task: 'T-9' })}\n` } })
-    expect(resultText(await $.tool.call({ tool: VERDICT, task: 'T-4' } as never))).toBe("T-4: no attempt recorded for this task in this session's records; check the task id")
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: VERDICT, task: 'T-4' } as never))).toBe("T-4: no attempt recorded for this task in this session's records; check the task id")
   })
 })
 
@@ -174,7 +174,7 @@ describe('MOD-231: the verdict tool after a review that said next=accept', () =>
     const verified = { task: 'T-4', subtask: 'main', attempt: 1, kind: 'spawn', sha: '1234abcd', verdict: 'consistent', next: 'review', agentId: 'agent-4' }
     const reviewed = { task: 'T-4', subtask: 'main', attempt: 1, kind: 'review', verdict: 'reviewed', next: 'accept' }
     world(on, { files: { [LEDGER]: [SPAWN_ROW, verified, reviewed].map(r => JSON.stringify(r)).join('\n') + '\n' } })
-    const out = resultText(await $.tool.call({ tool: VERDICT, task: 'T-4' } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: VERDICT, task: 'T-4' } as never))
     expect(out).toContain('T-4 attempt 1 consistent')
     expect(out).toContain('next=accept')
     expect(out).not.toContain('next=review')

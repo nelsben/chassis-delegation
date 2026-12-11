@@ -24,7 +24,7 @@ describe('MOD-287: the card tool and a planned task', () => {
       store: { 'delegation.agentTypes': ['general-purpose'] },
     })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     expect(w.files.has(`${CARD_FOLDER}/OPS-1-fix-the-export-row-drop.md`)).toBe(true)
     expect(out).toContain('planned task #12 "export drops a row" (under #9) overlaps this scope; pass issue: 12, parent: 9')
     expect(w.spawns).toHaveLength(0)
@@ -37,7 +37,7 @@ describe('MOD-287: the card tool and a planned task', () => {
       store: { 'delegation.agentTypes': ['general-purpose'] },
     })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     expect(out).toBe(`card refused: ${REFUSAL}\nplanned task #12 "export drops a row" (under #9) overlaps this scope; pass issue: 12, parent: 9`)
     expect(w.files.has(`${CARD_FOLDER}/OPS-1-fix-the-export-row-drop.md`)).toBe(false)
   })
@@ -69,7 +69,7 @@ describe('MOD-339: a closed planned task is never suggested', () => {
   test('a candidate read as closed gets no hint line; the open one gets its line', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = cardRun(on as never, planned([[75, ['src/export/a.ts']], [58, ['src/export/a.ts']]]), stateOf({ 75: 'CLOSED', 58: 'OPEN' }))
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     expect(out).toContain('planned task #58 "export task" overlaps this scope; pass issue: 58')
     expect(out).not.toContain('#75')
     expect(w.files.has(`${CARD_FOLDER}/OPS-1-fix-the-export-row-drop.md`)).toBe(true)
@@ -78,7 +78,7 @@ describe('MOD-339: a closed planned task is never suggested', () => {
   test('with four closed candidates ahead by overlap, the open fifth is suggested', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     cardRun(on as never, planned([[1, ['src/export/a.ts', 'src/export/b.ts']], [2, ['src/export/a.ts', 'src/export/b.ts']], [3, ['src/export/a.ts', 'src/export/b.ts']], [4, ['src/export/a.ts', 'src/export/b.ts']], [5, ['src/export/a.ts']]]), stateOf({ 1: 'CLOSED', 2: 'CLOSED', 3: 'CLOSED', 4: 'CLOSED', 5: 'OPEN' }))
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     expect(out).toContain('planned task #5 "export task" overlaps this scope; pass issue: 5')
     expect(out).not.toMatch(/planned task #[1-4] /)
   })
@@ -86,14 +86,14 @@ describe('MOD-339: a closed planned task is never suggested', () => {
   test('with gh failing for every view, the hints print as before', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     cardRun(on as never, planned([[12, ['src/export/a.ts']]]), () => ({ exitCode: 1, stdout: '', stderr: 'boom' }))
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     expect(out).toContain('planned task #12 "export task" overlaps this scope; pass issue: 12')
   })
 
   test('in a strict repo a card whose only candidate is closed is refused with the refusal line alone', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = cardRun(on as never, planned([[75, ['src/export/a.ts']]]), stateOf({ 75: 'CLOSED' }), true)
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     expect(out).toBe(`card refused: ${REFUSAL}`)
     expect(w.files.has(`${CARD_FOLDER}/OPS-1-fix-the-export-row-drop.md`)).toBe(false)
   })
@@ -101,7 +101,7 @@ describe('MOD-339: a closed planned task is never suggested', () => {
   test('a card whose scope overlaps no planned task runs no gh issue view', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = cardRun(on as never, planned([[12, ['src/other/a.ts']]]), stateOf({ 12: 'OPEN' }))
     await $.session.start(sessionStart)
-    await $.tool.call({ tool: TOOL, ...given } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never)
     expect(w.runs.some(r => r.argv[0] === 'gh' && r.argv[1] === 'issue' && r.argv[2] === 'view')).toBe(false)
   })
 })
@@ -111,8 +111,8 @@ describe('MOD-350: an issue state read for the match is remembered', () => {
   test('two card calls over the same candidates run one view per candidate', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = cardRun(on as never, planned([[75, ['src/export/a.ts']], [58, ['src/export/a.ts']]]), stateOf({ 75: 'CLOSED', 58: 'OPEN' }))
     await $.session.start(sessionStart)
-    await $.tool.call({ tool: TOOL, ...given } as never)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given, title: 'Fix the export row drop again' } as never))
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never)
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given, title: 'Fix the export row drop again' } as never))
     expect(views(w)).toBe(2)
     expect(out).toContain('planned task #58 "export task" overlaps this scope; pass issue: 58')
     expect(out).not.toContain('#75')
@@ -121,9 +121,9 @@ describe('MOD-350: an issue state read for the match is remembered', () => {
   test('a candidate whose view failed is read again on the next call', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = cardRun(on as never, planned([[75, ['src/export/a.ts']], [58, ['src/export/a.ts']]]), stateOf({ 58: 'OPEN' }))
     await $.session.start(sessionStart)
-    await $.tool.call({ tool: TOOL, ...given } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never)
     const [first75, first58] = [views(w, 75), views(w, 58)]
-    await $.tool.call({ tool: TOOL, ...given, title: 'Fix the export row drop again' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given, title: 'Fix the export row drop again' } as never)
     expect(first58).toBe(1)
     expect(views(w, 75)).toBeGreaterThan(first75) // the failed read is tried again
     expect(views(w, 58)).toBe(1) // the read one is not
@@ -149,7 +149,7 @@ describe('MOD-359, MOD-587: a card with no issue in the card tool and dispatch',
   test('in a loose repo a card with no issue is written and the reply carries the note once', O, async ($, on) => {
     const w = linkWorld(on as never, undefined)
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     expect(w.files.has(FILE)).toBe(true)
     expect(out.split(HINT).length - 1).toBe(1)
   })
@@ -157,7 +157,7 @@ describe('MOD-359, MOD-587: a card with no issue in the card tool and dispatch',
   test('with an issue passed the reply has no note', O, async ($, on) => {
     const w = linkWorld(on as never, undefined)
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given, issue: 12 } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given, issue: 12 } as never))
     expect(w.files.has(FILE)).toBe(true)
     expect(out).not.toContain('names no issue')
   })
@@ -165,14 +165,14 @@ describe('MOD-359, MOD-587: a card with no issue in the card tool and dispatch',
   test('in a strict repo the card tool refuses a card with no issue and writes nothing', O, async ($, on) => {
     const w = linkWorld(on as never, 'strict')
     await $.session.start(sessionStart)
-    expect(resultText(await $.tool.call({ tool: TOOL, ...given } as never))).toBe(`card refused: ${REFUSAL}`)
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))).toBe(`card refused: ${REFUSAL}`)
     expect(w.files.has(FILE)).toBe(false)
   })
 
   test('in a strict repo a release card is written', O, async ($, on) => {
     const w = linkWorld(on as never, 'strict')
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given, title: 'Release 9.9.9: version bumped' } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given, title: 'Release 9.9.9: version bumped' } as never))
     expect(out).not.toContain('card refused')
     expect(out).not.toContain('names no issue')
     expect(w.files.has(`${CARD_FOLDER}/OPS-1-release-9-9-9-version-bumped.md`)).toBe(true)
@@ -182,7 +182,7 @@ describe('MOD-359, MOD-587: a card with no issue in the card tool and dispatch',
     const w = linkWorld(on as never, 'strict')
     await $.session.start(sessionStart)
     const { scope: _s, ...shared } = given
-    const out = resultText(await $.tool.call({ tool: TOOL, ...shared, lanes: [{ title: 'Lane one', scope: ['src/a/**'] }, { title: 'Lane two', scope: ['src/b/**'] }] } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...shared, lanes: [{ title: 'Lane one', scope: ['src/a/**'] }, { title: 'Lane two', scope: ['src/b/**'] }] } as never))
     expect(out).toBe('card refused: lanes cannot name an issue and this repo is strict; cut one card per issue with issue: <n>')
     expect([...w.files.keys()].filter(f => f.startsWith(CARD_FOLDER))).toEqual([])
   })
@@ -191,7 +191,7 @@ describe('MOD-359, MOD-587: a card with no issue in the card tool and dispatch',
     const w = linkWorld(on as never, 'strict')
     await $.session.start(sessionStart)
     const { scope: _s, ...shared } = given
-    const out = resultText(await $.tool.call({ tool: TOOL, ...shared, repo: 'none', lanes: [{ title: 'Lane one', scope: ['/tmp/a/**'] }, { title: 'Lane two', scope: ['/tmp/b/**'] }] } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...shared, repo: 'none', lanes: [{ title: 'Lane one', scope: ['/tmp/a/**'] }, { title: 'Lane two', scope: ['/tmp/b/**'] }] } as never))
     expect(out).not.toContain('card refused')
     expect([...w.files.keys()].filter(f => f.startsWith(CARD_FOLDER)).length).toBe(2)
   })
@@ -199,13 +199,13 @@ describe('MOD-359, MOD-587: a card with no issue in the card tool and dispatch',
   test('in a strict repo /dispatch refuses a board card with no issue and not one with issue: 12', O, async ($, on) => {
     linkWorld(on as never, 'strict', { [BOARD]: boardCard(false) })
     await $.session.start(sessionStart)
-    expect(resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))).toBe(`/dispatch OPS-9: refused — ${REFUSAL}`)
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))).toBe(`/dispatch OPS-9: refused — ${REFUSAL}`)
   })
 
   test('in a strict repo /dispatch of a board card with issue: 12 is not refused and has no note', O, async ($, on) => {
     linkWorld(on as never, 'strict', { [BOARD]: boardCard(true) })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))
     expect(out).not.toContain('refused')
     expect(out).not.toContain('names no issue')
   })
@@ -217,14 +217,14 @@ describe('MOD-359, MOD-587: a card with no issue in the card tool and dispatch',
       store: { 'delegation.agentTypes': ['general-purpose'] },
     })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))
     expect(out).toContain('planned task #12 "export drops a row" (under #9) overlaps this scope; pass issue: 12, parent: 9')
   })
 
   test('in a loose repo the dispatch dry run prints the note for a board card with no issue', O, async ($, on) => {
     linkWorld(on as never, undefined, { [BOARD]: boardCard(false) })
     await $.session.start(sessionStart)
-    expect(resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))).toContain(HINT)
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))).toContain(HINT)
   })
 })
 
@@ -245,7 +245,7 @@ describe('MOD-587: strict and loose, the planned-task lines and the note', () =>
   test('in a strict repo the dispatch dry run refuses a board card with no issue: the refusal line, then the planned task line', O, async ($, on) => {
     repoWorld(on as never, { rules: 'strict' }, { [`${LANDED}/export-drops-a-row.md`]: landed })
     await $.session.start(sessionStart)
-    expect(resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))).toBe(
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))).toBe(
       `/dispatch OPS-9: refused — ${REFUSAL}\nplanned task #12 "export drops a row" (under #9) overlaps this scope; pass issue: 12, parent: 9`,
     )
   })
@@ -253,10 +253,10 @@ describe('MOD-587: strict and loose, the planned-task lines and the note', () =>
   test('in a repo with no rules a card with no issue is written with the note, and the dispatch dry run carries it', O, async ($, on) => {
     const w = repoWorld(on as never, {})
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     expect([...w.files.keys()].filter(f => f.startsWith(`${CARD_FOLDER}/OPS-`) && f !== BOARD && f.endsWith('-fix-the-export-row-drop.md'))).toHaveLength(1)
     expect(out).toContain(NOTE)
-    const dry = resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))
+    const dry = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))
     expect(dry).not.toContain('refused')
     expect(dry).toContain(NOTE)
   })

@@ -62,7 +62,7 @@ describe('MOD-175: a SendMessage resume of a briefed worker', () => {
     on('tool.call', { tool: 'SendMessage' }, async () => (reached.push(1), { result: 'queued' })) // the engine answers tool.call only when a test does
     const w = setup(on)
     await firstRound($, w)
-    expect(await $.tool.call(SEND as never)).toEqual({ result: 'queued' })
+    expect(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(SEND as never)).toEqual({ result: 'queued' })
     expect(reached).toHaveLength(1)
     expect(spawnDecisions(w)).toBe(1)
     expect(w.spawns).toHaveLength(1)
@@ -76,7 +76,7 @@ describe('MOD-175: a SendMessage resume of a briefed worker', () => {
     on('tool.call', { tool: 'SendMessage' }, async () => ({ result: 'queued' }))
     const w = setup(on)
     await firstRound($, w)
-    await $.tool.call(SEND as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(SEND as never)
     await $.turn.complete(turnInput('agent-4', 'Nothing changed.\n' + REPORT('1111111')))
     expect(attemptsOf(w)).toEqual([[1, 'spawn'], [2, 'resume']])
     expect(records(w).map(r => r.attempt)).toEqual([1, 2])
@@ -87,7 +87,7 @@ describe('MOD-175: a SendMessage resume of a briefed worker', () => {
     const w = setup(on)
     await firstRound($, w)
     await $.session.send({ to: 'agent-4', text: 'fix it', origin: { kind: 'model' } } as never)
-    await $.tool.call(SEND as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(SEND as never)
     expect(records(w).map(r => [r.attempt, r.kind])).toEqual([[1, 'spawn'], [2, 'resume']])
   })
 
@@ -95,7 +95,7 @@ describe('MOD-175: a SendMessage resume of a briefed worker', () => {
     on('tool.call', { tool: 'SendMessage' }, async () => ({ result: 'queued' }))
     const w = setup(on)
     await firstRound($, w)
-    await $.tool.call(SEND as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(SEND as never)
     await $.session.send({ to: 'agent-4', text: 'fix it', origin: { kind: 'model' } } as never)
     expect(records(w).map(r => [r.attempt, r.kind])).toEqual([[1, 'spawn'], [2, 'resume']])
   })
@@ -104,7 +104,7 @@ describe('MOD-175: a SendMessage resume of a briefed worker', () => {
     on('tool.call', { tool: 'SendMessage' }, async () => ({ result: 'no such agent', isError: true }) as never)
     const w = setup(on)
     await firstRound($, w)
-    await $.tool.call(SEND as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(SEND as never)
     expect(records(w).map(r => r.attempt)).toEqual([1])
   })
 
@@ -113,12 +113,12 @@ describe('MOD-175: a SendMessage resume of a briefed worker', () => {
     on('tool.call', { tool: 'SendMessage' }, async () => (reached++, { result: 'queued' }))
     const w = setup(on)
     await firstRound($, w)
-    await $.tool.call(SEND as never) // attempt 2
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(SEND as never) // attempt 2
     await $.turn.complete(turnInput('agent-4', 'Fixed.\n' + REPORT('2222222')))
-    await $.tool.call(SEND as never) // attempt 3
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(SEND as never) // attempt 3
     await $.turn.complete(turnInput('agent-4', 'Fixed.\n' + REPORT('3333333')))
     const before = reached
-    const out = await $.tool.call(SEND as never)
+    const out = await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(SEND as never)
     expect(reached).toBe(before)
     expect(JSON.stringify(out)).toContain('budget')
     expect(records(w).map(r => r.attempt)).toEqual([1, 2, 3])

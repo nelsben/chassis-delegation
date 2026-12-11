@@ -23,7 +23,7 @@ const count = (w: { appended: { text: string }[] }, part: string) => w.appended.
 const edit = { tool: 'Edit', file_path: `${ROOT}/hooks/lib/a.ts`, old_string: 'a', new_string: 'b' } as never
 const startTurn = ($: { turn: { start: (e: never) => Promise<unknown> } }, id: string) => $.turn.start({ text: '', turnId: id } as never)
 const bashThrice = async ($: { tool: { call: (e: never) => Promise<unknown> } }) => {
-  for (let i = 0; i < 3; i++) await $.tool.call({ tool: 'Bash', command: BASH } as never)
+  for (let i = 0; i < 3; i++) await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: BASH } as never)
 }
 /** A fable brain at 510K context: the repeat-command row, the fresh-session row and the own-edit row can each be due. */
 const fableWorld = (on: Parameters<typeof world>[0], extra: Parameters<typeof world>[1] = {}) => {
@@ -39,7 +39,7 @@ describe('MOD-527: each limited reminder writes one raised row', () => {
   test('driveWarn', async ($, on) => {
     const w = fableWorld(on)
     await $.session.start(sessionStart)
-    await bashThrice($)
+    await bashThrice($ as never)
     expect(count(w, DRIVE)).toBe(1)
     const rows = raised(w, 'driveWarn')
     expect(rows).toHaveLength(1)
@@ -64,13 +64,13 @@ describe('MOD-527: each limited reminder writes one raised row', () => {
   test('brainEdit: one a turn, one raised row each', shownRow, async ($, on) => {
     const w = fableWorld(on)
     await $.session.start(sessionStart)
-    await $.tool.call(edit)
-    await $.tool.call(edit)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(edit)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(edit)
     expect(count(w, EDIT)).toBe(1)
     expect(raised(w, 'brainEdit')).toHaveLength(1)
     await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
     await startTurn($, 'turn-2')
-    await $.tool.call(edit)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(edit)
     expect(count(w, EDIT)).toBe(2)
     // two raises of one reminder in one session are two rows
     expect(raised(w, 'brainEdit')).toHaveLength(2)
@@ -100,8 +100,8 @@ describe('MOD-527: two limited reminders in one turn', () => {
   test('driveWarn then brainEdit: one row appended, one raised row, the edit row waits and its flag stays unset', shownRow, async ($, on) => {
     const w = fableWorld(on)
     await $.session.start(sessionStart)
-    await bashThrice($)
-    await $.tool.call(edit)
+    await bashThrice($ as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(edit)
     expect(count(w, DRIVE)).toBe(1)
     expect(count(w, EDIT)).toBe(0)
     expect(ledgerOf(w).filter(r => r.kind === 'reminder')).toHaveLength(1)
@@ -109,7 +109,7 @@ describe('MOD-527: two limited reminders in one turn', () => {
     expect(w.debugLogs.filter(l => l.includes('reminder brainEdit held'))).toHaveLength(1)
     // due again at its next chance: the next turn
     await startTurn($, 'turn-2')
-    await $.tool.call(edit)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(edit)
     expect(count(w, EDIT)).toBe(1)
     expect(raised(w, 'brainEdit')).toHaveLength(1)
   })
@@ -117,14 +117,14 @@ describe('MOD-527: two limited reminders in one turn', () => {
   test('brainEdit then driveWarn: the repeat-command row waits and its warned flag stays unset, so the next run speaks', shownRow, async ($, on) => {
     const w = fableWorld(on)
     await $.session.start(sessionStart)
-    await $.tool.call(edit)
-    await bashThrice($)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(edit)
+    await bashThrice($ as never)
     expect(count(w, EDIT)).toBe(1)
     expect(count(w, DRIVE)).toBe(0)
     expect(raised(w)).toHaveLength(1)
     expect(w.debugLogs.filter(l => l.includes('reminder driveWarn held')).length).toBeGreaterThan(0)
     await startTurn($, 'turn-2')
-    await bashThrice($)
+    await bashThrice($ as never)
     expect(count(w, DRIVE)).toBe(1)
     expect(raised(w, 'driveWarn')).toHaveLength(1)
   })
@@ -132,7 +132,7 @@ describe('MOD-527: two limited reminders in one turn', () => {
   test('driveWarn then freshSession at the turn end: the fresh-session row is held, then appended at the next turn end it is due', async ($, on) => {
     const w = fableWorld(on)
     await $.session.start(sessionStart)
-    await bashThrice($)
+    await bashThrice($ as never)
     await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 510_000, 0)))
     expect(count(w, DRIVE)).toBe(1)
     expect(count(w, FRESH)).toBe(0)
@@ -276,7 +276,7 @@ describe('MOD-528: stall', () => {
     const w = fableWorld(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: gitAnswers, agentId: 'agent-4' })
     await $.session.start(sessionStart)
     await spawnWorker($)
-    await bashThrice($)
+    await bashThrice($ as never)
     expect(count(w, DRIVE)).toBe(1)
     await $.turn.complete(turnInput('agent-4', WAITING))
     await w.clock.advance(20 * MIN)
@@ -343,7 +343,7 @@ describe('MOD-528: landNudge', () => {
   test('a land nudge cleared by a card call writes an outcome row with followed true and the raise\'s rid', async ($, on) => {
     const w = await lead($, on)
     expect(outcomes(w)).toHaveLength(0)
-    await $.tool.call({ tool: TOOL('card'), title: 'The thing works', why: 'Because.', doneWhen: ['it works'], scope: ['a/**'], redTest: 'x' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL('card'), title: 'The thing works', why: 'Because.', doneWhen: ['it works'], scope: ['a/**'], redTest: 'x' } as never)
     const rows = outcomes(w, 'landNudge')
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ kind: 'reminder', event: 'outcome', name: 'landNudge', followed: true, rid: raised(w, 'landNudge')[0]?.rid, sessionId: 'sess-1' })
@@ -353,7 +353,7 @@ describe('MOD-528: landNudge', () => {
   for (const tool of ['land']) {
     test(`a land nudge cleared by a ${tool} call is followed too`, async ($, on) => {
       const w = await lead($, on)
-      await $.tool.call({ tool: TOOL(tool) } as never)
+      await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL(tool) } as never)
       expect(outcomes(w, 'landNudge')).toMatchObject([{ followed: true, rid: raised(w, 'landNudge')[0]?.rid }])
     })
   }
@@ -363,14 +363,14 @@ describe('MOD-528: landNudge', () => {
     await $.prompt.submit({ text: 'thanks' } as never)
     expect(outcomes(w)).toMatchObject([{ kind: 'reminder', event: 'outcome', name: 'landNudge', followed: false, rid: raised(w, 'landNudge')[0]?.rid, sessionId: 'sess-1' }])
     // one outcome per raise: a land call after it writes nothing more
-    await $.tool.call({ tool: TOOL('card'), title: 'x', why: 'y', doneWhen: ['z'], scope: ['a/**'], redTest: 'x' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL('card'), title: 'x', why: 'y', doneWhen: ['z'], scope: ['a/**'], redTest: 'x' } as never)
     expect(outcomes(w)).toHaveLength(1)
   })
 
   for (const tool of ['dispatch', 'verdict', 'merge']) {
     test(`a land nudge cleared by a ${tool} call writes no outcome row`, async ($, on) => {
       const w = await lead($, on)
-      await $.tool.call({ tool: TOOL(tool) } as never)
+      await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL(tool) } as never)
       expect(outcomes(w)).toHaveLength(0)
       // the raise was dropped: the next prompt writes none either
       await $.prompt.submit({ text: 'thanks' } as never)
@@ -476,7 +476,7 @@ describe('MOD-528: parentNudge', () => {
   test('a parent line cleared by a card call writes an outcome row with followed true and the raise\'s rid', async ($, on) => {
     const w = await finish($, on, 'OPEN')
     expect(outcomes(w)).toHaveLength(0)
-    await $.tool.call(CARD_CALL)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(CARD_CALL)
     expect(outcomes(w)).toMatchObject([{ kind: 'reminder', event: 'outcome', name: 'parentNudge', followed: true, rid: raised(w, 'parentNudge')[0]?.rid, sessionId: 'sess-1' }])
   })
 
@@ -484,16 +484,16 @@ describe('MOD-528: parentNudge', () => {
     const w = await finish($, on, 'OPEN')
     await $.prompt.submit({ text: 'thanks' } as never)
     expect(outcomes(w)).toMatchObject([{ name: 'parentNudge', followed: false, rid: raised(w, 'parentNudge')[0]?.rid }])
-    await $.tool.call(CARD_CALL)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(CARD_CALL)
     await $.prompt.submit({ text: 'thanks again' } as never)
     expect(outcomes(w)).toHaveLength(1)
   })
 
   test('a parent line cleared by a dispatch call writes no outcome row; a verdict or merge call leaves the line and its raise waiting', async ($, on) => {
     const w = await finish($, on, 'OPEN')
-    await $.tool.call({ tool: 'mcp__chassis-delegation__verdict' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__verdict' } as never)
     expect(outcomes(w)).toHaveLength(0)
-    await $.tool.call({ tool: 'mcp__chassis-delegation__dispatch' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__dispatch' } as never)
     expect(outcomes(w)).toHaveLength(0)
     await $.prompt.submit({ text: 'thanks' } as never)
     expect(outcomes(w)).toHaveLength(0)
@@ -596,7 +596,7 @@ describe('MOD-530: driveWarn', () => {
   const warnedDrive = async ($: any, on: Parameters<typeof world>[0]) => {
     const w = fableWorld(on)
     await $.session.start(sessionStart)
-    await bashThrice($)
+    await bashThrice($ as never)
     expect(raised(w, 'driveWarn')).toHaveLength(1)
     expect(outcomes(w)).toHaveLength(0)
     return w
@@ -605,9 +605,9 @@ describe('MOD-530: driveWarn', () => {
   test('a drive warning whose command is run again in the same turn writes an outcome row with followed false and the raise\'s rid', async ($, on) => {
     const w = await warnedDrive($, on)
     // another command settles nothing; the same command with a different leading cd or assignment is the same command
-    await $.tool.call({ tool: 'Bash', command: 'ls' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'ls' } as never)
     expect(outcomes(w)).toHaveLength(0)
-    await $.tool.call({ tool: 'Bash', command: `cd ${ROOT} && ${BASH}` } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: `cd ${ROOT} && ${BASH}` } as never)
     expect(outcomes(w)).toMatchObject([{ kind: 'reminder', event: 'outcome', name: 'driveWarn', followed: false, rid: raised(w, 'driveWarn')[0]?.rid, sessionId: 'sess-1' }])
     // one outcome per raise: the turn's end and the next turn write nothing more
     await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
@@ -622,12 +622,12 @@ describe('MOD-530: driveWarn', () => {
     await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
     expect(outcomes(w)).toHaveLength(0)
     await startTurn($, 'turn-2')
-    await $.tool.call({ tool: 'Bash', command: 'ls' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'ls' } as never)
     expect(outcomes(w)).toHaveLength(0)
     await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
     expect(outcomes(w)).toMatchObject([{ name: 'driveWarn', followed: true, rid: raised(w, 'driveWarn')[0]?.rid }])
     // a later run of the command writes nothing more
-    await $.tool.call({ tool: 'Bash', command: BASH } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: BASH } as never)
     expect(outcomes(w)).toHaveLength(1)
   })
 
@@ -635,7 +635,7 @@ describe('MOD-530: driveWarn', () => {
     const w = fableWorld(on)
     await $.session.start(sessionStart)
     const before = [...w.store.keys()].sort()
-    await bashThrice($)
+    await bashThrice($ as never)
     await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
     expect(raised(w, 'driveWarn')).toHaveLength(1)
     expect(outcomes(w)).toHaveLength(0)
@@ -645,8 +645,8 @@ describe('MOD-530: driveWarn', () => {
   test('ledgerFile off: the warning is shown and no outcome row is written', { options: { ledgerFile: false } }, async ($, on) => {
     const w = fableWorld(on)
     await $.session.start(sessionStart)
-    await bashThrice($)
-    await $.tool.call({ tool: 'Bash', command: BASH } as never)
+    await bashThrice($ as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: BASH } as never)
     await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
     expect(count(w, DRIVE)).toBe(1)
     expect(w.files.has(LEDGER)).toBe(false)
@@ -657,10 +657,10 @@ describe('MOD-530: brainEdit', () => {
   test('a second brain edit inside the span writes an outcome row with followed false and the raise\'s rid; the edit that raised it is not counted', shownRow, async ($, on) => {
     const w = fableWorld(on)
     await $.session.start(sessionStart)
-    await $.tool.call(edit)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(edit)
     expect(raised(w, 'brainEdit')).toHaveLength(1)
     expect(outcomes(w)).toHaveLength(0)
-    await $.tool.call(edit)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(edit)
     expect(outcomes(w)).toMatchObject([{ kind: 'reminder', event: 'outcome', name: 'brainEdit', followed: false, rid: raised(w, 'brainEdit')[0]?.rid, sessionId: 'sess-1' }])
     await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
     await startTurn($, 'turn-2')
@@ -671,11 +671,11 @@ describe('MOD-530: brainEdit', () => {
   test('no further brain edit by the end of the turn that counts writes an outcome row with followed true and the raise\'s rid', shownRow, async ($, on) => {
     const w = fableWorld(on)
     await $.session.start(sessionStart)
-    await $.tool.call(edit)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(edit)
     await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
     expect(outcomes(w)).toHaveLength(0)
     await startTurn($, 'turn-2')
-    await $.tool.call({ tool: 'Bash', command: 'ls' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'ls' } as never)
     await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 100_000, 0)))
     expect(outcomes(w)).toMatchObject([{ name: 'brainEdit', followed: true, rid: raised(w, 'brainEdit')[0]?.rid }])
   })
@@ -710,9 +710,9 @@ describe('MOD-530: stall', () => {
   test('a message to the worker inside the span writes an outcome row with followed true and the raise\'s rid', { options: WAIT_OPTS }, async ($, on) => {
     const w = await stalled($, on)
     // a message to another worker settles nothing
-    await $.tool.call({ tool: 'SendMessage', to: 'agent-9', message: 'go' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'SendMessage', to: 'agent-9', message: 'go' } as never)
     expect(outcomes(w)).toHaveLength(0)
-    await $.tool.call({ tool: 'SendMessage', to: 'agent-4', message: 'go on' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'SendMessage', to: 'agent-4', message: 'go on' } as never)
     expect(outcomes(w)).toMatchObject([{ name: 'stall', followed: true, rid: raised(w, 'stall')[0]?.rid }])
     await startTurn($, 'turn-2')
     await $.turn.complete(mainDone)
@@ -721,9 +721,9 @@ describe('MOD-530: stall', () => {
 
   test('the brain stopping the worker inside the span writes an outcome row with followed true and the raise\'s rid', { options: WAIT_OPTS }, async ($, on) => {
     const w = await stalled($, on)
-    await $.tool.call({ tool: 'TaskStop', task_id: 'agent-9' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'TaskStop', task_id: 'agent-9' } as never)
     expect(outcomes(w)).toHaveLength(0)
-    await $.tool.call({ tool: 'TaskStop', task_id: 'agent-4' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'TaskStop', task_id: 'agent-4' } as never)
     expect(outcomes(w)).toMatchObject([{ name: 'stall', followed: true, rid: raised(w, 'stall')[0]?.rid }])
   })
 
@@ -734,7 +734,7 @@ describe('MOD-530: stall', () => {
     await $.turn.complete(mainDone)
     expect(outcomes(w)).toHaveLength(0)
     // and a message afterwards settles nothing: the raise is gone
-    await $.tool.call({ tool: 'SendMessage', to: 'agent-4', message: 'late' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'SendMessage', to: 'agent-4', message: 'late' } as never)
     expect(outcomes(w)).toHaveLength(0)
   })
 
@@ -854,7 +854,7 @@ describe('MOD-624: recordOutcome', () => {
     const w = setup(on)
     await raise($)
     await $.turn.start({ text: '', turnId: 't2' } as never)
-    await $.tool.call(CARD_CALL)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(CARD_CALL)
     expect(outcomes(w, 'recordOutcome')).toMatchObject([{ followed: true, rid: raised(w, 'recordOutcome')[0]?.rid }])
     expect(await sect($)).not.toContain('- lead:')
   })
@@ -863,9 +863,9 @@ describe('MOD-624: recordOutcome', () => {
     const w = setup(on)
     await raise($)
     await $.turn.start({ text: '', turnId: 't2' } as never)
-    await $.tool.call({ tool: TOOL('entry'), issue: 12, kind: 'decision', title: 'x', dryRun: true } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL('entry'), issue: 12, kind: 'decision', title: 'x', dryRun: true } as never)
     expect(outcomes(w, 'recordOutcome')).toHaveLength(0)
-    await $.tool.call({ tool: TOOL('entry'), issue: 12, kind: 'decision', title: 'x' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL('entry'), issue: 12, kind: 'decision', title: 'x' } as never)
     expect(outcomes(w, 'recordOutcome')).toMatchObject([{ followed: true, rid: raised(w, 'recordOutcome')[0]?.rid }])
   })
 
@@ -898,7 +898,7 @@ describe('MOD-624: recordOutcome', () => {
     await $.session.start(sessionStart)
     await $.prompt.submit({ text: DECIDED } as never)
     await $.turn.start({ text: DECIDED, turnId: 't1' } as never)
-    await $.tool.call(CARD_CALL)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(CARD_CALL)
     await $.turn.complete({ turnId: 't1', answer: 'ok' } as never)
     expect(raised(w, 'recordOutcome')).toHaveLength(0)
     expect(await sect($)).not.toContain('- lead:')

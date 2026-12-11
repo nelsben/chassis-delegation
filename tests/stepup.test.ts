@@ -102,7 +102,7 @@ describe('MOD-551: taking the offer with dispatch --step-up', () => {
 
   test('the tool with stepUp true takes the same step and gives the same record', { options: OPTIONS }, async ($, on) => {
     const w = await atTheStop($, on)
-    const out = textOf(await $.tool.call({ tool: TOOL, task: 'OPS-1', stepUp: true } as never))
+    const out = textOf(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'OPS-1', stepUp: true } as never))
     expect(out).toContain('spawn: Agent')
     await brainSpawn($, out, { tool_use_id: 'toolu_STEPUP002' })
     const held = ofTask(w)
@@ -115,7 +115,7 @@ describe('MOD-551: taking the offer with dispatch --step-up', () => {
     await brainSpawn($, String((await $.command.run(commandInput('OPS-1 --step-up'))).text), { tool_use_id: 'toolu_STEPUP003' })
     expect(ofTask(w)).toHaveLength(3)
     expect(String((await $.command.run(commandInput('OPS-1 --step-up'))).text)).toContain(USED)
-    expect(textOf(await $.tool.call({ tool: TOOL, task: 'OPS-1', stepUp: true } as never))).toContain(USED)
+    expect(textOf(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'OPS-1', stepUp: true } as never))).toContain(USED)
     expect(ofTask(w)).toHaveLength(3)
   })
 
@@ -126,7 +126,7 @@ describe('MOD-551: taking the offer with dispatch --step-up', () => {
     expect(fresh).toContain(NO_OFFER)
     expect(fresh).not.toContain('spawn: Agent')
     await brainSpawn($, String((await $.command.run(commandInput('OPS-1'))).text))
-    expect(textOf(await $.tool.call({ tool: TOOL, task: 'OPS-1', stepUp: true } as never))).toContain(NO_OFFER)
+    expect(textOf(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'OPS-1', stepUp: true } as never))).toContain(NO_OFFER)
     expect(ofTask(w)).toHaveLength(1)
   })
 

@@ -174,7 +174,7 @@ describe('MOD-23: exclusive resources and fan-out', () => {
     test('the dry run writes one card per lane and prints every lane’s header, then says go for all of them', { options: OPTIONS }, async ($, on) => {
       const w = empty(on)
       await $.session.start(sessionStart)
-      const out = resultText(await $.tool.call({ tool: TOOL, ...lanesInput } as never))
+      const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...lanesInput } as never))
       const hair = w.files.get(`${tasksDir}/OPS-1-extract-the-hair-model.md`) ?? ''
       const eyes = w.files.get(`${tasksDir}/OPS-2-extract-the-eye-model.md`) ?? ''
       expect(hair).toContain('id: OPS-1\n')
@@ -207,7 +207,7 @@ describe('MOD-23: exclusive resources and fan-out', () => {
       const w = empty(on)
       await $.session.start(sessionStart)
       const before = w.files.size
-      const out = resultText(await $.tool.call({ tool: TOOL, ...lanesInput, lanes: [{ title: 'Extract the hair model', scope: ['/out/avatar/**'] }, { title: 'Extract the eye model', scope: ['/out/avatar/eyes/**'] }] } as never))
+      const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...lanesInput, lanes: [{ title: 'Extract the hair model', scope: ['/out/avatar/**'] }, { title: 'Extract the eye model', scope: ['/out/avatar/eyes/**'] }] } as never))
       expect(out).toContain('card refused:')
       expect(out).toContain('Extract the hair model')
       expect(out).toContain('Extract the eye model')
@@ -218,7 +218,7 @@ describe('MOD-23: exclusive resources and fan-out', () => {
     test('dispatch: true dispatches every lane: the first runs, and the second waits for the resource they share', { options: OPTIONS }, async ($, on) => {
       const w = empty(on)
       await $.session.start(sessionStart)
-      const out = resultText(await $.tool.call({ tool: TOOL, ...lanesInput, dispatch: true } as never))
+      const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...lanesInput, dispatch: true } as never))
       const sections = out.split(/^--- OPS-\d+ ---$/m)
       expect(sections).toHaveLength(3)
       expect(spawnCallOf(sections[1] as string)).toMatchObject({ description: 'OPS-1 standard sonnet' })

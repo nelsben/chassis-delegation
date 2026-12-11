@@ -10,7 +10,7 @@ const PLANS = `${ROOT}/.delegation/plans`
 const REPO_FILE = `${ROOT}/.chassis-delegation.json`
 const gitCfg = (url: string) => ({ [`${ROOT}/.git/config`]: `[remote "origin"]\n\turl = ${url}\n` })
 const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
-const importTool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__tree_import', ...input } as never)
+const importTool = ($: any, input: Record<string, unknown>) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree_import', ...input } as never)
 const cmd = ($: any, args: string) => $.command.run({ command: 'delegation', args: `tree import ${args}`, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as never)
 const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh' && a[1] !== 'repo')
 const creates = (w: any) => gh(w).filter((a: string[]) => a[2] === 'create')

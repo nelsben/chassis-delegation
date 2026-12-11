@@ -45,7 +45,7 @@ const setup = (on: any) => {
   slot.sleep = ms => w.clock.sleep(ms)
   return { w, release }
 }
-const call = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__verdict', ...input } as never)
+const call = ($: any, input: Record<string, unknown>) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__verdict', ...input } as never)
 
 describe('MOD-148: the verdict tool waits for an adopted hand-back', () => {
   test('called while the gate of an adopted spawn is held, it waits and returns the T-9 attempt 1 row; one record', { options: GM }, async ($, on) => {

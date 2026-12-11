@@ -27,7 +27,7 @@ describe('MOD-462: a long foreign list is folded to folders', () => {
       store: { 'delegation.agentTypes': ['general-purpose', 'ops'] },
     })
   }
-  const bash = ($: any, command: string) => $.tool.call({ tool: 'Bash', command, agentId: 'agent-r' } as never)
+  const bash = ($: any, command: string) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command, agentId: 'agent-r' } as never)
 
   test('300 foreign paths in three folders are stored as the three folders, and a path under one is still foreign in the verdict', { options: OPTS }, async ($, on) => {
     let w: ReturnType<typeof setup> | undefined

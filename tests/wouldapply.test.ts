@@ -20,7 +20,7 @@ describe('MOD-491: a first attempt that could explore records the pair the adapt
   type Dollar = Parameters<NonNullable<Parameters<typeof test>[2]>>[0]
   const run = async ($: Dollar, w: { files: Map<string, string> }) => {
     await $.session.start(sessionStart)
-    const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
+    const text = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
     await brainSpawn($, text, { tool_use_id: 'toolu_WOULD0001' })
     return spawnRowOf(w)
   }

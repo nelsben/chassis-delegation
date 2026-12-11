@@ -152,7 +152,7 @@ describe('MOD-35: a merged task is not woken for, an accept is on the ledger, a 
     on('tool.call', { tool: 'Agent' }, () => agentResult('Done.\n' + REPORT, 'agent-4'))
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT))
-    await $.tool.call({ tool: 'Agent', description: 'T-4', prompt: `Your brief is the file ${BRIEF}.` })
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Agent', description: 'T-4', prompt: `Your brief is the file ${BRIEF}.` })
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT))
     expect(ledgerOf(w).filter(r => r.verdict === 'consistent')).toHaveLength(1)
   })
@@ -172,11 +172,11 @@ describe('MOD-35: a merged task is not woken for, an accept is on the ledger, a 
     on('tool.call', { tool: 'Bash' }, ran)
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT))
-    await $.tool.call({ tool: 'Bash', command: 'gh pr merge agent/frontend/T-4 --rebase' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'gh pr merge agent/frontend/T-4 --rebase' } as never)
     const accepts = () => ledgerOf(w).filter(r => r.kind === 'accept')
     expect(accepts()).toHaveLength(1)
     expect(accepts()[0]).toMatchObject({ task: 'T-4', attempt: 1, how: 'merged' })
-    await $.tool.call({ tool: 'Bash', command: 'gh pr merge agent/frontend/T-4 --rebase' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'gh pr merge agent/frontend/T-4 --rebase' } as never)
     expect(accepts()).toHaveLength(1)
   })
 
@@ -186,11 +186,11 @@ describe('MOD-35: a merged task is not woken for, an accept is on the ledger, a 
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT))
     const line = landLine({ worktree: '/r-T-4', branch: 'agent/frontend/T-4', ownerRepo: 'acme/app', defaultBranch: 'main', title: 'A title', prFile: '/r/.delegation/T-4/pr.md', id: 'T-4' })
-    await $.tool.call({ tool: 'Bash', command: line } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: line } as never)
     const accepts = () => ledgerOf(w).filter(r => r.kind === 'accept')
     expect(accepts()).toHaveLength(1)
     expect(accepts()[0]).toMatchObject({ task: 'T-4', attempt: 1, how: 'merged' })
-    await $.tool.call({ tool: 'Bash', command: line } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: line } as never)
     expect(accepts()).toHaveLength(1)
   })
 
@@ -199,8 +199,8 @@ describe('MOD-35: a merged task is not woken for, an accept is on the ledger, a 
     on('tool.call', { tool: 'Bash' }, ran)
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
     await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT))
-    await $.tool.call({ tool: 'Bash', command: 'gh pr merge agent/frontend/NOPE-9 --rebase' } as never)
-    await $.tool.call({ tool: 'Bash', command: 'gh pr view agent/frontend/T-4' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'gh pr merge agent/frontend/NOPE-9 --rebase' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'gh pr view agent/frontend/T-4' } as never)
     expect(ledgerOf(w).filter(r => r.kind === 'accept')).toHaveLength(0)
   })
 })
@@ -267,7 +267,7 @@ describe('MOD-44: the brain delegates into another local repo (repo set to an ab
   test('the card tool with repo /other writes the card under the session .delegation/cards/other/, and its dry run names the detected gate', { options: BRIEFS }, async ($, on) => {
     const w = world(on, { files: otherFiles(), dirs: otherDirs(), store: { 'delegation.agentTypes': ['general-purpose'] } })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: CARD_TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...given } as never))
     const path = `${CARDS}/OPS-1-the-first-version.md`
     expect(w.files.get(path)).toContain('id: OPS-1\n')
     expect(w.files.get(path)).toContain(`repo: ${OTHER}\n`)
@@ -284,7 +284,7 @@ describe('MOD-44: the brain delegates into another local repo (repo set to an ab
     ])
     expect(w.spawns).toHaveLength(0)
     // a second card takes the next id: ids do not collide with the session's own board
-    const again = resultText(await $.tool.call({ tool: CARD_TOOL, ...given, title: 'Another thing' } as never))
+    const again = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...given, title: 'Another thing' } as never))
     expect(again).toContain(`wrote ${CARDS}/OPS-2-another-thing.md`)
   })
 
@@ -295,32 +295,32 @@ describe('MOD-44: the brain delegates into another local repo (repo set to an ab
       store: { 'delegation.agentTypes': ['general-purpose'] },
     })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: CARD_TOOL, ...given, gate: 'build' } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...given, gate: 'build' } as never))
     expect(out).toContain('repo: /other (config: its own, gate: npm run build)')
     expect(asked(w, `${OTHER}/docs/cards/WEB-1`)).toHaveLength(1)
     expect(asked(w, CARDS)).toEqual([])
     expect(out).toContain(' gate=build repo=/other ')
     // its domains name the branch it may be cut on
-    expect(resultText(await $.tool.call({ tool: CARD_TOOL, ...given, domain: 'ops' } as never))).toContain('domain ops is not one of web')
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...given, domain: 'ops' } as never))).toContain('domain ops is not one of web')
   })
 
   test('repo as a relative path, the session root, a folder that is no checkout: refused in one line, nothing written', { options: BRIEFS }, async ($, on) => {
     const w = world(on, { files: { ...otherFiles(), [`${CARDS}/${CARD_NAME}`]: CARD }, dirs: { ...otherDirs(), [CARDS]: [CARD_NAME], [ROOT]: [], [`${ROOT}/.git`]: [], '/plain': [] } })
     await $.session.start(sessionStart)
     const before = w.files.size
-    const rel = resultText(await $.tool.call({ tool: CARD_TOOL, ...given, repo: '../other' } as never))
+    const rel = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...given, repo: '../other' } as never))
     expect(rel).toBe('card refused: repo ../other is not an absolute path; give the folder of a git checkout, e.g. /Users/you/other (or worktree, here, none)')
-    expect(resultText(await $.tool.call({ tool: CARD_TOOL, ...given, repo: 'other' } as never))).toContain('is not an absolute path')
-    const same = resultText(await $.tool.call({ tool: CARD_TOOL, ...given, repo: ROOT } as never))
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...given, repo: 'other' } as never))).toContain('is not an absolute path')
+    const same = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...given, repo: ROOT } as never))
     expect(same).toBe(`card refused: repo ${ROOT} is the session's own repo; leave repo unset to delegate here`)
-    expect(resultText(await $.tool.call({ tool: CARD_TOOL, ...given, repo: `${ROOT}/` } as never))).toContain("is the session's own repo")
-    const plain = resultText(await $.tool.call({ tool: CARD_TOOL, ...given, repo: '/plain' } as never))
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...given, repo: `${ROOT}/` } as never))).toContain("is the session's own repo")
+    const plain = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...given, repo: '/plain' } as never))
     expect(plain).toBe('card refused: repo /plain is not a git checkout (no .git in it)')
-    expect(resultText(await $.tool.call({ tool: CARD_TOOL, ...given, repo: '/nowhere' } as never))).toContain('is not a git checkout')
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...given, repo: '/nowhere' } as never))).toContain('is not a git checkout')
     expect(w.files.size).toBe(before)
     // dispatch says the same, and runs nothing
     for (const [repo, why] of [['../other', 'is not an absolute path'], [ROOT, "is the session's own repo"], ['/plain', 'is not a git checkout']] as const) {
-      const text = resultText(await $.tool.call({ tool: DISPATCH, task: 'T-1', repo } as never))
+      const text = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'T-1', repo } as never))
       expect(text).toContain(`refused repo ${repo}`)
       expect(text).toContain(why)
     }
@@ -333,7 +333,7 @@ describe('MOD-44: the brain delegates into another local repo (repo set to an ab
   test('dispatch with repo /other fetches in /other, cuts /other-T-1 from its origin/main, and the spawn block names the brief', { options: BRIEFS }, async ($, on) => {
     const w = world(on, { files: { ...otherFiles(), [`${CARDS}/${CARD_NAME}`]: CARD }, dirs: { ...otherDirs(), [CARDS]: [CARD_NAME] }, run: otherRun, store: { 'delegation.agentTypes': ['general-purpose', 'ops'] } })
     await $.session.start(sessionStart)
-    const text = resultText(await $.tool.call({ tool: DISPATCH, task: 'T-1', repo: OTHER } as never))
+    const text = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'T-1', repo: OTHER } as never))
     expect(argvs(w).filter(a => a[0] === 'git')).toEqual([
       ['git', '-C', OTHER, 'fetch', '-q', 'origin', 'main'],
       ['git', '-C', OTHER, 'worktree', 'add', '-q', '-b', BRANCH, WT, 'origin/main'],
@@ -352,7 +352,7 @@ describe('MOD-44: the brain delegates into another local repo (repo set to an ab
   test('the card the card tool wrote dispatches by its id alone (dispatch: true, then the dispatch tool with no repo)', { options: BRIEFS }, async ($, on) => {
     const w = world(on, { files: otherFiles(), dirs: otherDirs(), run: otherRun, store: { 'delegation.agentTypes': ['general-purpose', 'ops'] } })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: CARD_TOOL, ...given, dispatch: true } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...given, dispatch: true } as never))
     expect(argvs(w).filter(a => a[0] === 'git' && a[3] !== 'rev-parse').map(a => a.slice(0, 5))).toEqual([
       ['git', '-C', OTHER, 'ls-tree', '--name-only'],
       ['git', '-C', OTHER, 'for-each-ref', '--format=%(refname:short)'],
@@ -362,14 +362,14 @@ describe('MOD-44: the brain delegates into another local repo (repo set to an ab
     ])
     expect(spawnCallOf(out)).toMatchObject({ description: 'OPS-1 standard sonnet' })
     // the same task again, named by id only: the card is found where the tool wrote it, in /other's worktree
-    const again = resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-1', dryRun: true } as never))
+    const again = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'OPS-1', dryRun: true } as never))
     expect(again).toContain(` gate=test repo=${OTHER} `)
   })
 
   test('a hand-back from that worker is verified in /other-T-1 against /other origin/main and its gate; the records stay the session\'s', { options: { ...BRIEFS, verdictVerbosity: 'full' } }, async ($, on) => {
     const w = world(on, { files: { ...otherFiles(), [`${CARDS}/${CARD_NAME}`]: CARD }, dirs: { ...otherDirs(), [CARDS]: [CARD_NAME], [WT]: [] }, run: otherRun, agentId: 'agent-4', listAgents: true, store: { 'delegation.agentTypes': ['general-purpose', 'ops'] } })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: DISPATCH, task: 'T-1', repo: OTHER } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'T-1', repo: OTHER } as never))
     await brainSpawn($, out)
     expect(w.spawns[0]).toMatchObject({ cwd: WT })
     // the mod's running list names the repo beside the task
@@ -410,13 +410,13 @@ describe('MOD-44: the brain delegates into another local repo (repo set to an ab
       ['git', '-C', OTHER, 'rev-parse', 'origin/main'],
     ])
     // a dispatch that names another folder looks for the card on that folder's board, and says where
-    expect(resultText(await $.tool.call({ tool: DISPATCH, task: 'T-1', repo: '/third', dryRun: true } as never))).toContain(`no card folder at ${ROOT}/.delegation/cards/third`)
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'T-1', repo: '/third', dryRun: true } as never))).toContain(`no card folder at ${ROOT}/.delegation/cards/third`)
   })
 
   test('--verify on a task for another repo judges /other-T-1 at the sha, with /other\'s gate, and spawns nothing', { options: { ...BRIEFS, verdictVerbosity: 'full' } }, async ($, on) => {
     const w = world(on, { files: { ...otherFiles(), [`${CARDS}/${CARD_NAME}`]: CARD }, dirs: { ...otherDirs(), [CARDS]: [CARD_NAME], [WT]: [] }, run: otherRun, store: { 'delegation.agentTypes': ['general-purpose', 'ops'] } })
     await $.session.start(sessionStart)
-    await $.tool.call({ tool: DISPATCH, task: 'T-1', repo: OTHER } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'T-1', repo: OTHER } as never)
     const before = w.runs.length
     const out = String((await $.command.run(commandInput(`T-1 --verify ${HEAD}`))).text)
     expect(out).toContain(`/dispatch T-1 --verify ${HEAD}: no spawn — the verifier ran on worktree ${WT} at ${HEAD.slice(0, 7)} (base origin/main)`)
@@ -433,10 +433,10 @@ describe('MOD-44: the brain delegates into another local repo (repo set to an ab
     const w = world(on, { run: branchOf })
     const passed = () => ({ result: { stdout: 'ran', stderr: '', interrupted: false } }) as never
     on('tool.call', { tool: 'Bash' }, passed)
-    expect((await $.tool.call({ tool: 'Bash', command: `git -C ${OTHER} commit -m x` } as never)).deny).toBe('chassis-delegation: no commit on main; branch first (git checkout -b agent/<domain>/<id>)')
-    expect((await $.tool.call({ tool: 'Bash', command: `cd ${OTHER} && git push` } as never)).deny).toContain('no push on main')
-    expect((await $.tool.call({ tool: 'Bash', command: `git -C ${WT} commit -m x` } as never)).deny).toBeUndefined()
-    expect((await $.tool.call({ tool: 'Bash', command: `git -C ${OTHER} push origin main` } as never)).deny).toContain('no push on main')
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: `git -C ${OTHER} commit -m x` } as never)).deny).toBe('chassis-delegation: no commit on main; branch first (git checkout -b agent/<domain>/<id>)')
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: `cd ${OTHER} && git push` } as never)).deny).toContain('no push on main')
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: `git -C ${WT} commit -m x` } as never)).deny).toBeUndefined()
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: `git -C ${OTHER} push origin main` } as never)).deny).toContain('no push on main')
     expect(w.runs.length).toBeGreaterThan(0)
   })
 })

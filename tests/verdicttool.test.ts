@@ -51,7 +51,7 @@ const setup = (on: any, gateMs = 0, extra: Record<string, unknown> = {}) => {
   slot.sleep = ms => w.clock.sleep(ms)
   return w
 }
-const call = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: TOOL, ...input } as never)
+const call = ($: any, input: Record<string, unknown>) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...input } as never)
 
 describe('MOD-64: the verdict tool', () => {
   test('its spec and input', () => {
@@ -190,7 +190,7 @@ describe('MOD-64: the verdict tool', () => {
 describe('MOD-64: the brain is told to use the verdict tool when wakes are off', () => {
   const files = { [`${ROOT}/agents/tasks/${FIXTURE_CARD_NAME}`]: FIXTURE_CARD }
   const dirs = { [`${ROOT}/agents/tasks`]: [FIXTURE_CARD_NAME] }
-  const dispatch = ($: any) => $.tool.call({ tool: 'mcp__chassis-delegation__dispatch', task: 'BE-101', scope: 'app/**' } as never)
+  const dispatch = ($: any) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__dispatch', task: 'BE-101', scope: 'app/**' } as never)
   const RULE = 'call the verdict tool with task=BE-101 in that turn, before ending it'
 
   test('the dispatch text under the spawn block carries the rule with wakes off, and not with wakes on', async ($, on) => {

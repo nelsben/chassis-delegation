@@ -56,7 +56,7 @@ describe('MOD-210 (#302): a turn that drives an existing card stays quiet', () =
       await $.session.start(sessionStart)
       await $.prompt.submit({ text: PROMPT } as never)
       try {
-        await $.tool.call({ tool: `mcp__chassis-delegation__${tool}`, task: 'T-9', scope: 'a/**' } as never)
+        await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: `mcp__chassis-delegation__${tool}`, task: 'T-9', scope: 'a/**' } as never)
       } catch {
         // the call may refuse an unknown card; the hook still saw it
       }
