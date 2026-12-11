@@ -96,7 +96,7 @@ Shows the options in force and where each value came from; works in VS Code.
 | `debriefMinEvents` | user | `5` | without breadcrumbs: events needed. |
 | `debriefCooldownHours` | user | `6` | hours between debriefs, from the latest start (failed checks count). |
 | `debriefAgent` | user | `general-purpose` | the debrief's subagent type. |
-| `redact` | user | `""` | words the findings scrub replaces; `/config` only, never the repo file; on a repo that is not private, an empty list also stops land and tree import from filing |
+| `redact` | user | `""` | words the findings scrub replaces; setting it replaces the whole list, and the answer names the words dropped and warns on words under 4 characters; `/config` only, never the repo file; on a repo that is not private, an empty list also stops land and tree import from filing |
 
 ### The debrief from your review note
 

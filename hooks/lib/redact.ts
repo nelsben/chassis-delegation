@@ -35,6 +35,21 @@ export const parseRedactList = (text: string | undefined): string[] =>
     .map(w => w.trim())
     .filter(w => w !== '' && w !== '0')
 
+/** MOD-644: the note lines for a set of the redaction list: the earlier words the new list lacks, then one warning per word under 4 characters. */
+export function redactSetNotes(before: readonly string[], after: readonly string[]): string[] {
+  const kept = new Set(after.map(w => w.trim().toLowerCase()))
+  const dropped = before.filter(w => !kept.has(w.trim().toLowerCase()))
+  const out: string[] = []
+  if (dropped.length > 0)
+    out.push(`note: this replaced the whole list; ${dropped.length} of its ${before.length} earlier words left it: ${dropped.join(', ')}. Set the list again with them in it to keep them.`)
+  for (const w of after) {
+    const t = w.trim()
+    if (t.length < 4)
+      out.push(`note: "${t}" has fewer than 4 characters; the post and merge checks find a listed word inside longer words too, in any case, so it may hold ordinary text. A longer form, such as "${t}-", holds less.`)
+  }
+  return out
+}
+
 /** `owner/name` out of a remote URL (https, ssh or scp-like); undefined when it has no such tail. */
 export function ownerNameOf(origin: string): string | undefined {
   const m = /[:/]([^/:\s]+\/[^/:\s]+?)(?:\.git)?\/?$/.exec(origin.trim())

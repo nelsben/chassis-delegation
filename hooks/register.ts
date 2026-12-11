@@ -440,7 +440,7 @@ import { configPlan, fieldAnswer, manifestFields, rowsByField, viewFields, type 
 import { CONFIG_TABLE } from './lib/configtable'
 import { parseUserOptions, repoFileWith, repoProjectOf, resolveOptions, userFileWith, userOptionsPath, type Resolved } from './lib/configeff'
 import { askLine, parsePostMode, postModeLine, REDACT_EMPTY, survivingWord } from './lib/findings'
-import { dropLocalQuotes, gitConfigValue, parseRedactList, redact, type RedactRules } from './lib/redact'
+import { dropLocalQuotes, gitConfigValue, parseRedactList, redact, redactSetNotes, type RedactRules } from './lib/redact'
 import { allowOf, missingBlocks, missingBlockRefusal, noLocalRefusal, renderLocal, trackedRefusal, unreadableRefusal } from './lib/brieflocal'
 import { cardsOf, syncCardIndex, type CardIndex } from './lib/cardcache'
 import { capLine as capVerdictLine, listed, packSpawn, packVerdict, unpackSpawn } from './lib/verdicttext'
@@ -10265,6 +10265,7 @@ async function lineNow($: Host, field: string): Promise<string> {
 async function runConfig($: Host, rest: string): Promise<string> {
   const view = await configView($)
   const plan = configPlan(view, rest)
+  const before = parseRedactList(String(view.values.redact ?? ''))
   if ('text' in plan) return plan.text
   if ('repo' in plan) {
     const { field, value } = plan.repo
@@ -10301,7 +10302,7 @@ async function runConfig($: Host, rest: string): Promise<string> {
       }
     }
     await loadRepoConfig($, true)
-    return lineNow($, field)
+    return (await lineNow($, field)) + (await redactNotes($, field, before))
   }
   const { field, value, host, key } = plan.set
   if (key !== undefined) {
@@ -10309,7 +10310,7 @@ async function runConfig($: Host, rest: string): Promise<string> {
     try {
       const out = await $.config.set({ key, value: host })
       deny = out.deny
-      if (deny === undefined) return fieldAnswer(field, out.value ?? value, 'host')
+      if (deny === undefined) return fieldAnswer(field, out.value ?? value, 'host') + (await redactNotes($, field, before))
     } catch (err) {
       deny = err instanceof Error ? err.message : String(err)
     }
@@ -10319,7 +10320,15 @@ async function runConfig($: Host, rest: string): Promise<string> {
   const failed = await writeUserOption($, field, value)
   if (failed) return `${field} was not set: ${failed}`
   await loadRepoConfig($, true)
-  return lineNow($, field)
+  return (await lineNow($, field)) + (await redactNotes($, field, before))
+}
+
+/** MOD-644: after a successful set or reset of `redact`, the note lines (each on its own line, after the answer); other fields get none. */
+async function redactNotes($: Host, field: string, before: string[]): Promise<string> {
+  if (field !== 'redact') return ''
+  const now = await configView($)
+  const notes = redactSetNotes(before, parseRedactList(String(now.values.redact ?? '')))
+  return notes.map(n => `\n${n}`).join('')
 }
 
 /** `/delegation update`: bring the loaded copy of the mod to origin/main, migrate this repo's config, say what is left. */

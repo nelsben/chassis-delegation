@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Setting the redaction list says what it dropped.** `/delegation config redact <words>` replaces the whole list; the answer now names the earlier words that left it and warns on any word under 4 characters, since the post and merge checks find a listed word inside longer words too. How the list is matched is unchanged. (MOD-644)
+
 ## 0.9.90 — 2026-12-10
 
 ### Added
