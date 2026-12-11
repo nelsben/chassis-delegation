@@ -34,6 +34,19 @@ If you post to a public repo, set your redaction list before you upgrade: `/dele
 - No other file changes.
 - The validate and node gates are green.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 17 s · verify pass reused at merge
+- Gate node: pass · 3139 pass, 0 fail, 1689 skipped (engine tests: claude plugin test runs them) · 30 s · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - claude plugin validate on the worktree -> passed, with the pre-existing README marketplace warning
+  - node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs -> 3139 pass, 0 fail
+  - node bin/typecheck.mjs . -> exit 0
+  - could not run claude plugin test (not in this card's gate list)
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff. The version reads 0.9.90 in hooks/lib/version.ts, .claude-plugin/plugin.json and README.md; the CHANGELOG's Unreleased heading is now `## 0.9.90 — 2026-12-10`; docs/upgrading.md gains `### From 0.9.89 to 0.9.90` above the 0.9.88 to 0.9.89 section with the card's paragraph word for word. Gates validate and node (3139 pass). Reviewer 12 confirmed, 1 unverifiable (typecheck, not a card gate), 0 refuted. Hygiene scan clean.
