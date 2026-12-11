@@ -65,6 +65,19 @@ The rest of the design is yours. `hooks/lib/treeimport.ts` and the `treeImportDe
 - Every engine and node test named in the card passes with no edit, and the node, typecheck and engine suites are green
 - `hooks/register.ts` is at least 22,000 bytes smaller than 677,999 bytes, and no behaviour, wording, option or stored value changed
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-648/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 11 s · verify pass reused at merge
+- Gate node: pass · 3167 pass, 0 fail, 1692 skipped (engine tests: claude plugin test runs them) · 25 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.341 from .claude-plugin/types · 9 s · verify pass reused at merge
+- Gate test: pass · 2808 pass, 0 fail, Ran 2808 tests across 158 files. [291.33s] · 4.9 min · verify pass reused at merge
+- Test files changed: 1 (tests/node/mergeprepare.node.mjs); tests added: 3
+- Worker ran:
+  - ran `claude plugin validate .` right after the lib file first compiled -> passed.
+  - ran `claude plugin test .` once, in the foreground -> 2808 pass, 0 fail, 333 s; no timeouts, so no re-run.
+
 ## Review
 
 Brain review (Opus 5.5): a normalized diff of each moved function at da84781 against hooks/lib/mergeprepare.ts shows only the deps parameter, d.-prefixed calls, setMergeCtx/setMergeCheckArgvs for the three module writes, the union step reading through d.mergeCtx() then setting through d.setMergeCtx() (same assignment), d.cfg().redact for cfg.redact, and a local `d` in mergeTesting renamed `diff` to avoid the parameter clash; no wording or logic change. MergeConf exported from the lib and imported as a type; the one-line wrapper and mergePrepareDeps sit beside the earlier deps lines; the resets in runMerge are untouched; unused imports removed. register.ts 677,999 to 652,391 bytes. Reviewer: 11 confirmed, 2 misreported (a run time and a quoted path, wording only). Gates green (node 3167, engine 2808). Hygiene scan clean.
