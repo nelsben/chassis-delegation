@@ -128,3 +128,68 @@ describe('MOD-617: ENTRY_TOOL', () => {
     expect(ENTRY_TOOL.inputSchema.additionalProperties).toBe(false)
   })
 })
+
+describe('MOD-639: entry writing', () => {
+  const KINDS7 = [['decision', 'Decision'], ['discovery', 'Discovery'], ['design', 'Design'], ['question', 'Question'], ['scope-change', 'Scope change'], ['update', 'Update'], ['link', 'Link']]
+  test('each kind gives its first line', async () => {
+    const { entryText } = await lib()
+    for (const [kind, label] of KINDS7) expect(entryText({ kind, title: 't' }).split('\n')[0]).toBe(`${label} · t`)
+    expect(entryText({ kind: 'decision', title: 't' })).toBe('Decision · t')
+  })
+  test('every part comes in order and entriesOf reads it back', async () => {
+    const { entryText, entriesOf } = await lib()
+    const ans = URL(7)
+    const text = entryText({ kind: 'question', title: 'which?', answersUrl: ans, blocks: true, body: 'the body  \n\n', url: undefined })
+    expect(text).toBe(`Question · which?\n\nAnswers: ${ans}\nBlocks: yes\n\nthe body`)
+    const r = entriesOf(one([c(9, text, '2026-12-01T00:00:00Z')]))
+    expect(r.entries[0]).toMatchObject({ kind: 'question', title: 'which?', answers: ans, blocks: true })
+    const link = entryText({ kind: 'link', title: 'l', url: 'https://x.org/a', body: 'b' })
+    expect(link).toBe('Link · l\n\nhttps://x.org/a\n\nb')
+    const upd = entryText({ kind: 'update', title: 'u', body: 'b', decisions: [{ title: 'd1', url: 'u1' }, { title: 'd2', url: 'u2' }] })
+    expect(upd).toBe('Update · u\n\nb\n\nDecisions since the last update\n- d1 u1\n- d2 u2')
+    expect(entriesOf(one([c(9, upd, 'a')])).entries[0]).toMatchObject({ kind: 'update', title: 'u' })
+  })
+  test('an update with no decisions has no decisions line', async () => {
+    const { entryText } = await lib()
+    expect(entryText({ kind: 'update', title: 'u', body: 'b', decisions: [] })).not.toContain('Decisions since the last update')
+  })
+  test('keptText without answers has two non-empty lines', async () => {
+    const { keptText, KEPT_KINDS } = await lib()
+    const t = keptText({ kind: 'design', title: 'd', file: '.delegation/entries/5/x.md' })
+    expect(t.split('\n').filter(l => l !== '')).toEqual(['Design · d', 'Kept in a local file: .delegation/entries/5/x.md'])
+    expect(keptText({ kind: 'design', title: 'd', answersUrl: 'A', file: 'f' }).split('\n')).toEqual(['Design · d', '', 'Answers: A', 'Kept in a local file: f'])
+    expect(KEPT_KINDS).toEqual(['design', 'discovery'])
+  })
+  test('each refusal of entryWriteOf', async () => {
+    const { entryWriteOf } = await lib()
+    const ok = { issue: 5, kind: 'decision', title: 't' }
+    const err = (o) => entryWriteOf({ ...ok, ...o }).error
+    expect(entryWriteOf(ok)).toEqual({ issue: 5, kind: 'decision', title: 't', dryRun: false })
+    expect(err({ kind: 'x' })).toBe('entry: kind must be one of decision, discovery, design, question, scope-change, update, link')
+    expect(err({ issue: 0 })).toBe('entry: the issue must be a whole number, 1 or more')
+    for (const title of [undefined, 3, '  ', 'a'.repeat(121), 'a\nb', 'a\u007fb']) expect(err({ title })).toBe('entry: the title must be one line of 1 to 120 characters')
+    expect(entryWriteOf({ ...ok, title: '  pad  ' }).title).toBe('pad')
+    for (const body of [3, 'a'.repeat(60001)]) expect(err({ body })).toBe('entry: the body must be text of at most 60,000 characters')
+    expect(err({ blocks: 'yes' })).toBe('entry: blocks must be true or false')
+    expect(err({ blocks: true })).toBe('entry: blocks is for a question only')
+    expect(entryWriteOf({ ...ok, kind: 'question', blocks: true }).blocks).toBe(true)
+    expect(err({ kind: 'link' })).toBe('entry: a link needs a url that starts with http:// or https://')
+    expect(err({ kind: 'link', url: 'ftp://x' })).toBe('entry: a link needs a url that starts with http:// or https://')
+    expect(err({ url: 'https://x' })).toBe('entry: url is for a link only')
+    for (const answers of [5, '', 'ab', '1'.repeat(21)]) expect(err({ answers })).toBe('entry: answers must be a comment id from entry list')
+    expect(err({ dryRun: 'no' })).toBe('entry: dryRun must be true or false')
+  })
+  test('the two reserved decision titles', async () => {
+    const { entryWriteOf } = await lib()
+    const reserved = 'entry: that first line is written only when the owner approves a plan: /delegation plan approve'
+    expect(entryWriteOf({ issue: 5, kind: 'decision', title: 'Approved by the owner on 2026-12-10' }).error).toBe(reserved)
+    expect(entryWriteOf({ issue: 5, kind: 'decision', title: 'scope change approved by the owner' }).error).toBe(reserved)
+    expect(entryWriteOf({ issue: 5, kind: 'decision', title: 'approved by the team' }).error).toBeUndefined()
+    expect(entryWriteOf({ issue: 5, kind: 'question', title: 'approved by the owner' }).error).toBeUndefined()
+  })
+  test('the tool kind enum is the seven', async () => {
+    const { ENTRY_TOOL } = await lib()
+    expect(ENTRY_TOOL.inputSchema.properties.kind.enum).toEqual(['decision', 'discovery', 'design', 'question', 'scope-change', 'update', 'link'])
+    expect(Object.keys(ENTRY_TOOL.inputSchema.properties)).toEqual(['issue', 'list', 'draft', 'kind', 'title', 'body', 'answers', 'blocks', 'url', 'dryRun'])
+  })
+})

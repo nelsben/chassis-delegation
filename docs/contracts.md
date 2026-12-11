@@ -314,7 +314,7 @@ before you accept. A report declaring `gate=fail` is never accepted: its row rea
 `next=` resumes the worker. A stored record or ledger line may say `verified`, which reads as `consistent`: in a script
 parsing rows, `verdict=` or `.delegation/ledger.jsonl`, accept both words.
 
-`<root>/.delegation/brains.json` holds one record per session that acted as brain in the repo (session id, the action, and the time): the mod reads it to warn another brain, and never refuses on it. `<root>/.delegation/focus.json` holds one entry per session that took an epic as its focus (the epic's number, its title and a time); it is local and never pushed.
+`<root>/.delegation/brains.json` holds one record per session that acted as brain in the repo (session id, the action, and the time): the mod reads it to warn another brain, and never refuses on it. `<root>/.delegation/focus.json` holds one entry per session that took an epic as its focus (the epic's number, its title and a time); it is local and never pushed. `<root>/.delegation/entries/<issue>/` holds the designs and discoveries kept from a repo that is not private; it is local and never pushed.
 
 The verdict may carry `note: <n> live process(es) name the worktree: …` when the process table still names the worktree at hand-back (MOD-317): it is a note, not a claim, and the verdict itself is unchanged.
 
@@ -395,7 +395,7 @@ The mod's own gh writes pass its allowlist as exact shapes, each bound to the se
 - `gh issue comment <1-9 digits> --repo <landRepo> --body-file <file under .delegation/status/>` (MOD-200: the started and verdict comments).
 - `gh issue close <1-9 digits> --repo <landRepo> --comment <text not starting with ->` (MOD-200: merge finish and `land --supersedes`).
 
-The two MOD-200 shapes also pass while `/delegation merge` runs, beside the one read-only `gh issue view`; every other gh is still refused then. There is no `gh issue edit` shape, and the Project is never written beyond the item-add. A second read-only view, `gh issue view <1-9 digits> --repo <landRepo> --json number,state,comments` (MOD-617: the entry tool), passes outside `/delegation merge` only.
+The two MOD-200 shapes also pass while `/delegation merge` runs, beside the one read-only `gh issue view`; every other gh is still refused then. There is no `gh issue edit` shape, and the Project is never written beyond the item-add. A second read-only view, `gh issue view <1-9 digits> --repo <landRepo> --json number,state,comments` (MOD-617: the entry tool), passes outside `/delegation merge` only. The entry tool posts an entry through the MOD-200 comment shape, its body under `.delegation/status/` (MOD-639).
 
 ### repo=here: the main checkout
 

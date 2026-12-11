@@ -859,6 +859,16 @@ describe('MOD-624: recordOutcome', () => {
     expect(await sect($)).not.toContain('- lead:')
   })
 
+  test('a writing entry call settles the raise as followed; a dry run does not', async ($, on) => {
+    const w = setup(on)
+    await raise($)
+    await $.turn.start({ text: '', turnId: 't2' } as never)
+    await $.tool.call({ tool: TOOL('entry'), issue: 12, kind: 'decision', title: 'x', dryRun: true } as never)
+    expect(outcomes(w, 'recordOutcome')).toHaveLength(0)
+    await $.tool.call({ tool: TOOL('entry'), issue: 12, kind: 'decision', title: 'x' } as never)
+    expect(outcomes(w, 'recordOutcome')).toMatchObject([{ followed: true, rid: raised(w, 'recordOutcome')[0]?.rid }])
+  })
+
   test('the next turn calls nothing: followed false, and the turn after has no line', async ($, on) => {
     const w = setup(on)
     await raise($)
