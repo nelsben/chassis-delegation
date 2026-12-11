@@ -561,7 +561,7 @@ describe('MOD-636: nothing is filed on a public repo while the redaction list is
   })
 
   test('a private repo files as today', async ($, on) => {
-    const w = setup(on, async (argv: string[]) => (argv[0] === 'gh' ? { exitCode: 0, stdout: argv[2] === 'create' ? `${URL42}\n` : '' } : undefined))
+    const w = setup(on, async (argv: string[]) => (argv[0] === 'gh' && argv[1] !== 'repo' ? { exitCode: 0, stdout: argv[2] === 'create' ? `${URL42}\n` : '' } : undefined))
     await $.session.start(sessionStart)
     expect(text(await tool($, { type: 'bug', title: 'T', confirm: true }))).toContain('filed #42')
     expect(creates(w)).toHaveLength(1)
