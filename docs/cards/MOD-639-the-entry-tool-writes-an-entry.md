@@ -131,6 +131,19 @@ Change only these assertions, and say so in the hand-back:
 
 - see the body
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-639/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 23 s
+- Gate node: pass · 3121 pass, 0 fail, 1671 skipped (engine tests: claude plugin test runs them) · 35 s
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 22 s
+- Gate test: pass · 2787 pass, 0 fail, Ran 2787 tests across 158 files. [262.19s] · 7.9 min
+- Test files changed: 4 (tests/entry.test.ts, tests/node/entries.node.mjs, tests/node/reminders.node.mjs, tests/reminders.test.ts); tests added: 17
+- Worker ran:
+  - the 9 new `tests/entry.test.ts` cases and the reminders cases in the full engine suite -> all pass
+  - the `reminders.test.ts` case calls `entry` with `dryRun: true` first (no outcome row), then without it (`followed: true`) -> passes
+
 ## Review
 
 Brain review (Opus 5.5): read the whole source diff. entryWriteOf runs the card's checks in order with no I/O; entryWith routes list, draft and write as decided and keeps the draft path. entryRecord reads visibility through repoVisibility, refuses with postRefusal, reads entries only for an update or answers, keeps design/discovery in a local file on a repo that is not private, redacts the posted text, refuses on a surviving word, returns a dry run before any write, writes the body under .delegation/status/ and runs the allowlisted gh issue comment. recordOutcome and the lead lines settle on a writing entry call. Reviewer 13 confirmed, 1 unverifiable (the red run order), 0 refuted. Hygiene scan clean.
