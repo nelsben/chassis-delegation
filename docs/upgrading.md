@@ -11,6 +11,10 @@
 5. **Read your step** below for what to do.
 6. **From this version on, the mod reads your step to the session.** The first prompt after a repo's session loads a newer version, the brain is shown the step for each version since the one that repo last ran (the newest twelve), and tells you what is owed. The last version a repo ran is kept in `.delegation/seen-version`.
 
+### From 0.9.89 to 0.9.90
+
+If you post to a public repo, set your redaction list before you upgrade: `/delegation config redact <words>`, the product, customer, employer and repo names you must never publish. With an empty list the mod refuses to file an issue, comment on one or close one there. The merge tool also prints no push lines there until the list is set. Tree import now files an epic or feature of a version 2 plan file only once you approve it (`/delegation plan approve <file>`), and work only under an approved one; a version 1 file files as before.
+
 ### From 0.9.88 to 0.9.89
 
 The `land_plan` tool is gone. To file a feature with its tasks, write a plan file under `.delegation/plans/` and run tree import on it. Issues it filed before are untouched. Nothing else to set: the planning routine stays off unless a repo file's `early` list names `planRoutine`.
