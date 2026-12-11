@@ -523,3 +523,30 @@ describe('MOD-98: /delegation config shows a refused gate (#160)', () => {
     expect(configShow(view(), 'gateMap')).not.toContain('refused')
   })
 })
+
+describe('MOD-644: setting the redaction list says what it dropped and warns on short words', () => {
+  const DROPPED = 'note: this replaced the whole list; 2 of its 3 earlier words left it: beta, gamma corp. Set the list again with them in it to keep them.'
+
+  test('a set over an earlier list names the dropped words after the usual answer', async ($, on) => {
+    bare(on)
+    await $.session.start(sessionStart)
+    expect(await say($, 'redact acme, beta, gamma corp')).toBe('redact = acme, beta, gamma corp (yours)')
+    expect(await say($, 'redact ACME, delta')).toBe(`redact = ACME, delta (yours)\n${DROPPED}`)
+  })
+
+  test('a word under 4 characters gets the short note', async ($, on) => {
+    bare(on)
+    await $.session.start(sessionStart)
+    expect(await say($, 'redact acme, imp')).toBe(
+      'redact = acme, imp (yours)\nnote: "imp" has fewer than 4 characters; the post and merge checks find a listed word inside longer words too, in any case, so it may hold ordinary text. A longer form, such as "imp-", holds less.',
+    )
+  })
+
+  test('redact default over a list gets the dropped note', async ($, on) => {
+    bare(on)
+    await $.session.start(sessionStart)
+    await say($, 'redact acme, beta')
+    const out = await say($, 'redact default')
+    expect(out).toContain('\nnote: this replaced the whole list; 2 of its 2 earlier words left it: acme, beta. Set the list again with them in it to keep them.')
+  })
+})
