@@ -42,6 +42,16 @@ Nothing to do. The merge prepare, the merge finish and the verify run moved out 
 - No other file changes.
 - The validate and node gates are green.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 4 s · verify pass reused at merge
+- Gate node: pass · 3183 pass, 0 fail, 1692 skipped (engine tests: claude plugin test runs them) · 11 s · verify pass reused at merge
+- Test files changed: none
+- Worker ran:
+  - could not run claude plugin test (not in the gate list for this card; validate and node were the required gates)
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff. The version reads 0.9.92 in hooks/lib/version.ts, .claude-plugin/plugin.json and README.md; CHANGELOG.md gains `## 0.9.92 — 2026-12-11` / `### Changed` with the card's bullet word for word, above the 0.9.91 section; docs/upgrading.md gains `### From 0.9.91 to 0.9.92` above the 0.9.90 to 0.9.91 section with the card's paragraph word for word. Gates validate and node (3183 pass). Reviewer 8 confirmed, 1 unverifiable (a typecheck run not in the gate record), 0 refuted. Hygiene scan clean.
