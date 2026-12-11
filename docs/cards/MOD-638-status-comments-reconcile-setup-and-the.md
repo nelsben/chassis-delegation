@@ -99,6 +99,18 @@ If an assertion of another kind fails, say which and why in the hand-back. `test
 
 - see the body
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-638/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 17 s · verify pass reused at merge
+- Gate node: pass · 3116 pass, 0 fail, 1669 skipped (engine tests: claude plugin test runs them) · 33 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 13 s · verify pass reused at merge
+- Gate test: pass · 2785 pass, 0 fail, Ran 2785 tests across 158 files. [275.43s] · 7.6 min · verify pass reused at merge
+- Test files changed: 5 (tests/compaction.test.ts, tests/node/setuptarget.node.mjs, tests/reconcile.test.ts, tests/setup.test.ts, tests/verdicttool.test.ts); tests added: 10
+- Worker ran:
+  - no assertion of another kind failed, so no existing expected output line was changed.
+
 ## Review
 
 Brain review (Opus 5.5): read the whole source and docs diff. postBlocked and setupTargetView record the refusal in postFault (cleared on a private read for the same repo, no extra read in setup). Status comments check postBlocked before the status file is touched and say so once per repo. Reconcile refuses only on --confirm, and a dry run makes no visibility read. Setup puts the advice line after the target line, and the state section adds the fault only while the list is empty and for landRepo. Reviewer 10 confirmed, 1 misreported (the report under-counts the reconcile test handlers changed; all fall through, as the card allows), 1 unverifiable (run order; the verifier's engine run covers the final tree). Nit, not held: the helper is spelled notepostFault. Hygiene scan clean.
