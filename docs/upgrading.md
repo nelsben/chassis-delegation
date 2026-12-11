@@ -11,6 +11,10 @@
 5. **Read your step** below for what to do.
 6. **From this version on, the mod reads your step to the session.** The first prompt after a repo's session loads a newer version, the brain is shown the step for each version since the one that repo last ran (the newest twelve), and tells you what is owed. The last version a repo ran is kept in `.delegation/seen-version`.
 
+### From 0.9.91 to 0.9.92
+
+Nothing to do. The merge prepare, the merge finish and the verify run moved out of the hooks module into files of their own, with no change in behaviour.
+
 ### From 0.9.90 to 0.9.91
 
 Nothing to do. `/delegation config redact <words>` still replaces the whole list; its answer now names any earlier words the new list dropped, so you can set the list again with them in it, and warns on a word under 4 characters, since the post and merge checks find a listed word inside longer words too.

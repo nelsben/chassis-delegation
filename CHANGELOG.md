@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.92 — 2026-12-11
+
+### Changed
+
+- **The merge and verify code moved out of the hooks module.** The merge prepare, the merge finish and the verify run now live in files of their own under `hooks/lib`, with no change in behaviour. (MOD-648, MOD-649, MOD-650)
+
 ## 0.9.91 — 2026-12-11
 
 ### Changed
