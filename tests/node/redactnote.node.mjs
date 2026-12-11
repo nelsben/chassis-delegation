@@ -21,16 +21,16 @@ describe('MOD-644: redactSetNotes', () => {
   })
   test('a three-character word gives the short note', async () => {
     const { redactSetNotes } = await R()
-    expect(redactSetNotes([], ['acme', 'imp'])).toEqual([
-      'note: "imp" has fewer than 4 characters; the post and merge checks find a listed word inside longer words too, in any case, so it may hold ordinary text. A longer form, such as "imp-", holds less.',
+    expect(redactSetNotes([], ['acme', 'abc'])).toEqual([
+      'note: "abc" has fewer than 4 characters; the post and merge checks find a listed word inside longer words too, in any case, so it may hold ordinary text. A longer form, such as "abc-", holds less.',
     ])
   })
   test('both together give the dropped note first', async () => {
     const { redactSetNotes } = await R()
-    const out = redactSetNotes(['acme'], ['imp', 'ab'])
+    const out = redactSetNotes(['acme'], ['abc', 'ab'])
     expect(out.length).toBe(3)
     expect(out[0].startsWith('note: this replaced the whole list; 1 of its 1 earlier words left it: acme.')).toBe(true)
-    expect(out[1]).toContain('"imp"')
+    expect(out[1]).toContain('"abc"')
     expect(out[2]).toContain('"ab"')
   })
 })
