@@ -11,6 +11,10 @@
 5. **Read your step** below for what to do.
 6. **From this version on, the mod reads your step to the session.** The first prompt after a repo's session loads a newer version, the brain is shown the step for each version since the one that repo last ran (the newest twelve), and tells you what is owed. The last version a repo ran is kept in `.delegation/seen-version`.
 
+### From 0.9.90 to 0.9.91
+
+Nothing to do. `/delegation config redact <words>` still replaces the whole list; its answer now names any earlier words the new list dropped, so you can set the list again with them in it, and warns on a word under 4 characters, since the post and merge checks find a listed word inside longer words too.
+
 ### From 0.9.89 to 0.9.90
 
 If you post to a public repo, set your redaction list before you upgrade: `/delegation config redact <words>`, the product, customer, employer and repo names you must never publish. With an empty list the mod refuses to file an issue, comment on one or close one there. The merge tool also prints no push lines there until the list is set. Tree import now files an epic or feature of a version 2 plan file only once you approve it (`/delegation plan approve <file>`), and work only under an approved one; a version 1 file files as before.
