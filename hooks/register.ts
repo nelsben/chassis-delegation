@@ -31,7 +31,7 @@ import { bashCommits, bashWrites, inTempFolder, emptyBrain, brainCompacted, brai
 import { paneTree, type PaneTable } from './lib/pane'
 import { attempts as attemptsOf, dashboardText, isActive, liveView, pickScheme, SAMPLE_LIVE_MS, sampleEvery, sampleMoved, sessionRecords, spendSeries, workersUsd as workersUsdOf, type LiveView, type SpendPoint } from './lib/live'
 import { metricsFromRecords } from './lib/metrics'
-import { checkArgv, isSha, LOCK_REASON, refusedLine, type AllowConfig, type MergeCtx } from './lib/allow'
+import { checkArgv, isSha, refusedLine, type AllowConfig, type MergeCtx } from './lib/allow'
 import {
   attemptsFor,
   budgetCount,
@@ -43,8 +43,6 @@ import {
   newerSpawn,
   nextAttempt,
   patchRecord,
-  priorRedHashes,
-  roundBase,
   acceptRow,
   landVia,
   ledgerHas,
@@ -53,7 +51,6 @@ import {
   lateText,
   retireDue,
   retirePatch,
-  parsePatchIdLine,
   cardReadsMerged,
   taskLabel,
   type AttemptRecord,
@@ -74,22 +71,12 @@ import {
 } from './lib/attempts'
 import { briefDrift, briefNames, briefRewrittenLine, briefStaleRefusal, type BriefDrift } from './lib/crossbrief'
 import {
-  amendNeedsApproval,
   applyGrant,
-  grantedPaths,
-  amendScopePaths,
-  scopeAmendHeld,
-  parentScopeOf,
-  amendScopeInsideForbid,
-  amendInsideForbidLine,
   scopeForbidClashes,
   scopeForbidClashLine,
   appendAmends,
   briefHash,
   budgetWarning,
-  effectiveList,
-  parseAmends,
-  type Amend,
   extractAmendBlocks,
   extractReport,
   findBriefPath,
@@ -157,9 +144,10 @@ import { postCore as postCoreIn, type PostDeps } from './lib/postfindings'
 import { reconcileWith as reconcileWithIn, type ReconcileDeps } from './lib/reconcilerun'
 import { landWith as landWithIn, type LandDeps } from './lib/landrun'
 import { treeImportWith as treeImportWithIn, type TreeImportDeps } from './lib/treeimport'
+import { runVerify as runVerifyIn, type VerifyResult, type VerifyRunDeps } from './lib/verifyrun'
 import { mergeFinish as mergeFinishIn, type MergeFinishDeps } from './lib/mergefinish'
 import { mergePrepare as mergePrepareIn, type MergeConf, type MergePrepareDeps } from './lib/mergeprepare'
-import { retireProbe as retireProbeIn, PATCH_ARGS, type RetireDeps } from './lib/retireprobe'
+import { retireProbe as retireProbeIn, type RetireDeps } from './lib/retireprobe'
 import { ingestRefusal, noteFindings, noteFindingsName, notesPromptRow } from './lib/notes'
 import { clearedTurnMark, outcomeRow, raisedRow, reminderRid, reminderTurn, settle, waitFor, type OutcomeEvent, type WaitingRaise, type TurnMark } from './lib/reminders'
 import { advisorUse, advisorPart, workerTranscriptPath, type AdvisorUse } from './lib/advisor'
@@ -223,7 +211,7 @@ import {
   type DispatchArgs,
   type SpawnCall,
 } from './lib/dispatch'
-import { EMPTY_GATE_KEY, engineLockDecision, gateTemplatesOf, isEngineGate, readEngineLock, resolveGateRuns, runsEngineSuite, waitedLine, withTrailingLine, type EngineLock } from './lib/gates'
+import { EMPTY_GATE_KEY, engineLockDecision, gateTemplatesOf, readEngineLock, runsEngineSuite, waitedLine, withTrailingLine, type EngineLock } from './lib/gates'
 import { ghWrites } from './lib/ghguard'
 import { gitWrites, guardDeny, joinDir, mergeTargets, parseGuardBranches, taskOfBranch } from './lib/gitguard'
 import { handbackAdvisor, handbackChoices, handbackMessages, handbackTested, handbackTried, hostStopOf, silentEnd, workerSaid } from './lib/handback'
@@ -249,15 +237,15 @@ import { CARD_TOOL, fixesOf, spikeLinkOf, doneStatementCount, doneWhenOf, forbid
 import { readRepoView, type RepoViewCache } from './lib/repoview'
 import { postRefusal, type PostVisibility } from './lib/postrule'
 import { PATH_TOOLS, ROOT_MARKERS, SHADOWS, labelNames, treeLines as setupTreeLines, treeText as setupTreeText, untypedIssues, type TreeProbe, allRequiredHold, configLines, detectGate, foundOf, gateMapFirst, proposedSpend, handoverText, BRAIN_HANDOVER, scaffoldConfig, setupChecks, setupText, wouldSet, rulesResult, RULES_LOOSE_REFUSED, type SetupProbe } from './lib/setup'
-import { artefactsCheck, bashReadOnly, chargeDelta, commandNamesRoot, deltaPaths, defaultScratch, normalizePath, expandTilde, globList, globRoot, isAbsolute, isNotWorkTree, noRepoVerdict, outdirOf, outsideCheck, outsideRoots, reportArtefacts, reportFiles, reportMetrics, scopeCheck, workTreeArgv, type ArtefactStat, type DeltaWindow, type WriteEvent } from './lib/norepo'
-import { ceilingMs, gateIdOf, gateOutput, gateProgressText, pastCeilingWith, spawnExitCode, shapeOldGates, GATES_SWEEP_BYTES, GATES_SWEEP_EXAMINE, GATES_SWEEP_REWRITE, gateDeadlineEnv, outputTail, GATE_TAIL_LINES as GATE_KEEP_LINES, type GateNote, type GateProgress } from './lib/gaterun'
+import { bashReadOnly, chargeDelta, commandNamesRoot, deltaPaths, defaultScratch, normalizePath, expandTilde, isAbsolute, isNotWorkTree, outdirOf, reportFiles, workTreeArgv, type DeltaWindow, type WriteEvent } from './lib/norepo'
+import { ceilingMs, gateOutput, gateProgressText, pastCeilingWith, spawnExitCode, shapeOldGates, GATES_SWEEP_BYTES, GATES_SWEEP_EXAMINE, GATES_SWEEP_REWRITE, gateDeadlineEnv, outputTail, GATE_TAIL_LINES as GATE_KEEP_LINES, type GateNote, type GateProgress } from './lib/gaterun'
 import { landedSha, predatesSpawn, mergedVerdict, noVerifierRunning, reopensAfterNoReport, reopensAfterPauseCap, noSuchAttempt, parseVerdictTool, rowRaceOpen, SLEEP_UNAVAILABLE, stillVerifying, VERDICT_TOOL, verdictFailLine, verdictRule, pollStep } from './lib/verdicttool'
 import { headMove, rebasedText, unverifiedWorkLine, type HeadMove } from './lib/rebase'
 import { BUILTIN_GLYPHS, modelGlyph, withGlyph } from './lib/glyph'
 import { PRESSURE_BYTES, PRESSURE_TEXT_MS, SizeEstimate, TARGET_BYTES, WATCH_SCAN_MS, awaitingTasks, entryBytes, isPruneRecord, prunedLine, refusedRow, refusedWritesLine, retentionPlan, scanDue, slimSpawns, storeBytes, storeLine, type PruneRecord, type StoreEntry } from './lib/retention'
 import { BY_TASK_FAMILIES, migratedLine, migrationPlan, scopedId, trimRepo, type MigrationPlan } from './lib/taskkeys'
 import { runCardBody as runCardBodyIn, planHoldLine, type CardDeps } from './lib/cardrun'
-import { appendRow, sha256Hex, homeDir, homeOf, debug, logDebug, storeGet, hhmm, readText, exists, now, okOut, isEnoent } from './lib/hosthelp'
+import { appendRow, homeDir, homeOf, debug, logDebug, storeGet, hhmm, readText, exists, now, okOut, isEnoent } from './lib/hosthelp'
 import { finalizeReview as finalizeReviewIn, type FinalizeDeps } from './lib/finalizereview'
 import { runVerifyDispatch as runVerifyDispatchIn, type VerifyDeps } from './lib/verifydispatch'
 import { DEFAULT_BUDGET, HOUR_MS, K, MIN_MS, OWED_KINDS, PATH_PROP, PLUGIN, WORK_PANE } from './lib/regconst'
@@ -267,7 +255,6 @@ import { ACCEPT_ID, cardEnded, closeFromLedger, commitLine, splitIdsReason, wait
 import { fallbackLog, fallbackTail, fieldsOfRow, gateClaimsOfRow, isSpawnRow, latestSpawnRow, ledgerAttemptFloor, ledgerJudgedLine, parseLedger, reviewRowOf, spawnRow, verdictAfter, verdictAtOf, withTail, type LedgerRow, type RowQuery, type SpawnRow } from './lib/storeloss'
 import { closesTask, handedBackRow, plainTaskOf, postsRows, runningSection, startedRow, type RunningWorker, type StartKind } from './lib/rows'
 import { deliveryFor, parseVerbosity, quietLine, reviewLine, shortNext, type Rendered } from './lib/quiet'
-import { liveInWorktree, liveProcessLine } from './lib/liveproc'
 import { DEFAULT_CARD_DIR, gateMapFor, ignoreWithCards, isGitRef, mergeChecksFor, mergeConfig, parseRepoConfig, platformOf, REPO_CONFIG_FILE, resolveIssueRepo, type GatePlatform, type RepoConfig, type ReviewMode, type ReviewSpawnMode } from './lib/repoconfig'
 import { isRepoPath, normRepoPath, withRepoName } from './lib/paths'
 import { resolveRepo, loadTarget, reviewOptsFor, reviewNote, targetCardsDir, repoLine, oneOffGates } from './lib/targets'
@@ -323,11 +310,6 @@ import {
 import {
   advise,
   firstFailedClaim,
-  amendApprovalLine,
-  amendHeldLine,
-  amendedLine,
-  amendMalformedLine,
-  amendPendingLine,
   branchDelta,
   budgetDenyMessage,
   contextBlock,
@@ -355,10 +337,10 @@ import {
   type Verdict,
   type WorkPresent,
 } from './lib/verify'
-import { briefHasEngineGate, engineLanesLine, isLoaded, loadedWords, NPROC_ARGV, parseProcLoad, parseSysctlLoad, PROC_LOADAVG, SYSCTL_LOAD_ARGV, type LoadReading } from './lib/load'
+import { briefHasEngineGate, engineLanesLine } from './lib/load'
 import { listRoot, tmpDirOf, outsideFor, dropOutsideFile, recordOutside, type OutsideDeps } from './lib/outside'
 import { isGateRun, newStepRecord, outsideTargets, seenOf, stepAfter, stepOf, type StepRecord } from './lib/steps'
-import { BASE_REFS, briefContract, newestBase, briefWantsRed, isMalformedReport, porcelainPaths, STATUS_ARGS, verifyCardless, verifyNative, type RedEvidence } from './lib/verify-native'
+import { briefContract, briefWantsRed, isMalformedReport, porcelainPaths, STATUS_ARGS, verifyCardless } from './lib/verify-native'
 import { aliasLines, driftMessage, newAgentTypes, nextSighting, parseSighting } from './lib/watch'
 import { MOD_VERSION } from './lib/version'
 import { startedComment, statusFailure, statusFile, verdictComment } from './lib/status'
@@ -3501,22 +3483,6 @@ function landingTarget($: Host, root: string, other: boolean): Promise<{ ref: st
   return made
 }
 
-const PATCH_MAX = 2_000_000
-
-/** MOD-534: the stable patch id of one commit, or undefined (one debug line) when the patch or `git patch-id --stable` gives no answer: it never changes a verdict. */
-async function patchIdOf($: Host, repo: string, sha: string): Promise<string | undefined> {
-  try {
-    const patch = await run($, ['git', '-C', repo, 'log', '-1', '--no-merges', ...PATCH_ARGS, sha, '--'], { cwd: repo, timeoutMs: 10000 })
-    if (!patch.ok || patch.exitCode !== 0 || patch.stdout.trim() === '' || patch.stdout.length > PATCH_MAX) return void debug($, `patch id of ${sha}: no patch read (${patch.ok ? `exit ${patch.exitCode}, ${patch.stdout.length} chars` : patch.why})`)
-    const id = await run($, ['git', '-C', repo, 'patch-id', '--stable'], { cwd: repo, stdin: patch.stdout, timeoutMs: 10000 })
-    const got = id.ok && id.exitCode === 0 ? parsePatchIdLine(id.stdout.split('\n')[0] ?? '') : undefined
-    return got?.patchId ?? void debug($, `patch id of ${sha}: patch-id gave no id (${id.ok ? `exit ${id.exitCode}` : id.why})`)
-  } catch (err) {
-    debug($, `patch id of ${sha}: ${String(err)}`)
-    return undefined
-  }
-}
-
 /** MOD-608: the landed-work check lives in hooks/lib/retireprobe.ts; what read-only git calls say of a task's last attempt (undefined fields: could not say). */
 async function retireProbe($: Host, task: string, sha: string | undefined, repo?: string, cardOnly = false, baseSha?: string, at?: number, patchId?: string, verdictAt?: number): Promise<{ ancestor?: boolean; picked?: boolean; card?: string; landedSha?: string; root: string; on?: string }> {
   return retireProbeIn($, retireDeps($), task, sha, repo, cardOnly, baseSha, at, patchId, verdictAt)
@@ -5576,21 +5542,9 @@ async function noteAgentTypes($: Host, names: readonly string[]) {
 }
 
 // ---- verify + verdict (5A: native) ---------------------------------------------------
-type VerifyResult = { verdict: Verdict; lines: string[]; patchId?: string; live?: string; noRepo?: boolean; red?: string; redHash?: string; redHeld?: true; metrics?: Record<string, string>; gateTree?: Record<string, string>; gates?: GateNote[] }
-
-/** The red evidence at `path` (GH-20), read through `$.fs` as bytes: its size, its text, its sha-256. */
-async function readRed($: Host, path: string): Promise<RedEvidence> {
-  let base64: string
-  try {
-    base64 = (await $.fs.read(path, { as: 'bytes' })).base64
-  } catch (err) {
-    return (await exists($, path)) ? { exists: true, error: String(err) } : { exists: false }
-  }
-  const bin = atob(base64)
-  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0))
-  const hash = await sha256Hex(bytes)
-  return { exists: true, bytes: bytes.length, text: new TextDecoder().decode(bytes), ...(hash !== undefined ? { hash } : {}) }
-}
+// MOD-650: the helpers hooks/lib/verifyrun.ts calls, bound to the engine interface for each call; `cfg` is read when called, never copied
+const verifyRunDeps = ($: Host): VerifyRunDeps => ({ run: (argv, init) => run($, argv, init), allowCfg, adoptRepo: (task, header) => adoptRepo($, task, header), appendLedger: row => appendLedger($, row), bothLines: agentId => bothLines($, agentId), gateTimeoutMs, inFlightHere: (root, except) => inFlightHere($, root, except), laneOf, loadAttempts: ref => loadAttempts($, ref), loadRepoConfig: () => loadRepoConfig($), outsideDeps: () => outsideDeps($), sessionIdOf: () => sessionIdOf($), spawnGate: (argv, init) => spawnGate($, argv, init), takeEngineTurn: (label, progressKey) => takeEngineTurn($, label, progressKey), unlockWorktree: (repo, worktree) => unlockWorktree($, repo, worktree), workerRepo: (spawn, headerRepo, root) => workerRepo($, spawn, headerRepo, root), dropGateTail: key => void gateTails.delete(key), addGateTail: (key, lines) => setBounded(gateTails, key, [...(gateTails.get(key) ?? []), ...lines], MAP_CAPS.gateTails), cfg: () => cfg })
+const runVerify = ($: Host, spawn: SpawnRecord, block: string, text: string): Promise<VerifyResult> => runVerifyIn($, verifyRunDeps($), spawn, block, text)
 
 /** The worker's own worktree: the header's repo=, else the spawn's cwd, else the sibling worktree, else the root. */
 async function workerRepo($: Host, spawn: Pick<SpawnRecord, 'cwd' | 'task' | 'replay'>, headerRepo: string | undefined, root: string): Promise<string> {
@@ -5856,61 +5810,10 @@ const retireDeps = ($: Host): RetireDeps => ({ run: (argv, init) => run($, argv,
 // MOD-610: the helpers hooks/lib/verifydispatch.ts calls, bound to this call's engine interface; `cfg` is read when called, never copied
 const verifyDeps = ($: Host): VerifyDeps => ({ run: (argv, init) => run($, argv, init), loadRepoConfig: () => loadRepoConfig($), locateTask: (id, repoArg, root, replay) => locateTask($, id, repoArg, root, replay), existingBrief: (root, fileName) => existingBrief($, root, fileName), adoptRepo: (task, header) => adoptRepo($, task, header), registerTaskRepo, workerRepo: (spawn, headerRepo, root) => workerRepo($, spawn, headerRepo, root), loadAttempts: r => loadAttempts($, r), saveAttempts: (r, x) => saveAttempts($, r, x), agentList: () => agentList($), gitReportFor: o => gitReportFor($, o), ownerFields: repo => ownerFields($, repo), finalize: (spawn, text) => finalize($, spawn, text), storedSpawnByAgent: a => storedSpawnByAgent($, a), dropSpawnCache: id => void spawnCache.delete(id), attemptKey: s => attemptKey($, s), storeSet: (k, v) => storeSet($, k, v), cfg: () => cfg })
 
-/** What is at an artefact path: missing, or its size (a folder: its entry count). */
-async function statArtefact($: Host, path: string): Promise<ArtefactStat> {
-  try {
-    const st = await $.fs.stat(path)
-    if (st.kind === 'dir') return { exists: true, size: (await $.fs.list(path)).length, isDir: true }
-    return { exists: true, size: st.size }
-  } catch (err) {
-    return isEnoent(err) ? { exists: false } : { exists: false, error: String(err).slice(0, 160) }
-  }
-}
-
-/** MOD-152: lock the worker's worktree for the verify; true only when this call's lock took. A failure is debug, never a stop. */
-async function lockWorktree($: Host, repo: string, worktree: string): Promise<boolean> {
-  const r = await run($, ['git', '-C', repo, 'worktree', 'lock', '--reason', LOCK_REASON, worktree], { cwd: repo, timeoutMs: 15000 })
-  if (r.ok && r.exitCode === 0) return true
-  debug($, `worktree lock ${worktree} not taken: ${r.ok ? `exit ${r.exitCode} ${r.stderr.trim()}` : r.why}`)
-  return false
-}
-
 /** MOD-152: free a worktree; a failure is debug only (a lock left behind is freed by `git worktree unlock <path>`). */
 async function unlockWorktree($: Host, repo: string, worktree: string): Promise<void> {
   const r = await run($, ['git', '-C', repo, 'worktree', 'unlock', worktree], { cwd: repo, timeoutMs: 15000 })
   if (!r.ok || r.exitCode !== 0) debug($, `worktree unlock ${worktree} failed: ${r.ok ? `exit ${r.exitCode} ${r.stderr.trim()}` : r.why}`)
-}
-
-/**
- * MOD-230 (#323): the machine's 1-minute load and core count. macOS runs `sysctl -n vm.loadavg hw.ncpu`; Linux (where
- * that fails) reads /proc/loadavg and runs `nproc` (both argvs are exact entries of the allowlist). Fails open: any error, refusal or
- * unparsable text is nothing.
- */
-async function readMachineLoad($: Host): Promise<LoadReading | undefined> {
-  try {
-    const r = await run($, [...SYSCTL_LOAD_ARGV], { timeoutMs: 5000 })
-    if (r.ok && r.exitCode === 0) {
-      const mac = parseSysctlLoad(r.stdout)
-      if (mac) return mac
-    }
-    // not macOS (or sysctl cannot say): Linux
-    let proc: string
-    try {
-      proc = await $.fs.read(PROC_LOADAVG)
-    } catch {
-      return undefined
-    }
-    const n = await run($, [...NPROC_ARGV], { timeoutMs: 5000 })
-    return n.ok && n.exitCode === 0 ? parseProcLoad(proc, n.stdout) : undefined
-  } catch {
-    return undefined
-  }
-}
-
-/** MOD-230: the loaded-machine words when the machine is loaded now, else nothing. */
-async function loadedWordsNow($: Host, id: string): Promise<string | undefined> {
-  const reading = await readMachineLoad($)
-  return isLoaded(reading) ? loadedWords(reading, id) : undefined
 }
 
 /**
@@ -5936,320 +5839,6 @@ async function engineLanesNote($: Host, id: string, ownBrief: string, ownGateMap
   } catch {
     return undefined
   }
-}
-
-/** MOD-317: the live processes that name the worktree at hand-back, as the verdict's note; a failed or refused read is one debug line and no note. */
-async function liveNote($: Host, root: string, worktree: string): Promise<string | undefined> {
-  try {
-    const out = okOut(await run($, ['ps', '-axo', 'pid=,command='], { cwd: root, timeoutMs: 10000 }))
-    if (out === undefined) {
-      debug($, `live processes: no ps read for ${worktree}`)
-      return undefined
-    }
-    return liveProcessLine(liveInWorktree(out, worktree))
-  } catch (err) {
-    debug($, `live processes: ps read failed for ${worktree}: ${String(err)}`)
-    return undefined
-  }
-}
-
-async function runVerify($: Host, spawn: SpawnRecord, block: string, text: string): Promise<VerifyResult> {
-  await loadRepoConfig($)
-  const root = await $.session.root()
-  const briefPath = spawn.briefPath as string
-  let briefText = ''
-  try {
-    briefText = await $.fs.read(briefPath)
-  } catch {
-    return { verdict: 'unverified', lines: [`note: the brief ${briefPath} could not be read; verify skipped`] }
-  }
-  const amendLines = await applyHandbackAmends($, briefPath, briefText, text, spawn, parseReport(block).sha)
-  // the verifier reads the brief as it now stands: header + amend blocks
-  briefText = (await readText($, briefPath)) ?? briefText
-  const header = parseHeader(briefText)
-  // MOD-44: a task for another local repo is judged in that repo's worktree, against its origin/main, with its gate map
-  const other = await adoptRepo($, spawn.task, header)
-  const gateMap = other && Object.keys(other.gateMap).length > 0 ? other.gateMap : cfg.gateMap
-  const baseRef = other ? other.baseRef : cfg.baseRef
-  const report = parseReport(block)
-  const filesPath = filesPathFor(scratchFor(briefPath), spawn.task)
-  const allowed = (argv: readonly string[]) => checkArgv(argv, allowCfg()).ok
-  // MOD-217: the paths this worker wrote, so scope is charged only for them
-  const writes = spawn.agentId ? await storeGet<string[]>($, K.writes(spawn.agentId)) : undefined
-  // MOD-305: the paths that changed under a watched root during a command that never named it
-  const foreignLog = spawn.agentId ? await storeGet<string[]>($, K.foreign(spawn.agentId)) : undefined
-  // MOD-261: paths changed while this worker and a sibling both ran a command are listed, charged to neither
-  amendLines.push(...(await bothLines($, spawn.agentId)))
-  if (header?.repo === 'none') return verifyNoRepo($, briefText, report, filesPath, amendLines, root, spawn.task, other?.path, writes, foreignLog)
-  // GH-16: repo=here verifies the session's own checkout, shared with the brain and other workers
-  const here = header?.repo === 'here'
-  const repo = here ? root : await workerRepo($, spawn, header?.repo, root)
-  const probed = await run($, workTreeArgv(repo), { cwd: root, timeoutMs: 15000 })
-  if (!probed.ok || isNotWorkTree(probed)) return verifyNoRepo($, briefText, report, filesPath, amendLines, root, spawn.task, other?.path, writes, foreignLog)
-  // MOD-317: a live process that names the worker's worktree at hand-back is noted, not judged (not for repo=here, an ad hoc or a review spawn)
-  const liveAtHandback = here || spawn.adhoc || spawn.review ? undefined : await liveNote($, root, repo)
-  // GH-20: a red file must differ from every earlier attempt's of this task + subtask
-  const prior = await loadAttempts($, spawn)
-  const priorRed = priorRedHashes(prior, spawn.subtask, spawn.attempt, laneOf(spawn))
-  const round = roundBase(prior, spawn.subtask, spawn.attempt, laneOf(spawn))
-  const others = here ? (await inFlightHere($, root, taskLabel(spawn.task, spawn.subtask))).map(c => ({ card: c.label, files: c.files, scope: c.scope })) : []
-  const outside = await outsideFor($, outsideDeps($), spawn.task, other?.path)
-  // MOD-152 (#246): a worktree is locked while the verifier judges it, so a plain `worktree remove --force` refuses it
-  const taskRepo = (other?.path ?? root).replace(/\/+$/, '')
-  const lockPath = repo.replace(/\/+$/, '')
-  const locked = !here && lockPath !== taskRepo ? await lockWorktree($, taskRepo, lockPath) : false
-  let r: Awaited<ReturnType<typeof verifyNative>>
-  gateTails.delete(taskLabel(spawn.task, spawn.subtask))
-  try {
-    r = await verifyNative(
-      {
-        repo,
-        report,
-        briefText,
-        gateMap,
-        allowed,
-        filesPath,
-        gateTimeoutMs: gateTimeoutMs(),
-        outDir: `${root}/.delegation/${spawn.task}`,
-        attempt: spawn.attempt,
-        priorRed,
-        ...(round ? { roundBase: round } : {}),
-        ...(spawn.replay && spawn.base ? { base: spawn.base } : {}),
-        ...(baseRef ? { baseRef } : {}),
-        ...(here ? { here: true, ignore: ignoreWithCards(cfg.ignore, cfg.cardDir), others } : {}),
-        ...(outside ? { outside } : {}),
-        ...(writes ? { writes } : {}),
-        ...(foreignLog ? { foreign: foreignLog } : {}),
-      },
-      {
-        exec: (argv, init) => run($, [...argv], init),
-        // MOD-229: gates (and the red test's re-run) are spawned under the mod's own ceiling
-        gate: async (argv, init) => {
-          const r = await spawnGate($, [...argv], { cwd: init.cwd, progress: { key: taskLabel(spawn.task, spawn.subtask), id: init.id } })
-          if (r.ok) {
-            const key = taskLabel(spawn.task, spawn.subtask)
-            const tail = `${r.stdout}\n${r.stderr}`.split('\n').map(l => l.trimEnd()).filter(l => l.trim() !== '').slice(-GATE_TAIL_LINES)
-            setBounded(gateTails, key, [...(gateTails.get(key) ?? []), `  [${init.id}] exit ${r.exitCode}`, ...tail.map(l => `  | ${l.trim()}`)], MAP_CAPS.gateTails)
-          } else if (r.tail) {
-            // MOD-377 (#513): a gate stopped at the ceiling keeps its last lines, as a passing one does
-            const key = taskLabel(spawn.task, spawn.subtask)
-            const tail = r.tail.slice(-GATE_TAIL_LINES)
-            setBounded(gateTails, key, [...(gateTails.get(key) ?? []), `  [${init.id}] stopped at the ceiling`, ...tail.map(l => `  | ${l}`)], MAP_CAPS.gateTails)
-          }
-          return r
-        },
-        write: (path, t) => $.fs.write(path, t),
-        readRed: path => readRed($, path),
-        turn: () => takeEngineTurn($, taskLabel(spawn.task, spawn.subtask), taskLabel(spawn.task, spawn.subtask)),
-        stat: path => statArtefact($, path),
-        load: () => loadedWordsNow($, spawn.task),
-      },
-    )
-  } finally {
-    if (locked) await unlockWorktree($, taskRepo, lockPath)
-  }
-  // MOD-534: a consistent verdict on a sha that names a commit records its patch id; nothing here changes the verdict
-  const sha = (report.sha ?? '').trim()
-  const patchId = r.verdict === 'consistent' && isSha(sha) ? await patchIdOf($, repo, sha) : undefined
-  return { verdict: r.verdict, lines: [...amendLines, ...r.lines, ...(liveAtHandback ? [liveAtHandback] : [])], ...(patchId ? { patchId } : {}), ...(liveAtHandback ? { live: liveAtHandback } : {}), ...(r.metrics ? { metrics: r.metrics } : {}), ...(r.gateTree ? { gateTree: r.gateTree } : {}), ...(r.gates && r.gates.length > 0 ? { gates: r.gates } : {}), ...(r.red ? { red: r.red.path, ...(r.red.hash !== undefined ? { redHash: r.red.hash } : {}), ...(r.red.held ? { redHeld: true as const } : {}) } : {}) }
-}
-
-/**
- * Part 3A: a brief with `repo=none` (or a repo that is not a git work tree).
- * No branch, sha or diff to read: every `files=` path must exist under the
- * first scope root and lie in scope; the gate (map id, or a bare allowlisted
- * command such as `claude plugin validate <folder>`) must exit 0.
- */
-async function verifyNoRepo($: Host, briefText: string, report: ReturnType<typeof parseReport>, filesPath: string, amendLines: string[], root: string, task?: string, repo?: string, writes?: readonly string[], foreignLog?: readonly string[]): Promise<VerifyResult> {
-  const contract = briefContract(briefText)
-  if (!contract.ok) return { verdict: 'refused', lines: [...amendLines, contract.line], noRepo: true }
-  // GH-103: a prose scope= gives no root to check files under; the work stands, unverified
-  if (contract.scopeProse) return { verdict: 'unverified', lines: [...amendLines, ...contract.lines, 'claim scope: unchecked — scope= reads as prose; add scope_globs= to the brief to check it'], noRepo: true }
-  const first = contract.scope[0]
-  const scopeRoot = first ? (first.startsWith('/') ? globRoot(first) : `${root}/${globRoot(first)}`.replace(/\/+$/, '')) : root
-  const sc = scopeCheck({ files: reportFiles(report.files), root: scopeRoot, scope: globList(contract.scope.join(',')), forbid: globList(contract.forbid.join(',')) })
-  const present: string[] = []
-  const missingFiles: string[] = []
-  for (const p of sc.inScope) (await exists($, p)) ? present.push(p) : missingFiles.push(p)
-  // MOD-22: the outside delta (the same claim a repo=here brief gets), the artefacts and the metrics
-  const absScope = contract.scope.filter(isAbsolute)
-  const absForbid = contract.forbid.filter(isAbsolute)
-  const watched = outsideRoots(absScope, absForbid)
-  const baseline = await outsideFor($, outsideDeps($), task, repo, watched)
-  // MOD-185: the mod's .delegation/ and the cards folder in the session checkout are written during a run, never by the worker
-  const outside = await outsideCheck(absScope, absForbid, baseline && (writes || foreignLog) ? { ...baseline, ...(writes ? { writes } : {}), ...(foreignLog ? { foreign: foreignLog } : {}) } : baseline, [`${root.replace(/\/+$/, '')}/.delegation`, cardDirPath(root, cfg.cardDir)])
-  const artefacts = await artefactsCheck(reportArtefacts(report.artefacts), contract.outdir ?? scopeRoot, path => statArtefact($, path))
-  const metrics = reportMetrics(report.metrics)
-  // MOD-163: a card with no worktree has one sensible {worktree}: the checkout the worker ran in (the task's other repo per MOD-44)
-  const gateRoot = repo ?? root
-  const gates = resolveGateRuns(contract.gate, cfg.gateMap, argv => checkArgv(argv, allowCfg()).ok, filesPath, gateRoot, contract.outdir)
-  const outcomes: { label: string; exitCode?: number; error?: string }[] = []
-  const waits: string[] = []
-  for (const g of gates.runs) {
-    // MOD-20: an engine gate takes its turn here too
-    const label = taskLabel(report.task ?? 'no-repo', report.subtask ?? 'main')
-    const turn = isEngineGate(g.argv) ? await takeEngineTurn($, label, label) : undefined
-    if (turn?.line) waits.push(turn.line)
-    let r: RunOut
-    try {
-      r = await spawnGate($, g.argv, { cwd: gateRoot, progress: { key: label, id: gateIdOf(contract.gate, cfg.gateMap, g.label) } })
-    } finally {
-      await turn?.release()
-    }
-    outcomes.push(r.ok ? { label: g.label, exitCode: r.exitCode } : { label: g.label, error: r.why })
-    if (r.ok && r.exitCode !== 0) break
-  }
-  const v = noRepoVerdict({
-    root: scopeRoot,
-    files: present,
-    missing: missingFiles,
-    outOfScope: sc.outOfScope,
-    forbidden: sc.forbidden,
-    gates: outcomes,
-    notRerun: gates.notRerun.map(n => (n.why.includes('{outdir}') ? `${n.id} (${n.why})` : n.id)),
-    noGate: gates.none === true,
-    ...(outside ? { outside } : {}),
-    ...(artefacts ? { artefacts } : {}),
-    metrics,
-  })
-  const ranIds = (contract.gate ?? '').split(',').map(g => g.trim()).filter(g => g && !gates.notRerun.some(n => n.id === g))
-  const ranNote = gates.runs.length > 0 && ranIds.length > 0 ? [`gate ${ranIds.join(', ')} ran in the checkout (repo=none)`] : []
-  // MOD-217: changed paths the worker did not write are listed, never judged
-  const foreignLine = [
-    ...(outside?.foreign && outside.foreign.length > 0 ? [`changed during the run, not by this worker: ${listed(outside.foreign)}`] : []),
-    ...(outside?.foreignRun && outside.foreignRun.length > 0 ? [`changed during the run, not by this worker's commands: ${listed(outside.foreignRun)}`] : []),
-  ]
-  const note = watched.length > 0 && baseline === undefined ? [`note: outside delta not checked: no listing of ${watched.join(', ')} was taken at dispatch`] : []
-  return { verdict: v.verdict, lines: [...amendLines, ...contract.lines, ...waits, ...v.lines, ...foreignLine, ...ranNote, ...note], noRepo: true, ...(Object.keys(metrics).length > 0 ? { metrics } : {}) }
-}
-
-/**
- * MOD-170: for each path, whether it exists at the brief's base ('exists'), not ('new'), or git could not
- * say ('error'; a hold). Read-only git in the worker's tree: `rev-parse --verify --quiet <base>:<path>`,
- * the base being merge-base(base, the reported sha) so a moving base does not count a later file.
- */
-async function pathsAtBase($: Host, spawn: SpawnRecord, briefText: string, sha: string | undefined, paths: readonly string[]): Promise<Map<string, 'new' | 'exists' | 'error'>> {
-  const out = new Map<string, 'new' | 'exists' | 'error'>()
-  const fail = () => {
-    for (const p of paths) out.set(p, 'error')
-    return out
-  }
-  if (paths.length === 0) return out
-  try {
-    const header = parseHeader(briefText)
-    if (header?.repo === 'none') return fail()
-    const root = await $.session.root()
-    const other = await adoptRepo($, spawn.task, header)
-    const repo = header?.repo === 'here' ? root : await workerRepo($, spawn, header?.repo, root)
-    const git = async (...args: string[]) => {
-      const r = await run($, ['git', '-C', repo, ...args], { cwd: root, timeoutMs: 15000 })
-      return r.ok ? r : undefined
-    }
-    const briefBase = (header?.fields.base ?? '').trim()
-    let base = (spawn.replay && spawn.base ? spawn.base : '') || (briefBase && isGitRef(briefBase) ? briefBase : '') || (other ? other.baseRef : cfg.baseRef) || ''
-    if (!base) {
-      for (const ref of BASE_REFS) {
-        const r = await git('rev-parse', '--verify', '--quiet', ref)
-        if (r && r.exitCode === 0) {
-          base = ref
-          break
-        }
-      }
-    }
-    if (!base) return fail()
-    let at = base
-    if (sha) {
-      const mb = await git('merge-base', base, sha)
-      const first = mb && mb.exitCode === 0 ? (mb.stdout.split('\n')[0] ?? '').trim() : ''
-      if (first) at = first
-      // MOD-465: the worker may have rebased past another card's merge, so a file that card added is not new. Only
-      // the brief's own base= moves this way: a replay base is fixed on purpose, baseRef and BASE_REFS move with main.
-      const fromBrief = !(spawn.replay && spawn.base) && !!briefBase && isGitRef(briefBase)
-      if (first && fromBrief) {
-        const otherRef = (other ? other.baseRef : cfg.baseRef) ?? ''
-        const refs = [...BASE_REFS, ...(otherRef.trim() ? [otherRef.trim()] : [])]
-        at = await newestBase(
-          {
-            mergeBase: async (a, b) => {
-              const r = await git('merge-base', a, b)
-              return r && r.exitCode === 0 ? (r.stdout.split('\n')[0] ?? '').trim() : ''
-            },
-            isAncestor: async (a, b) => (await git('merge-base', '--is-ancestor', a, b))?.exitCode === 0,
-          },
-          at,
-          sha,
-          refs,
-        )
-      }
-    }
-    for (const p of paths) {
-      const r = await git('rev-parse', '--verify', '--quiet', `${at}:${p}`)
-      out.set(p, !r ? 'error' : r.exitCode === 0 ? 'exists' : r.exitCode === 1 ? 'new' : 'error')
-    }
-    return out
-  } catch {
-    return fail()
-  }
-}
-
-/**
- * The amend protocol: a worker's `[[amend v=1 …]]` blocks are appended to its
- * brief (append-only, in order, a block already there skipped) before the
- * verifier reads it, which then applies and discloses them. Only blocks of
- * `scope+=` / `forbid+=` go in on the worker's word; one carrying `scope-=` or
- * `forbid-=` is listed for approval and verify runs without it. Returns the
- * row's lines: `amended: …` per block appended, `amend needs approval: …` per
- * block held back, or with applyAmends off every new block and how to accept
- * it. The brief header is never rewritten.
- */
-async function applyHandbackAmends($: Host, briefPath: string, briefText: string, text: string, spawn: SpawnRecord, sha: string | undefined): Promise<string[]> {
-  const found = extractAmendBlocks(text)
-  const lines = found.malformed.map(amendMalformedLine)
-  if (found.amends.length === 0) return lines
-  // `fresh`: the blocks the brief does not hold yet, in hand-back order.
-  const hdr0 = parseHeader(briefText)
-  const grantedScope = effectiveList(hdr0?.fields.scope ?? hdr0?.fields.scope_globs ?? '', parseAmends(briefText).amends, 'scope').split(',').filter(Boolean)
-  // MOD-293: a block asking only for paths the brain already granted (they are in the header's scope) needs nothing
-  const alreadyGranted = found.amends.flatMap(a => {
-    const paths = appendAmends(briefText, [a.block]).added.length > 0 ? grantedPaths(a, grantedScope) : undefined
-    return paths ? [{ a, paths }] : []
-  })
-  lines.push(...alreadyGranted.flatMap(g => g.paths.map(p => `amend granted: ${p} already in scope`)))
-  const fresh = found.amends.filter(a => appendAmends(briefText, [a.block]).added.length > 0 && !alreadyGranted.some(g => g.a === a))
-  if (fresh.length === 0) return lines
-  if (!cfg.applyAmends) return [...lines, ...fresh.map(a => amendPendingLine(a, briefPath))]
-  // the effective forbid: the brief as it stands, so a forbid-= it already holds lifts the guard
-  const hdr = parseHeader(briefText)
-  const forbidNow = effectiveList(hdr?.fields.forbid ?? hdr?.fields.forbid_globs ?? '', parseAmends(briefText).amends, 'forbid')
-  // a block's own forbid-= counts: it is held for that anyway, with its own line
-  const forbidOf = (a: Amend) => effectiveList(forbidNow, [a], 'forbid').split(',').filter(Boolean)
-  const needs = (a: Amend) => amendNeedsApproval(a, forbidOf(a))
-  const held = fresh.filter(needs)
-  // MOD-170: scopeAmends decides the rest; a block held by it is listed with how to accept it, and not appended
-  const rest = fresh.filter(a => !needs(a))
-  const mode = cfg.scopeAmends
-  const scopeNow = effectiveList(hdr?.fields.scope ?? hdr?.fields.scope_globs ?? '', parseAmends(briefText).amends, 'scope').split(',').filter(Boolean)
-  const baseState = mode === 'new-files' ? await pathsAtBase($, spawn, briefText, sha, [...new Set(rest.flatMap(amendScopePaths))]) : new Map<string, 'new' | 'exists' | 'error'>()
-  const byMode = rest.filter(a => scopeAmendHeld(a, mode, scopeNow, baseState, parentScopeOf(briefText)))
-  const apply = rest.filter(a => !byMode.includes(a))
-  const heldLines = [
-    ...held.flatMap(a => {
-      const inside = amendScopeInsideForbid(a, forbidOf(a))
-      const removes = a.ops.some(op => /^(scope|forbid)-=/.test(op))
-      return [...(removes || inside.length === 0 ? [amendApprovalLine(a, briefPath)] : []), ...inside.map(amendInsideForbidLine)]
-    }),
-    ...byMode.map(a => amendHeldLine(a, mode, briefPath, sha ?? '<sha>')),
-  ]
-  if (apply.length === 0) return [...lines, ...heldLines]
-  const appended = appendAmends(briefText, apply.map(a => a.block)).text
-  try {
-    await $.fs.write(briefPath, appended)
-  } catch (err) {
-    return [...lines, `note: amend not appended to ${briefPath}: ${String(err)}; checked against the brief as it was`, ...heldLines]
-  }
-  // MOD-308 (#395): the brief version this attempt is judged against, written right after the append
-  await appendLedger($, { kind: 'amend', task: spawn.task, subtask: spawn.subtask, attempt: spawn.attempt, briefHash: briefHash(appended), tokens: apply.flatMap(a => a.ops).join(' '), source: 'worker', at: await now($), sessionId: await sessionIdOf($) })
-  return [...lines, ...apply.map(amendedLine), ...heldLines]
 }
 
 /**
@@ -9929,7 +9518,6 @@ async function decideReview($: Host, e: SpawnEvent, marker: ReviewMarker, start:
 
 /** What a hand-back may be quoted at in a reviewer's prompt. */
 const HANDBACK_CAP = 40000 // MOD-422: the whole hand-back (was 6000; long ones run 8-15k characters)
-const GATE_TAIL_LINES = 8
 
 /**
  * MOD-21: the reviewer's spawn block for a consistent hand-back: hooks/templates/review.md filled in with the brief,
