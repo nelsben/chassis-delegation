@@ -23,7 +23,7 @@ const PARENT = JSON.stringify({
 const bodyOf = (n: number) => (n === 51 ? '```scope\nhooks/x.ts\n```' : '```scope\nsrc/else/**\n```')
 const ghRun = async (argv: string[]) => {
   if (argv[0] === 'sleep') return { exitCode: 0, stdout: '' }
-  if (argv[0] !== 'gh') return undefined
+  if (argv[0] !== 'gh' || argv[1] === 'repo') return undefined
   if (argv[2] === 'view') {
     const n = Number(argv[3])
     return { exitCode: 0, stdout: n === 50 ? PARENT : JSON.stringify({ number: n, title: 't', state: 'OPEN', labels: [], body: bodyOf(n), subIssues: [] }) }
@@ -142,7 +142,7 @@ describe('MOD-362: an open parent whose sub-issues are all closed', () => {
       },
       run: async (argv: string[]) => {
         if (argv[0] === 'sleep') return { exitCode: 0, stdout: '' }
-        if (argv[0] !== 'gh') return undefined
+        if (argv[0] !== 'gh' || argv[1] === 'repo') return undefined
         if (argv[2] === 'view') {
           const n = Number(argv[3])
           if (n === 60 && argv.at(-1)!.endsWith(',parent')) return { exitCode: 0, stdout: JSON.stringify({ ...JSON.parse(parentView(parentTotal)), ...(second === 'child' ? { parent: { number: 5 } } : {}) }) }
@@ -218,7 +218,7 @@ const PARENT80 = JSON.stringify({
 const leaf364 = (n: number, title: string) => JSON.stringify({ number: n, title, state: 'OPEN', labels: [], body: '', subIssues: { nodes: [], totalCount: 0 } })
 const run364 = async (argv: string[]) => {
   if (argv[0] === 'sleep') return { exitCode: 0, stdout: '' }
-  if (argv[0] !== 'gh') return undefined
+  if (argv[0] !== 'gh' || argv[1] === 'repo') return undefined
   if (argv[2] === 'view') {
     const n = Number(argv[3])
     return { exitCode: 0, stdout: n === 80 ? PARENT80 : leaf364(n, n === 71 ? 'First' : 'Second') }
@@ -309,7 +309,7 @@ describe('MOD-364: a sub-issue that cards name only as parent', () => {
 const REOPENED_PARENT = JSON.stringify({ number: 50, title: 'Export rework', state: 'OPEN', labels: [], body: '', subIssues: [{ number: 51, title: 'Fix header', state: 'OPEN' }] })
 const reopenedRun = async (argv: string[]) => {
   if (argv[0] === 'sleep') return { exitCode: 0, stdout: '' }
-  if (argv[0] !== 'gh') return undefined
+  if (argv[0] !== 'gh' || argv[1] === 'repo') return undefined
   if (argv[2] === 'view') {
     const n = Number(argv[3])
     if (n === 50) return { exitCode: 0, stdout: REOPENED_PARENT }
@@ -356,7 +356,7 @@ describe('MOD-541: an epic root is never closed by reconcile', () => {
       },
       run: async (argv: string[]) => {
         if (argv[0] === 'sleep') return { exitCode: 0, stdout: '' }
-        if (argv[0] !== 'gh') return undefined
+        if (argv[0] !== 'gh' || argv[1] === 'repo') return undefined
         if (argv[2] === 'view') {
           const n = Number(argv[3])
           if (n !== 60) return { exitCode: 0, stdout: JSON.stringify({ number: n, title: 'Leaf', state: 'OPEN', labels: [], body: '', subIssues: { nodes: [{ number: 63, title: 'a', state: 'CLOSED' }], totalCount: 1 } }) }
@@ -428,5 +428,32 @@ describe('MOD-541: an epic root is never closed by reconcile', () => {
     expect(out).toContain(`${EPIC_LINE}\n${CLOSE_LINE}`)
     expect(out).not.toContain('--confirm')
     expect(closes(w)).toEqual([])
+  })
+})
+
+describe('MOD-638: tree reconcile --confirm follows the empty-list rule', () => {
+  const PUBLIC = '{"visibility":"PUBLIC","defaultBranchRef":{"name":"main"}}'
+  const REASON = 'o/r is public and your redaction list is empty; nothing is posted there until it is set: /delegation config redact <words> (the product, customer, employer and repo names you must never publish)'
+  const boot = (on: any) => {
+    const w = world(on, {
+      files: { [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], cardDir: 'docs/cards' }), ...gitCfg('https://github.com/o/r.git') },
+      run: async (argv: string[]) => (argv[0] !== 'gh' ? undefined : argv[1] === 'repo' ? { exitCode: 0, stdout: PUBLIC } : ghRun(argv)),
+    })
+    return w
+  }
+  const out = async ($: any, args: string) => String((await $.command.run({ command: 'delegation', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as never)).text)
+  const issueRuns = (w: any) => w.runs.filter((r: any) => r.argv[0] === 'gh' && r.argv[1] === 'issue' && (r.argv[2] === 'view' || r.argv[2] === 'close'))
+  test('--confirm on a public repo with an empty list returns the refused line and reads and closes nothing', async ($, on) => {
+    const w = boot(on)
+    await $.session.start(sessionStart)
+    expect(await out($, 'tree reconcile 50 --confirm')).toBe(`refused: ${REASON}`)
+    expect(issueRuns(w)).toEqual([])
+  })
+  test('without --confirm the dry run reads as before and makes no visibility read', async ($, on) => {
+    const w = boot(on)
+    await $.session.start(sessionStart)
+    expect(await out($, 'tree reconcile 50')).not.toContain('refused:')
+    expect(issueRuns(w).length).toBeGreaterThan(0)
+    expect(w.runs.some((r: any) => r.argv[1] === 'repo')).toBe(false)
   })
 })

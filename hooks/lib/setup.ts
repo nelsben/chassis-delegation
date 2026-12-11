@@ -29,6 +29,8 @@ export type SetupProbe = {
   targetNoCopy?: string
   /** MOD-582: the target branch and the remote's default branch (absent when the read failed); set only for the session's own repo, a branch target and a GitHub origin with gh on PATH. */
   targetView?: { target: string; remoteDefault?: string }
+  /** MOD-638: the refusal text when the repo is public (or unreadable) and the redact list is empty; set only when postRefusal gave a text. */
+  postFault?: string
   dirty: boolean
   /** ROOT_MARKERS that exist. */
   markers: readonly string[]
@@ -165,6 +167,7 @@ export function setupChecks(p: SetupProbe): SetupLine[] {
   if (p.targetNoCopy) adv(`target: ${p.targetNoCopy} has no copy on the remote; merges finish locally until it is published (git push -u origin ${p.targetNoCopy})`)
   const tl = p.targetView ? targetLine(p.targetView.target, p.targetView.remoteDefault) : undefined
   if (tl) adv(tl)
+  if (p.postFault) adv(p.postFault)
 
   const lock = (['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'requirements.txt'] as const).find(l => has(p, l))
   adv(lock ? `a lockfile for the brief's install step: ${lock}` : "no lockfile (package-lock.json, pnpm-lock.yaml, yarn.lock, requirements.txt): the worker will have no install step")

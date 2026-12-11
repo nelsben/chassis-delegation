@@ -295,6 +295,19 @@ describe('MOD-582: setup says what it finds about the target branch and the Proj
     await $.session.start(sessionStart)
     expect(targetLines(String((await $.command.run(delegation('setup'))).text))).toEqual([])
   })
+  test('MOD-638: a public view with an empty list prints the advice line after the target line; a private view prints none', async ($, on) => {
+    setupWorld(on, 'acme/tgt-public', { exitCode: 0, stdout: JSON.stringify({ visibility: 'PUBLIC', defaultBranchRef: { name: 'develop' } }) })
+    await $.session.start(sessionStart)
+    const out = String((await $.command.run(delegation('setup'))).text)
+    const lines = out.split('\n')
+    const i = lines.findIndex(l => l.startsWith('· target: '))
+    expect(lines[i + 1]).toBe('· acme/tgt-public is public and your redaction list is empty; nothing is posted there until it is set: /delegation config redact <words> (the product, customer, employer and repo names you must never publish)')
+  })
+  test('MOD-638: a private view prints no redaction advice', async ($, on) => {
+    setupWorld(on, 'acme/tgt-private', viewOf('develop'))
+    await $.session.start(sessionStart)
+    expect(String((await $.command.run(delegation('setup'))).text)).not.toContain('redaction list')
+  })
   test('the view answering exit 1: the could-not-be-read line', async ($, on) => {
     setupWorld(on, 'acme/tgt-fails', { exitCode: 1, stdout: '' })
     await $.session.start(sessionStart)

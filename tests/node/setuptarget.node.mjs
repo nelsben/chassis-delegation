@@ -48,3 +48,20 @@ describe('MOD-586: the rules line of setupChecks', () => {
     expect(rulesResult('strict', 'bad')).toBe('rules: not written; .chassis-delegation.json is not a JSON object; fix it first')
   })
 })
+
+describe('MOD-638: the post fault advice line of setupChecks', () => {
+  const green = { root: '/w/app', home: '/h', inRepo: true, toplevel: '/w/app', branch: 'main', hasCommit: true, hasOriginMain: true, dirty: false, markers: ['package.json'], packageJson: '{"scripts":{"test":"node --test"}}', pyTests: false, onPath: ['git', 'node', 'npm', 'gh'], shadows: [], childRepos: [], autoDebrief: false, targetView: { target: 'release', remoteDefault: 'main' }, rules: 'strict' }
+  const FAULT = 'o/r is public and your redaction list is empty; nothing is posted there until it is set: /delegation config redact <words>'
+  test('the line follows the target line, is advice, and the rules line stays last', async () => {
+    const { setupChecks } = await lib()
+    const l = setupChecks({ ...green, postFault: FAULT })
+    const i = l.findIndex(x => x.text.startsWith('target: release'))
+    expect(i >= 0).toBe(true)
+    expect(l[i + 1]).toEqual({ level: 'advice', ok: true, text: FAULT })
+    expect(l[l.length - 1].text).toBe('rules: strict')
+  })
+  test('without postFault there is no such line', async () => {
+    const { setupChecks } = await lib()
+    expect(setupChecks(green).some(x => x.text.includes('redaction list'))).toBe(false)
+  })
+})

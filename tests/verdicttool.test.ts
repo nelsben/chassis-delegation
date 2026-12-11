@@ -236,14 +236,14 @@ describe('MOD-200: status comments on the card issue', () => {
   const origin = `[remote "origin"]\n\turl = https://github.com/o/r.git\n`
   const STARTED = `${ROOT}/.delegation/status/T-4-attempt-1-started.md`
   const VERDICT = `${ROOT}/.delegation/status/T-4-attempt-1-verdict.md`
-  const ghComments = (w: { runs: { argv: string[] }[] }) => w.runs.map(r => r.argv).filter(a => a[0] === 'gh')
-  const boot = (on: any, extra: string, gh: (argv: string[]) => RunAnswer | undefined = () => undefined) => {
+  const ghComments = (w: { runs: { argv: string[] }[] }) => w.runs.map(r => r.argv).filter(a => a[0] === 'gh' && a[1] !== 'repo')
+  const boot = (on: any, extra: string, gh: (argv: string[]) => RunAnswer | undefined = () => undefined, repoView?: RunAnswer) => {
     const slot: { sleep: (ms: number) => Promise<void> } = { sleep: async () => undefined }
     const inner = repo(slot, 0)
     const w = world(on, {
       files: { [BRIEF]: HEADER + '\nbody', [`${CARD_DIR}/T-4-x.md`]: card(extra), [`${ROOT}/.git/config`]: origin },
       dirs: { [CARD_DIR]: ['T-4-x.md'] },
-      run: async argv => (argv[0] === 'gh' ? gh(argv) ?? { exitCode: 0, stdout: '' } : inner(argv)),
+      run: async argv => (argv[0] === 'gh' ? (argv[1] === 'repo' ? repoView : gh(argv) ?? { exitCode: 0, stdout: '' }) : inner(argv)),
       agentId: 'agent-4',
     })
     slot.sleep = ms => w.clock.sleep(ms)
@@ -331,5 +331,30 @@ describe('MOD-200: status comments on the card issue', () => {
     const again = resultText(await call($, { task: 'T-4' }))
     expect(ghComments(w).length).toBe(2)
     expect(again).not.toContain('status:')
+  })
+
+  // MOD-638: status comments follow the empty-list rule
+  const PUBLIC_VIEW: RunAnswer = { exitCode: 0, stdout: '{"visibility":"PUBLIC","defaultBranchRef":{"name":"main"}}' }
+  const HELD = 'status: comments are not posted to o/r:'
+  const twoAttempts = async ($: any, w: ReturnType<typeof boot>) => {
+    await $.session.start(sessionStart)
+    await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.` }))
+    await $.turn.complete(turnInput('agent-4', 'Done.\n' + REPORT))
+    const a = resultText(await call($, { task: 'T-4' }))
+    const b = resultText(await call($, { task: 'T-4' }))
+    return a + '\n' + b
+  }
+  test('MOD-638: a public repo with an empty list: no comment, no status file, and the held line once', { options: { ...GM } }, async ($, on) => {
+    const w = boot(on, 'issue: 77', () => undefined, PUBLIC_VIEW)
+    const out = await twoAttempts($, w)
+    expect(ghComments(w)).toEqual([])
+    expect([...w.files.keys()].some(k => k.includes('/.delegation/status/'))).toBe(false)
+    expect(out.split(HELD).length - 1).toBe(1)
+  })
+  test('MOD-638: with a word in the list the comments run as today', { options: { ...GM, redact: 'globex' } }, async ($, on) => {
+    const w = boot(on, 'issue: 77', () => undefined, PUBLIC_VIEW)
+    const out = await twoAttempts($, w)
+    expect(ghComments(w).length).toBe(2)
+    expect(out).not.toContain(HELD)
   })
 })

@@ -1,5 +1,5 @@
 import { expect, describe } from 'claude-code/testing'
-import { test, world, sessionStart, usage } from './harness'
+import { test, world, sessionStart, usage, composeInput, ROOT } from './harness'
 import { renderState, isEmptyState, compactBlock, appendInstructions, composeSection, emptySnapshot, owedRowsFrom, splitOwed, KEEP_VERBATIM, SECTION_ID, ACT_POSTURE, actPending, isRespawnOwed, type StateSnapshot } from '../hooks/lib/compaction'
 
 // 2026-10-03 14:00Z
@@ -225,5 +225,30 @@ describe('MOD-543: the step on a running worker line of the state (pure)', () =>
     expect(renderState(base)).toContain('- running: BE-1 standard agent agent-1 since 2026-10-03 14:00Z')
     const stepped = { ...base, running: [{ ...base.running[0]!, step: 'gate run 2' }] }
     expect(renderState(stepped)).toContain('- running: BE-1 standard agent agent-1 since 2026-10-03 14:00Z · gate run 2')
+  })
+})
+
+describe('MOD-638: the state section shows a held post as a fault', () => {
+  const PUBLIC = '{"visibility":"PUBLIC","defaultBranchRef":{"name":"main"}}'
+  const REASON = 'o/r is public and your redaction list is empty; nothing is posted there until it is set: /delegation config redact <words> (the product, customer, employer and repo names you must never publish)'
+  const boot = (on: any) =>
+    world(on, {
+      files: { [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], cardDir: 'docs/cards' }), [`${ROOT}/.git/config`]: '[remote "origin"]\n\turl = https://github.com/o/r.git\n' },
+      run: async (argv: string[]) => (argv[0] !== 'gh' ? undefined : argv[1] === 'repo' ? { exitCode: 0, stdout: PUBLIC } : argv[2] === 'create' ? { exitCode: 0, stdout: 'https://github.com/o/r/issues/42\n' } : { exitCode: 0, stdout: '' }),
+    })
+  const land = ($: any) => $.tool.call({ tool: 'mcp__chassis-delegation__land', type: 'bug', title: 'T', confirm: true } as never)
+  const stateOf = async ($: any): Promise<string> => ((await $.prompt.compose(composeInput(['Agent']))).sections as { id: string; text: string }[]).find(s => s.id === 'chassis-delegation:state')?.text ?? ''
+  test('after a refused land on a public repo with an empty list the state holds the fault line', async ($, on) => {
+    boot(on)
+    await $.session.start(sessionStart)
+    expect(await stateOf($)).not.toContain('fault:')
+    await land($)
+    expect((await stateOf($)).split('\n')).toContain(`- fault: ${REASON}`)
+  })
+  test('with a word in the list there is no refusal and no fault line', { options: { redact: 'globex' } }, async ($, on) => {
+    boot(on)
+    await $.session.start(sessionStart)
+    await land($)
+    expect(await stateOf($)).not.toContain('fault:')
   })
 })
