@@ -156,7 +156,7 @@ severity: P1 | P2 | P3, title, body, evidence }`. The mod scrubs them into `<sam
 git `user.name` and `user.email` into `<person>`, and each `redact` word (whole word, any case) into `<redacted>`.
 `redact` is never read from the repo file: it is committed, and would publish the names.
 
-Where the repo is public, or its visibility cannot be read, an empty `redact` list refuses a filing run of `land` or `tree import` with `refused: …`, and a preview ends with `would be refused: …`. A private repo is unchanged. The fix is `/delegation config redact <words>`.
+Where the repo is public, or its visibility cannot be read, an empty `redact` list refuses a filing run of `land` or `tree import` with `refused: …`, and a preview ends with `would be refused: …`. A private repo is unchanged. The fix is `/delegation config redact <words>`. On a repo that is not private, merge prints no push block, finish block or publish line, and runs no issue close, while the list is empty. With a list, merge tests the pull request's title and `pr.md` against it before it prints the push block, and names where a word was found; commit messages, the diff and the card file are not tested.
 
 ### Posting the findings
 

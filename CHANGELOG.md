@@ -5,6 +5,7 @@
 ### Changed
 
 - **Nothing is filed on a public repo while your redaction list is empty.** `land` and `tree import` ask GitHub whether the repo is public. Where it is, or where GitHub does not answer, a run that would file an issue is refused until the `redact` option holds at least one word, and a preview ends with the line that says so. A private repo is unchanged. (MOD-636, #983)
+- **No push lines while the pull request text holds a listed word.** On a repo that is not private, the merge tool tests the pull request's title and text against your redaction list before it prints the lines that publish them. When a word is found it prints where, and no lines. With an empty list on such a repo it prints no push lines, and merge finish closes no issue there. (MOD-637, #984)
 
 ## 0.9.89 — 2026-12-10
 

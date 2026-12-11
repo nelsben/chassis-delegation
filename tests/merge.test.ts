@@ -61,7 +61,7 @@ const happy = (over: Answers = () => undefined): Answers => argv => {
   if (is(argv, 'git', '-C', WT, 'rev-parse', 'HEAD')) return { exitCode: 0, stdout: `${HEAD}\n` }
   return undefined
 }
-const files = (ledger = ledgerRow('consistent', 'accept')) => ({ [`${ROOT}/.chassis-delegation.json`]: REPO_FILE, [CARD_PATH]: CARD, [LEDGER]: ledger })
+const files = (ledger = ledgerRow('consistent', 'accept')) => ({ [`${ROOT}/.git/config`]: '[remote "origin"]\n\turl = git@github.com:acme/acme-app.git\n', [`${ROOT}/.chassis-delegation.json`]: REPO_FILE, [CARD_PATH]: CARD, [LEDGER]: ledger })
 const store = { [`delegation.tasks.${ID}`]: [RECORD] }
 const dirs = { [`${ROOT}/docs/cards`]: [CARD_NAME] }
 const mergeCmd = (args: string) => ({ command: 'delegation', args: `merge ${args}`, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } }) as never
@@ -113,9 +113,10 @@ describe('MOD-75: /delegation merge <id>', () => {
       ['git', '-C', WT, 'add', '--', `docs/cards/${CARD_NAME}`],
       ['git', '-C', WT, 'commit', '-q', '-m', `cards: ${ID} merged`, '-m', 'Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>'],
       ['git', '-C', WT, 'rev-parse', 'HEAD'],
+      ['gh', 'repo', 'view', 'acme/acme-app', '--json', 'visibility,defaultBranchRef'],
     ])
     // every write and every gate ran in the worktree
-    expect(w.runs.slice(from).filter(r => r.argv[0] !== 'git').every(r => r.cwd === WT)).toBe(true)
+    expect(w.runs.slice(from).filter(r => r.argv[0] !== 'git' && r.argv[0] !== 'gh').every(r => r.cwd === WT)).toBe(true)
     expect(blockOf(out)).toEqual([
       [
         `git -C ${WT} push -u origin ${BRANCH}`,
@@ -737,7 +738,8 @@ describe('MOD-75: /delegation merge <id>', () => {
     const from = w.runs.length
     await $.command.run(mergeCmd(`${ID} --review fine`))
     await $.command.run(mergeCmd(`${ID} --finish`))
-    const ran = w.runs.slice(from).map(r => r.argv)
+    // MOD-637: the one visibility read (`gh repo view`) is the mod's own and is no push
+    const ran = w.runs.slice(from).map(r => r.argv).filter(a => !(a[0] === 'gh' && a[1] === 'repo' && a[2] === 'view'))
     expect(ran.length).toBeGreaterThan(20)
     expect(ran.filter(a => ['gh', 'curl', 'sf'].includes(a[0] ?? '') || a.includes('push'))).toEqual([])
     expect(ran.filter(a => isRemoteArgv(a))).toEqual([])
@@ -990,6 +992,16 @@ describe('MOD-118 (#186): merge targets the configured base', () => {
       const out = String((await $.command.run(mergeCmd(`${ID} --finish`))).text)
       expect(out.split('\n')[0]).not.toContain('root card removed')
       expect(out.split('\n')[0]).toContain('worktree and branch removed')
+    })
+
+    test('MOD-637: a local-target finish on a public repo with an empty list: no publish line, one not printed line', async ($, on) => {
+      world(on, { files: repoWith('work'), dirs, store, run: happy(localWork('ff', argv => (argv[0] === 'gh' && argv[1] === 'repo' ? { exitCode: 0, stdout: '{"visibility":"PUBLIC","defaultBranchRef":{"name":"main"}}' } : undefined))) })
+      await $.session.start(sessionStart)
+      await $.command.run(mergeCmd(ID))
+      const out = String((await $.command.run(mergeCmd(`${ID} --finish`))).text)
+      expect(out.split('\n').at(-1)).not.toBe('publish: git push -u origin work')
+      expect(out.split('\n').filter(l => l.startsWith('not printed:'))).toHaveLength(1)
+      expect(out).not.toContain('publish: git push')
     })
 
     test('finish for a local target with untracked files in the worktree: the line names the local branch, no origin/ and no pull', async ($, on) => {
@@ -1326,7 +1338,7 @@ describe('MOD-545: the merge tool follows a task into its own repo', () => {
     await $.command.run(mergeCmd(ID))
     const from = w.runs.length
     await $.command.run(mergeCmd(`${ID} --finish`))
-    expect(w.runs.slice(from).some(r => r.argv[0] === 'gh')).toBe(false)
+    expect(w.runs.slice(from).some(r => r.argv[0] === 'gh' && !(r.argv[1] === 'repo' && r.argv[2] === 'view'))).toBe(false)
     const rows = (w.files.get(LEDGER) ?? '').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>)
     expect(rows.some(r => r.kind === 'merged' && r.task === ID)).toBe(true)
   })
@@ -1342,5 +1354,77 @@ describe('MOD-545: the merge tool follows a task into its own repo', () => {
     const out = String((await $.command.run(mergeCmd(`${ID} --finish`))).text)
     expect(out.split('\n').some(l => l.startsWith('released: '))).toBe(true)
     expect(w.files.get(BLOCKED_PATH)).toContain('status: queued')
+  })
+})
+
+describe('MOD-637: no push lines while the pull request text holds a listed word', () => {
+  const PUBLIC = '{"visibility":"PUBLIC","defaultBranchRef":{"name":"main"}}'
+  const publicRepo = (over: Answers = () => undefined): Answers => happy(argv => over(argv) ?? (argv[0] === 'gh' && argv[1] === 'repo' ? { exitCode: 0, stdout: PUBLIC } : undefined))
+  const ASK = '/delegation config redact <words> (the product, customer, employer and repo names you must never publish)'
+  const EMPTY_LINE = `not printed: acme/acme-app is public and your redaction list is empty; nothing is posted there until it is set: ${ASK}`
+  const withCard = (card: string) => ({ ...files(), [CARD_PATH]: card })
+  const titleCard = CARD.replace('title: The thing works', 'title: Globex export works')
+  const bodyCard = CARD.replace('- The thing works.', '- Globex works.')
+  const issueCard = CARD.replace('status: queued', 'status: queued\nissue: 52')
+  const landedOn = (over: Answers = () => undefined): Answers =>
+    publicRepo(argv => {
+      const o = over(argv)
+      if (o) return o
+      const TWIN = '9999999999999999999999999999999999999999'
+      const TREE = 'aaaa111122223333444455556666777788889999'
+      if (is(argv, 'git', '-C', WT, 'log', '-1', '--format=%T%x09%s', 'HEAD')) return { exitCode: 0, stdout: `${TREE}\tcards: ${ID} merged\n` }
+      if (is(argv, 'git', '-C', ROOT, 'log', '--format=%H%x09%T%x09%s', '-n', '200', 'origin/main')) return { exitCode: 0, stdout: `${TWIN}\t${TREE}\tcards: ${ID} merged\n` }
+      if (is(argv, 'git', '-C', ROOT, 'show', `${TWIN}:docs/cards/${CARD_NAME}`)) return { exitCode: 0, stdout: markMerged(issueCard) }
+      return undefined
+    })
+
+  test('public repo, a listed word in the title: no fence, the not printed line names title, pr.md exists', { options: { redact: 'globex' } }, async ($, on) => {
+    const w = world(on, { files: withCard(titleCard), dirs, store, run: publicRepo() })
+    await $.session.start(sessionStart)
+    const out = String((await $.command.run(mergeCmd(ID))).text)
+    expect(out).not.toContain('```sh')
+    expect(out).toMatch(/^not printed: the pull request text holds a word from your redaction list \(title/m)
+    expect(out).toContain(`run /delegation merge ${ID} again`)
+    expect(out.toLowerCase()).not.toContain('globex')
+    expect(w.files.has(`${ROOT}/.delegation/${ID}/pr.md`)).toBe(true)
+  })
+
+  test('public repo, the word only in the card body: the line names pr.md and line numbers, not title', { options: { redact: 'globex' } }, async ($, on) => {
+    const w = world(on, { files: withCard(bodyCard), dirs, store, run: publicRepo() })
+    await $.session.start(sessionStart)
+    const out = String((await $.command.run(mergeCmd(ID))).text)
+    expect(out).not.toContain('```sh')
+    expect(out).toMatch(new RegExp(`^not printed: the pull request text holds a word from your redaction list \\(\\.delegation/${ID}/pr\\.md lines? \\d+(, \\d+)*\\)\\.`, 'm'))
+    expect(out).not.toMatch(/\(title/)
+    expect(w.files.has(`${ROOT}/.delegation/${ID}/pr.md`)).toBe(true)
+  })
+
+  test('private repo with a listed word: the block is printed as today', { options: { redact: 'globex' } }, async ($, on) => {
+    world(on, { files: withCard(titleCard), dirs, store, run: happy() })
+    await $.session.start(sessionStart)
+    const out = String((await $.command.run(mergeCmd(ID))).text)
+    expect(landParts(out)[0]).toBe(`git -C ${WT} push -u origin ${BRANCH}`)
+  })
+
+  test('public repo, a list that holds none of the text: the block is printed as today', { options: { redact: 'globex' } }, async ($, on) => {
+    world(on, { files: files(), dirs, store, run: publicRepo() })
+    await $.session.start(sessionStart)
+    const out = String((await $.command.run(mergeCmd(ID))).text)
+    expect(landParts(out)[0]).toBe(`git -C ${WT} push -u origin ${BRANCH}`)
+    expect(out).not.toContain('not printed:')
+  })
+
+  test('public repo, an empty list: prepare prints the whole refusal and no fence; finish closes no issue and the merged row is written', async ($, on) => {
+    const w = world(on, { files: withCard(issueCard), dirs, store, run: landedOn() })
+    await $.session.start(sessionStart)
+    const prep = String((await $.command.run(mergeCmd(ID))).text)
+    expect(prep.split('\n').at(-1)).toBe(EMPTY_LINE)
+    expect(prep).not.toContain('```')
+    const out = String((await $.command.run(mergeCmd(`${ID} --finish`))).text)
+    expect(w.runs.some(r => r.argv[0] === 'gh' && r.argv[1] === 'issue' && r.argv[2] === 'close')).toBe(false)
+    expect(out).toContain('issue #52 not closed: acme/acme-app is public and your redaction list is empty')
+    expect(out).not.toContain('```')
+    const rows = (w.files.get(LEDGER) ?? '').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>)
+    expect(rows.some(r => r.kind === 'merged' && r.task === ID)).toBe(true)
   })
 })

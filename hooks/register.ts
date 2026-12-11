@@ -243,7 +243,7 @@ import { classOfCardText } from './lib/classof'
 import { cardClassName, cardKind, cardSize, liveClass, clampExplore, explorePlan, exploreLabel, type ExplorePlan } from './lib/explore'
 import { CARD_TOOL, fixesOf, spikeLinkOf, slugOf, doneStatementCount, doneWhenOf, forbidCollisions, forbidFix, globGapWarnings, redTestWarnings } from './lib/card'
 import { readRepoView, type RepoViewCache } from './lib/repoview'
-import { postRefusal } from './lib/postrule'
+import { postRefusal, type PostVisibility } from './lib/postrule'
 import { PATH_TOOLS, ROOT_MARKERS, SHADOWS, labelNames, treeLines as setupTreeLines, treeText as setupTreeText, untypedIssues, type TreeProbe, allRequiredHold, configLines, detectGate, foundOf, gateMapFirst, proposedSpend, handoverText, BRAIN_HANDOVER, scaffoldConfig, setupChecks, setupText, wouldSet, rulesResult, RULES_LOOSE_REFUSED, type SetupProbe } from './lib/setup'
 import { artefactsCheck, bashReadOnly, chargeDelta, commandNamesRoot, deltaPaths, defaultScratch, normalizePath, expandTilde, globList, globRoot, isAbsolute, isNotWorkTree, noRepoVerdict, outdirOf, outsideCheck, outsideRoots, reportArtefacts, reportFiles, reportMetrics, scopeCheck, workTreeArgv, type ArtefactStat, type DeltaWindow, type WriteEvent } from './lib/norepo'
 import { ceilingMs, gateIdOf, gateOutput, gateProgressText, pastCeilingWith, spawnExitCode, passedGateLines, shapeOldGates, GATES_SWEEP_BYTES, GATES_SWEEP_EXAMINE, GATES_SWEEP_REWRITE, gateDeadlineEnv, outputTail, GATE_TAIL_LINES as GATE_KEEP_LINES, type GateNote, type GateProgress } from './lib/gaterun'
@@ -406,6 +406,7 @@ import {
   finishStopLines,
   parseMergeTool,
   prBody,
+  prWordHold,
   scrubPaths,
   testingSection,
   isTestFile,
@@ -4336,9 +4337,19 @@ async function mergePrepare($: Host, parsed: MergeArgs, o: { root: string; repo:
     if (cleaned && cleaned.ok && cleaned.exitCode === 0) cardClause = '; its untracked copy in the main checkout is removed so the fast-forward can land it'
     else cardNote = `note: ${cardRel} is still untracked in the main checkout (${whyOf(cleaned ?? shown)}); remove it before the merge line`
   }
-  const block = local
-    ? remoteBlock(localLead(def, id), localLines({ repo, branch: wt.branch, id }))
-    : remoteBlock(REMOTE_LEAD, [landedLine({ worktree: wt.path, branch: wt.branch, ownerRepo: ownerRepo as string, defaultBranch: def, title, prFile, id, mergeStyle: conf.mergeStyle })], `then: ${finishCommandLine(id)}`)
+  let block: string
+  if (local) block = remoteBlock(localLead(def, id), localLines({ repo, branch: wt.branch, id }))
+  else {
+    // MOD-637: on a repo that is not private the pull request text is tested against the redaction list before the push lines print
+    const vis = await repoVisibility($, repo, ownerRepo)
+    const hold =
+      vis === 'private'
+        ? undefined
+        : cfg.redact.length === 0
+          ? postRefusal(ownerRepo as string, vis, 0)
+          : prWordHold({ id, title, prText: (await readText($, prFile)) ?? '', list: cfg.redact })
+    block = hold !== undefined ? `not printed: ${hold}` : remoteBlock(REMOTE_LEAD, [landedLine({ worktree: wt.path, branch: wt.branch, ownerRepo: ownerRepo as string, defaultBranch: def, title, prFile, id, mergeStyle: conf.mergeStyle })], `then: ${finishCommandLine(id)}`)
+  }
   return [
     ...amends.map(amendMergeLine),
     ...(rebaseLine ? [rebaseLine] : []),
@@ -4547,11 +4558,17 @@ async function finishRecord($: Host, o: { root: string; session: string; cards: 
   const loadedClone = version && loaded !== root && (await exists($, `${loaded}/.git`)) ? loaded : undefined
   // MOD-545: issue steps only when both origins name the same repo
   let closeRepo: string | undefined
+  // MOD-637: the repo the lines would go to; with no issue it comes from the repo's git config (no command runs)
+  let own: string | undefined
+  if (cardIssue === undefined) own = ownerRepoOf(gitConfigValue((await readText($, `${root}/.git/config`)) ?? '', 'remote "origin"', 'url') ?? '') || undefined
   if (cardIssue !== undefined) {
-    const own = ownerRepoOf(okOut(await run($, ['git', '-C', root, 'remote', 'get-url', 'origin'], { cwd: root, timeoutMs: 15000 })) ?? '')
+    own = ownerRepoOf(okOut(await run($, ['git', '-C', root, 'remote', 'get-url', 'origin'], { cwd: root, timeoutMs: 15000 })) ?? '')
     const sessionRepo = await originOwnerAt($, session)
     closeRepo = issueStepsRun(session === root, sessionRepo, own) ? own : undefined
   }
+  // MOD-637: with an empty redaction list, a repo that is not private gets no close and no printed push line
+  const vis = cfg.redact.length === 0 ? await repoVisibility($, root, own) : 'private'
+  const heldReason = postRefusal(own ?? 'origin', vis, 0)
   // MOD-195: the parent's sub-issues, read with the MOD-194 shape (MOD-197: the merge allowlist passes that one view once landRepo is the origin's)
   let siblings: { number: number; state: string }[] | undefined
   let parentEpic = false
@@ -4613,7 +4630,7 @@ async function finishRecord($: Host, o: { root: string; session: string; cards: 
     }
     return { ok: false, why: (r.ok ? r.stderr || r.stdout : r.why).trim().replace(/\s+/g, ' ').slice(0, 200) || 'no output' }
   }
-  if (plan.task && closeRepo) {
+  if (plan.task && closeRepo && heldReason === undefined) {
     closed.task = await closeOne(plan.task)
     // one failed close stops the walk: the lines above it stay for the brain
     for (const a of plan.ancestors) {
@@ -4633,12 +4650,13 @@ async function finishRecord($: Host, o: { root: string; session: string; cards: 
     header,
     ...notes,
     ...closedLines,
+    ...(heldReason !== undefined && cardIssue !== undefined && closeRepo ? [`issue #${cardIssue} not closed: ${heldReason}`] : []),
     ...releaseLines,
     // MOD-546: a target with no copy on the remote has nothing to delete there; an empty block is left out
-    ...(lines.length > 0 ? [remoteBlock('remote: run these lines verbatim (the mod never pushes):', lines)] : []),
+    ...(lines.length > 0 ? [heldReason !== undefined ? `not printed: ${heldReason}` : remoteBlock('remote: run these lines verbatim (the mod never pushes):', lines)] : []),
     `${id} merged at ${sha}`,
     ...(version ? [`release v${version}: run the block above, then reload the window`] : []),
-    ...(local ? [publishLine(def)] : []),
+    ...(local ? (heldReason !== undefined ? (lines.length > 0 ? [] : [`not printed: ${heldReason}`]) : [publishLine(def)]) : []),
   ].join('\n')
 }
 
@@ -9916,12 +9934,19 @@ async function setupTargetView($: Host, root: string, onPath: readonly string[])
 /** MOD-636: the refusal text when nothing may be posted to this repo (public or unreadable, and no redact word); no command runs once a word is set. */
 async function postBlocked($: Host, root: string, ownerRepo: string): Promise<string | undefined> {
   if (cfg.redact.length > 0) return undefined
+  return postRefusal(ownerRepo, await repoVisibility($, root, ownerRepo), cfg.redact.length)
+}
+
+/** MOD-637: the repo's visibility, one `gh repo view` held ten minutes in repoViews; 'unknown' with no repo (nothing runs) or an unreadable view. Sets landRepo, as the allowlist needs. */
+async function repoVisibility($: Host, cwd: string, ownerRepo: string | undefined): Promise<PostVisibility> {
+  if (!ownerRepo) return 'unknown'
+  landRepo = ownerRepo
   const view = await readRepoView(ownerRepo, Date.now(), repoViews, async argv => {
-    const r = await run($, argv, { cwd: root, timeoutMs: 60000 })
+    const r = await run($, argv, { cwd, timeoutMs: 60000 })
     if (!r.ok) throw new Error(r.why)
     return r
   })
-  return postRefusal(ownerRepo, view.visibility, cfg.redact.length)
+  return view.visibility
 }
 
 /** MOD-315: the gateMap the gate check reads: the repo's config read the way loadTarget reads it (parseRepoConfig, then mergeConfig). */

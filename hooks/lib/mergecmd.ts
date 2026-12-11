@@ -13,6 +13,7 @@ import { doneWhenOf } from './card'
 import { modelName } from './watch'
 import { mergedSubject } from './allow'
 import type { GateNote } from './gaterun'
+import { survivingWord } from './findings'
 
 export { mergedSubject }
 
@@ -794,4 +795,14 @@ export function mergedLines(list: readonly MergedEntry[]): string[] {
 export const labelIsMerged = (label: string, merged: readonly MergedEntry[]): boolean => {
   const task = label.split(/[/\s]/)[0] ?? label
   return merged.some(m => m.task === task)
+}
+
+/** MOD-637: where the pull request text holds a word of the redaction list (the title, the lines of pr.md); undefined when it holds none. The word is never in the text. */
+export function prWordHold(o: { id: string; title: string; prText: string; list: readonly string[] }): string | undefined {
+  const parts: string[] = []
+  if (survivingWord(o.title, o.list) !== undefined) parts.push('title')
+  const lines = o.prText.split('\n').flatMap((l, i) => (survivingWord(l, o.list) !== undefined ? [i + 1] : []))
+  if (lines.length > 0) parts.push(`.delegation/${o.id}/pr.md ${lines.length === 1 ? 'line' : 'lines'} ${lines.join(', ')}`)
+  if (parts.length === 0) return undefined
+  return `the pull request text holds a word from your redaction list (${parts.join('; ')}). Change the card's text or the file, then run /delegation merge ${o.id} again`
 }

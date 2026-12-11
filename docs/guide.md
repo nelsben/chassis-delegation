@@ -533,6 +533,10 @@ The steps, in order, for a repo that has its work in a backlog or in people's he
 
 Nothing else in the mod closes an issue.
 
+## Words on a repo that is not private
+
+On a repo that is not private, merge prepare tests the pull request's title and `pr.md` against your redaction list before it prints the push block. When a word is found it prints one `not printed:` line that names the title or the lines of `pr.md`, and no block; fix the text and run merge again. With an empty list it prints `not printed:` with the reason, and merge finish prints no finish block or publish line and closes no issue. Commit messages, the diff and the card file are not tested.
+
 ## What was tested
 
 A merge writes what was tested on the merged card and in the PR body (MOD-407). The card gains a `## Testing` section directly above its `## Review`, and `pr.md` gains the same lines after `## Gates`. A sample:
