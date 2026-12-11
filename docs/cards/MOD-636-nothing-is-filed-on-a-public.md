@@ -103,6 +103,20 @@ Do not change any expected output line of an existing test. If one other than th
 
 - see the body
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-636/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 5 s · verify pass reused at merge
+- Gate node: pass · 3107 pass, 0 fail, 1655 skipped (engine tests: claude plugin test runs them) · 13 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 3 s · verify pass reused at merge
+- Gate test: pass · 2771 pass, 0 fail, Ran 2771 tests across 158 files. [180.19s] · 3 min · verify pass reused at merge
+- Test files changed: 4 (tests/land.test.ts, tests/landtree.test.ts, tests/node/postrule.node.mjs, tests/planland.test.ts); tests added: 11
+- Worker ran:
+  - node suite before `postrule.ts` existed -> 4 failures; red output saved to `.delegation/MOD-636/red-1.txt` with the closing expected/got line
+  - first engine run with only the `register.ts` change -> 42 existing land and tree import tests failed on the new `gh repo view`; they went green after the allowe
+  - the first engine run with my new tests -> 2 of them failed, a TypeScript scoping error and a private-repo test whose fake gh answered the view with non-JSON; bo
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff. postRefusal carries the card's exact texts. postBlocked makes no read while the list holds a word and otherwise shares the repoViews cache and the setupTargetView run wrapper. land refuses a confirmed non-dry filing (in-plan auto included) before any write, and its previews end with the would-be-refused line. tree import refuses after the plan check and the not-GitHub return. Test edits are the two allowed kinds only. Docs and CHANGELOG match. The reviewer confirmed 12 claims and refuted none. Hygiene scan clean.
