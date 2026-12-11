@@ -11,7 +11,7 @@ const gitCfg = (url: string) => ({ [`${ROOT}/.git/config`]: `[remote "origin"]\n
 const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
 const importTool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__tree_import', ...input } as never)
 const cmd = ($: any, args: string) => $.command.run({ command: 'delegation', args: `tree import ${args}`, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as never)
-const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh')
+const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh' && a[1] !== 'repo')
 const creates = (w: any) => gh(w).filter((a: string[]) => a[2] === 'create')
 const planJson = (over: Record<string, unknown> = {}) => ({
   version: 1,
@@ -31,7 +31,7 @@ const sim = (opts: { failCreateAt?: number; failText?: string } = {}) => {
   const issues = new Map<number, { title: string; state: string; parent?: number }>()
   const run = async (argv: string[]) => {
     if (argv[0] === 'sleep') return { exitCode: 0, stdout: '' }
-    if (argv[0] !== 'gh') return undefined
+    if (argv[0] !== 'gh' || argv[1] === 'repo') return undefined
     if (argv[2] === 'view') {
       const num = Number(argv[3])
       const it = issues.get(num)
@@ -363,5 +363,31 @@ describe('MOD-626: the plan check', () => {
     const out = text(await importTool($, { file: rel, dryRun: true }))
     expect(out).toContain('problems: none')
     expect(out).toContain('result: passes')
+  })
+})
+
+describe('MOD-636: tree import on a public repo with an empty redaction list', () => {
+  const ASK = '/delegation config redact <words> (the product, customer, employer and repo names you must never publish)'
+  const LINE = `o/r is public and your redaction list is empty; nothing is posted there until it is set: ${ASK}`
+  const publicSim = () => {
+    const g = sim()
+    const run = async (argv: string[]) => (argv[0] === 'gh' && argv[1] === 'repo' ? { exitCode: 0, stdout: '{"visibility":"PUBLIC","defaultBranchRef":{"name":"main"}}' } : g.run(argv))
+    return run
+  }
+  test('a filing run returns the refused line, runs no create and leaves the plan file unchanged', async ($, on) => {
+    const w = setup(on, publicSim())
+    await $.session.start(sessionStart)
+    const before = w.files.get(`${PLANS}/p.json`)
+    expect(text(await importTool($, { file: rel, confirm: true }))).toBe(`refused: ${LINE}`)
+    expect(gh(w)).toHaveLength(0)
+    expect(w.files.get(`${PLANS}/p.json`)).toBe(before)
+  })
+  test('a dry run ends with the would-be-refused line', async ($, on) => {
+    const w = setup(on, publicSim())
+    await $.session.start(sessionStart)
+    const out = text(await importTool($, { file: rel, dryRun: true })).split('\n')
+    expect(out.at(-2)).toBe('nothing filed: dry run')
+    expect(out.at(-1)).toBe(`would be refused: ${LINE}`)
+    expect(gh(w)).toHaveLength(0)
   })
 })

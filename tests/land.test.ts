@@ -39,7 +39,7 @@ describe('MOD-190: /delegation land', () => {
     expect(body.includes(ABS)).toBe(false)
     expect([...w.files.keys()].filter(k => k.startsWith(`${ROOT}/.delegation/`) && !k.startsWith(LANDED) && !k.endsWith('/seen-version'))).toEqual([]) // MOD-443: session.start writes the seen-version marker
     expect(w.spawns.length).toBe(0)
-    expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
+    expect(w.runs.some(r => r.argv[0] === 'gh' && r.argv[1] !== 'repo')).toBe(false)
   })
 
   test('a second landing with the same title gets -2; --parent is passed through and no hint is printed', async ($, on) => {
@@ -85,14 +85,14 @@ describe('MOD-192: land files the issue itself', () => {
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
   const repoFile = (project?: string) => ({ [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], cardDir: 'docs/cards', ...(project ? { project } : {}) }) })
   const ghRun = (create: { exitCode: number; stdout: string; stderr?: string }, add: { exitCode: number; stdout: string; stderr?: string } = { exitCode: 0, stdout: '' }) => async (argv: string[]) =>
-    argv[0] === 'gh' ? (argv[2] === 'create' ? create : add) : undefined
+    argv[0] === 'gh' && argv[1] !== 'repo' ? (argv[2] === 'create' ? create : add) : undefined
 
   test('files the issue, adds it to the project, writes the number back and names #42', async ($, on) => {
     const w = world(on, { files: { ...files(), ...repoFile('o/1'), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: ghRun({ exitCode: 0, stdout: `${URL42}\n` }) })
     await $.session.start(sessionStart)
     const out = text(await tool($, { type: 'bug', title: 'Export drops a row', parent: 9, paths: ['src/export/a.ts'], confirm: true }))
     const file = `${LANDED}/export-drops-a-row.md`
-    const gh = w.runs.map(r => r.argv).filter(a => a[0] === 'gh')
+    const gh = w.runs.map(r => r.argv).filter(a => a[0] === 'gh' && a[1] !== 'repo')
     expect(gh).toEqual([
       ['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'Export drops a row', '--label', 'type:bug', '--parent', '9', '--body-file', file],
       ['gh', 'project', 'item-add', '1', '--owner', 'o', '--url', URL42],
@@ -108,7 +108,7 @@ describe('MOD-192: land files the issue itself', () => {
     const w = world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: ghRun({ exitCode: 0, stdout: `${URL42}\n` }) })
     await $.session.start(sessionStart)
     await tool($, { type: 'bug', title: 'T', confirm: true })
-    expect(w.runs.map(r => r.argv).filter(a => a[0] === 'gh')).toEqual([['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'T', '--label', 'type:bug', '--body-file', `${LANDED}/t.md`]])
+    expect(w.runs.map(r => r.argv).filter(a => a[0] === 'gh' && a[1] !== 'repo')).toEqual([['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'T', '--label', 'type:bug', '--body-file', `${LANDED}/t.md`]])
   })
 
   test('MOD-614: from a repo folder with a space the create is run, not refused', async ($, on) => {
@@ -118,7 +118,7 @@ describe('MOD-192: land files the issue itself', () => {
     w.root = S
     await $.session.start(sessionStart)
     const out = text(await tool($, { type: 'task', title: 'T', confirm: true }))
-    expect(w.runs.map(r => r.argv).filter(a => a[0] === 'gh')[0]).toEqual(['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'T', '--label', 'type:task', '--body-file', `${S}/.delegation/landed/t.md`])
+    expect(w.runs.map(r => r.argv).filter(a => a[0] === 'gh' && a[1] !== 'repo')[0]).toEqual(['gh', 'issue', 'create', '--repo', 'o/r', '--title', 'T', '--label', 'type:task', '--body-file', `${S}/.delegation/landed/t.md`])
     expect(out).toContain(`filed #42 ${URL42}`)
   })
 
@@ -127,7 +127,7 @@ describe('MOD-192: land files the issue itself', () => {
     await $.session.start(sessionStart)
     const out = text(await tool($, { type: 'task', title: 'Dry one', dryRun: true }))
     expect(out).toContain('nothing was filed or dispatched')
-    expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
+    expect(w.runs.some(r => r.argv[0] === 'gh' && r.argv[1] !== 'repo')).toBe(false)
   })
 
   test('a failed create reports the gh line and stderr, and writes nothing back', async ($, on) => {
@@ -154,7 +154,7 @@ describe('MOD-192: land files the issue itself', () => {
     await $.session.start(sessionStart)
     const out = text(await tool($, { type: 'bug', title: 'T' }))
     expect(out).toContain('not a GitHub remote')
-    expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
+    expect(w.runs.some(r => r.argv[0] === 'gh' && r.argv[1] !== 'repo')).toBe(false)
   })
 })
 
@@ -163,7 +163,7 @@ describe('MOD-200: land --supersedes', () => {
   const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
   const run = (close: { exitCode: number; stdout: string; stderr?: string } = { exitCode: 0, stdout: '' }) => async (argv: string[]) =>
-    argv[0] !== 'gh' ? undefined : argv[2] === 'create' ? { exitCode: 0, stdout: `${URL42}\n` } : argv[2] === 'close' ? close : { exitCode: 0, stdout: '' }
+    argv[0] !== 'gh' || argv[1] === 'repo' ? undefined : argv[2] === 'create' ? { exitCode: 0, stdout: `${URL42}\n` } : argv[2] === 'close' ? close : { exitCode: 0, stdout: '' }
   const CLOSE = ['gh', 'issue', 'close', '7', '--repo', 'o/r', '--comment', 'superseded by #42: wider scope']
 
   test('both parse forms carry supersedes, the usage line names it', () => {
@@ -201,17 +201,17 @@ describe('MOD-200: land --supersedes', () => {
     await $.session.start(sessionStart)
     const out = text(await tool($, { type: 'bug', title: 'T', note: 'wider scope', supersedes: 7, dryRun: true }))
     expect(out).toContain('gh issue close 7 --repo o/r')
-    expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
+    expect(w.runs.some(r => r.argv[0] === 'gh' && r.argv[1] !== 'repo')).toBe(false)
   })
 })
 
 describe('MOD-204: land hardening', () => {
   const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
-  const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh')
+  const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh' && a[1] !== 'repo')
 
   test('a title holding a redact-list word reaches gh and the dry-run line redacted', { options: { redact: 'globex' } }, async ($, on) => {
-    const w = world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: async argv => (argv[0] === 'gh' ? { exitCode: 0, stdout: 'https://github.com/o/r/issues/42\n' } : undefined) })
+    const w = world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: async argv => (argv[0] === 'gh' && argv[1] !== 'repo' ? { exitCode: 0, stdout: 'https://github.com/o/r/issues/42\n' } : undefined) })
     await $.session.start(sessionStart)
     const dry = text(await tool($, { type: 'bug', title: 'Globex export drops a row', dryRun: true }))
     expect(dry.includes('Globex')).toBe(false)
@@ -277,7 +277,7 @@ describe('MOD-204: land hardening', () => {
   test('a closed issue is filed anew', async ($, on) => {
     let n = 49
     const run = async (argv: string[]) => {
-      if (argv[0] !== 'gh') return undefined
+      if (argv[0] !== 'gh' || argv[1] === 'repo') return undefined
       if (argv[2] === 'view') return { exitCode: 0, stdout: JSON.stringify({ number: Number(argv[3]), state: 'CLOSED' }) }
       if (argv[2] !== 'create') return { exitCode: 0, stdout: '' }
       n++
@@ -296,7 +296,7 @@ describe('MOD-588: land shows first', () => {
   const URL42 = 'https://github.com/o/r/issues/42'
   const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
-  const ghRun = async (argv: string[]) => (argv[0] === 'gh' ? { exitCode: 0, stdout: `${URL42}\n` } : undefined)
+  const ghRun = async (argv: string[]) => (argv[0] === 'gh' && argv[1] !== 'repo' ? { exitCode: 0, stdout: `${URL42}\n` } : undefined)
   const CLOSING = 'nothing filed: call land again with confirm: true once the person says yes'
   const setup = (on: any) => world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run: ghRun })
 
@@ -328,7 +328,7 @@ describe('MOD-588: land shows first', () => {
     expect(out).toContain('gh issue create --repo o/r')
     expect(out.split('\n').pop()).toBe(CLOSING)
     expect(w.files.has(`${LANDED}/export-drops-a-row.md`)).toBe(true)
-    expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
+    expect(w.runs.some(r => r.argv[0] === 'gh' && r.argv[1] !== 'repo')).toBe(false)
   })
 
   test('off with confirm: true files as today', async ($, on) => {
@@ -344,7 +344,7 @@ describe('MOD-588: land shows first', () => {
     await $.session.start(sessionStart)
     const out = text(await tool($, { type: 'bug', title: 'T' }))
     expect(out.split('\n').pop()).toBe(CLOSING)
-    expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
+    expect(w.runs.some(r => r.argv[0] === 'gh' && r.argv[1] !== 'repo')).toBe(false)
   })
 
   test('off: /delegation land files nothing without --confirm, and files with it', async ($, on) => {
@@ -352,7 +352,7 @@ describe('MOD-588: land shows first', () => {
     await $.session.start(sessionStart)
     const out = String((await $.command.run(land('bug T'))).text)
     expect(out.split('\n').pop()).toBe(CLOSING)
-    expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
+    expect(w.runs.some(r => r.argv[0] === 'gh' && r.argv[1] !== 'repo')).toBe(false)
     const out2 = String((await $.command.run(land('bug T --confirm'))).text)
     expect(out2).toContain(`filed #42 ${URL42}`)
   })
@@ -362,7 +362,7 @@ describe('MOD-588: land shows first', () => {
 describe('MOD-207: land resume keyed to the plan', () => {
   const landTool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
-  const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh')
+  const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh' && a[1] !== 'repo')
   const creates = (w: any) => gh(w).filter((a: string[]) => a[2] === 'create')
   // a tiny GitHub: create numbers from 50 and records --parent; view answers state and subIssues
   const sim = (opts: { failCreateAt?: number } = {}) => {
@@ -370,7 +370,7 @@ describe('MOD-207: land resume keyed to the plan', () => {
     let made = 0
     const issues = new Map<number, { title: string; state: string; parent?: number }>()
     const run = async (argv: string[]) => {
-      if (argv[0] !== 'gh') return undefined
+      if (argv[0] !== 'gh' || argv[1] === 'repo') return undefined
       if (argv[2] === 'view') {
         const num = Number(argv[3])
         const it = issues.get(num)
@@ -422,8 +422,8 @@ describe('MOD-218: same-repo land, dotfolders, project precedence', () => {
   const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
   const repoFile = (project?: string) => ({ [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], cardDir: 'docs/cards', ...(project ? { project } : {}) }) })
-  const run = async (argv: string[]) => (argv[0] === 'gh' ? { exitCode: 0, stdout: argv[2] === 'create' ? 'https://github.com/o/acme-app/issues/42\n' : '' } : undefined)
-  const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh')
+  const run = async (argv: string[]) => (argv[0] === 'gh' && argv[1] !== 'repo' ? { exitCode: 0, stdout: argv[2] === 'create' ? 'https://github.com/o/acme-app/issues/42\n' : '' } : undefined)
+  const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh' && a[1] !== 'repo')
   const adds = (w: any) => gh(w).filter((a: string[]) => a[1] === 'project')
   const origin = gitCfg('https://github.com/o/acme-app.git')
 
@@ -483,13 +483,13 @@ describe('MOD-218: same-repo land, dotfolders, project precedence', () => {
 describe('MOD-214: an item filed already done is closed at once with its evidence', () => {
   const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
-  const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh')
+  const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh' && a[1] !== 'repo')
   const closes = (w: any) => gh(w).filter((a: string[]) => a[2] === 'close')
   // numbers from 50; gh issue view answers OPEN
   const fake = () => {
     let n = 49
     return async (argv: string[]) => {
-      if (argv[0] !== 'gh') return undefined
+      if (argv[0] !== 'gh' || argv[1] === 'repo') return undefined
       if (argv[2] === 'view') return { exitCode: 0, stdout: JSON.stringify({ number: Number(argv[3]), state: 'OPEN', subIssues: [] }) }
       if (argv[2] === 'close') return { exitCode: 0, stdout: '' }
       if (argv[2] !== 'create') return { exitCode: 0, stdout: '' }
@@ -526,5 +526,63 @@ describe('MOD-214: an item filed already done is closed at once with its evidenc
     const land = text(await tool($, { type: 'story', title: 'Old export', closed: 'in v1', dryRun: true }))
     expect(land).toContain('(filed closed: in v1)')
     expect(gh(w)).toEqual([])
+  })
+})
+
+describe('MOD-636: nothing is filed on a public repo while the redaction list is empty', () => {
+  const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
+  const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
+  const ASK = '/delegation config redact <words> (the product, customer, employer and repo names you must never publish)'
+  const PUBLIC_LINE = `o/r is public and your redaction list is empty; nothing is posted there until it is set: ${ASK}`
+  const UNREAD_LINE = `o/r's visibility could not be read, so it is treated as public, and your redaction list is empty; nothing is posted there until it is set: ${ASK}`
+  const view = (stdout: string, exitCode = 0) => async (argv: string[]) =>
+    argv[0] !== 'gh' ? undefined : argv[1] === 'repo' ? { exitCode, stdout } : argv[2] === 'create' ? { exitCode: 0, stdout: `${URL42}\n` } : { exitCode: 0, stdout: '' }
+  const URL42 = 'https://github.com/o/r/issues/42'
+  const PUBLIC = '{"visibility":"PUBLIC","defaultBranchRef":{"name":"main"}}'
+  const creates = (w: any) => w.runs.filter((r: any) => r.argv[0] === 'gh' && r.argv[1] === 'issue' && r.argv[2] === 'create')
+  const views = (w: any) => w.runs.filter((r: any) => r.argv[0] === 'gh' && r.argv[1] === 'repo')
+  const landed = (w: any) => [...w.files.keys()].filter((k: string) => k.startsWith(LANDED))
+  const setup = (on: any, run: any) => world(on, { files: { ...files(), ...gitCfg('https://github.com/o/r.git') }, dirs: dirs(), run })
+
+  test('confirm on a public repo with an empty list is refused whole, with no create and no landed file', async ($, on) => {
+    const w = setup(on, view(PUBLIC))
+    await $.session.start(sessionStart)
+    expect(text(await tool($, { type: 'bug', title: 'T', confirm: true }))).toBe(`refused: ${PUBLIC_LINE}`)
+    expect(creates(w)).toHaveLength(0)
+    expect(landed(w)).toEqual([])
+  })
+
+  test('a visibility read that fails is treated as public: the could-not-be-read line', async ($, on) => {
+    const w = setup(on, view('', 1))
+    await $.session.start(sessionStart)
+    expect(text(await tool($, { type: 'bug', title: 'T', confirm: true }))).toBe(`refused: ${UNREAD_LINE}`)
+    expect(creates(w)).toHaveLength(0)
+    expect(landed(w)).toEqual([])
+  })
+
+  test('a private repo files as today', async ($, on) => {
+    const w = setup(on, async (argv: string[]) => (argv[0] === 'gh' ? { exitCode: 0, stdout: argv[2] === 'create' ? `${URL42}\n` : '' } : undefined))
+    await $.session.start(sessionStart)
+    expect(text(await tool($, { type: 'bug', title: 'T', confirm: true }))).toContain('filed #42')
+    expect(creates(w)).toHaveLength(1)
+  })
+
+  test('a public repo with a redact word files, redacted, and reads no visibility', { options: { redact: 'globex' } }, async ($, on) => {
+    const w = setup(on, view(PUBLIC))
+    await $.session.start(sessionStart)
+    expect(text(await tool($, { type: 'bug', title: 'T', note: 'Globex drops a row', confirm: true }))).toContain('filed #42')
+    expect(creates(w)).toHaveLength(1)
+    expect(views(w)).toHaveLength(0)
+    expect(w.files.get(`${LANDED}/t.md`) ?? '').toContain('<redacted>')
+  })
+
+  test('a preview on a public repo ends with the would-be-refused line and files nothing', async ($, on) => {
+    const w = setup(on, view(PUBLIC))
+    await $.session.start(sessionStart)
+    const lines = text(await tool($, { type: 'bug', title: 'T' })).split('\n')
+    expect(lines[lines.length - 1]).toBe(`would be refused: ${PUBLIC_LINE}`)
+    expect(creates(w)).toHaveLength(0)
+    const dry = text(await tool($, { type: 'bug', title: 'T', dryRun: true })).split('\n')
+    expect(dry[dry.length - 1]).toBe(`would be refused: ${PUBLIC_LINE}`)
   })
 })

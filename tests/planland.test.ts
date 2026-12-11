@@ -14,7 +14,7 @@ const URL42 = 'https://github.com/o/r/issues/42'
 const acc = { line: 'It saves', check: 'unit' }
 const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
 const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
-const ghRun = async (argv: string[]) => (argv[0] === 'gh' ? { exitCode: 0, stdout: `${URL42}\n` } : undefined)
+const ghRun = async (argv: string[]) => (argv[0] === 'gh' && argv[1] !== 'repo' ? { exitCode: 0, stdout: `${URL42}\n` } : undefined)
 const items = (approved?: { on: string; sum: string }) => [
   { type: 'epic', title: 'Epic', outcome: 'O', acceptance: [acc], children: [
     { type: 'feature', title: 'Save', key: 'save', issue: 10, outcome: 'It saves', acceptance: [acc], paths: ['src/save/**'], ...(approved ? { approved } : {}), children: [
@@ -63,7 +63,7 @@ describe('MOD-633: land inside an approved feature', () => {
     for (const extra of [{}, { confirm: true }, { dryRun: true }]) {
       expect(text(await tool($, { type: 'task', title: 'Load it', parent: 11, paths: ['src/load/x.ts'], ...extra }))).toBe(line)
     }
-    expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
+    expect(w.runs.some(r => r.argv[0] === 'gh' && r.argv[1] !== 'repo')).toBe(false)
     expect([...w.files.keys()].some(k => k.startsWith(LANDED))).toBe(false)
   })
 
@@ -72,7 +72,7 @@ describe('MOD-633: land inside an approved feature', () => {
     await $.session.start(sessionStart)
     const out = text(await tool($, { type: 'task', title: 'Format it', parent: 11, paths: ['src/save/format.ts'] }))
     expect(out.split('\n').pop()).toBe('nothing filed: call land again with confirm: true once the person says yes')
-    expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
+    expect(w.runs.some(r => r.argv[0] === 'gh' && r.argv[1] !== 'repo')).toBe(false)
   })
 
   test('dryRun stays a dry run and the plan file is unchanged', async ($, on) => {
@@ -80,7 +80,7 @@ describe('MOD-633: land inside an approved feature', () => {
     await $.session.start(sessionStart)
     const out = text(await tool($, { type: 'task', title: 'Format it', parent: 11, paths: ['src/save/format.ts'], dryRun: true }))
     expect(out).toContain('nothing was filed or dispatched')
-    expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
+    expect(w.runs.some(r => r.argv[0] === 'gh' && r.argv[1] !== 'repo')).toBe(false)
     expect(w.files.get(FILE)).toBe(planText())
   })
 
@@ -89,6 +89,6 @@ describe('MOD-633: land inside an approved feature', () => {
     await $.session.start(sessionStart)
     const out = text(await tool($, { type: 'task', title: 'Format it', parent: 11, paths: ['src/save/format.ts'] }))
     expect(out.split('\n').pop()).toBe('nothing filed: call land again with confirm: true once the person says yes')
-    expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
+    expect(w.runs.some(r => r.argv[0] === 'gh' && r.argv[1] !== 'repo')).toBe(false)
   })
 })

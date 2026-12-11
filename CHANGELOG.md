@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Nothing is filed on a public repo while your redaction list is empty.** `land` and `tree import` ask GitHub whether the repo is public. Where it is, or where GitHub does not answer, a run that would file an issue is refused until the `redact` option holds at least one word, and a preview ends with the line that says so. A private repo is unchanged. (MOD-636, #983)
+
 ## 0.9.89 — 2026-12-10
 
 ### Added
