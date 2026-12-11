@@ -10,6 +10,7 @@
 
 - **Nothing is posted to a public repo while your redaction list is empty.** The mod asks GitHub whether the repo is public. Where it is, or where GitHub does not answer, filing an issue (`land`, `tree import`), a card's status comments and `tree reconcile --confirm` are refused until the `redact` option holds at least one word. A preview ends with the line that says so, setup gives one advice line, and the state section shows it as a fault. A private repo is unchanged. (MOD-636, MOD-638, #983, #985)
 - **No push lines while the pull request text holds a listed word.** On a repo that is not private, the merge tool tests the pull request's title and text against your redaction list before it prints the lines that publish them. When a word is found it prints where, and no lines. With an empty list on such a repo it prints no push lines, and merge finish closes no issue there. (MOD-637, #984)
+- **Filing a version 2 plan needs approval, and posts it.** Tree import files an epic or a feature only once the owner has approved it, and posts the approval on its issue as a Decision entry. The plan's decisions and open questions are posted on the epic as entries. An item changed after its approval is not filed under until it is approved again. (MOD-640, #987)
 
 ## 0.9.89 — 2026-12-10
 

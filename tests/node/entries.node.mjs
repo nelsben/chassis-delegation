@@ -193,3 +193,17 @@ describe('MOD-639: entry writing', () => {
     expect(Object.keys(ENTRY_TOOL.inputSchema.properties)).toEqual(['issue', 'list', 'draft', 'kind', 'title', 'body', 'answers', 'blocks', 'url', 'dryRun'])
   })
 })
+
+describe('MOD-640: approval', () => {
+  test('entriesOf reads the Approval line of the body and leaves it out with none', async () => {
+    const { entriesOf } = await lib()
+    const r = entriesOf(one([c(1, 'Decision · approved by the owner on 2026-12-10\n\nApproval: abcdef012345\nOutcome: x', 'a'), c(2, 'Decision · d\n\nApproval: ABCDEF012345', 'b'), c(3, 'Decision · e\n\nApproval: abcdef012345 more', 'c'), c(4, 'Decision · f', 'd')]))
+    expect(r.entries.map(e => e.approval)).toEqual(['abcdef012345', undefined, undefined, undefined])
+    expect('approval' in r.entries[1]).toBe(false)
+  })
+  test('an Approval line on the first line is not read', async () => {
+    const { entriesOf } = await lib()
+    const r = entriesOf(one([c(1, 'Decision · Approval: abcdef012345', 'a')]))
+    expect(r.entries[0].approval).toBeUndefined()
+  })
+})

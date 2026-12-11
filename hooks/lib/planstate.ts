@@ -37,6 +37,42 @@ export function approvalOf(n: TreeNode, record: ApprovalRecord | undefined): App
   return 'approved'
 }
 
+export type PlanGate = 'file' | 'wait' | 'changed'
+
+/**
+ * MOD-640: what a filing run does with each item of a version 2 file. An epic or feature that is not filed is filed only when approved; a filed one that changed
+ * since its approval is `changed` (nothing under it is visited). A story, task, bug or spike that is not filed is filed only when its nearest feature, else its
+ * nearest epic, is approved; with neither above it, it is filed. An item with an issue is reused. The map is keyed by the item path (`at`) and holds the items the
+ * run reaches: nothing under a `wait` or a `changed` item. `waiting` counts the items not filed for it: a waiting item and all under it, and all under a changed one.
+ */
+export function approvalGates(items: readonly TreeNode[], approval: (n: TreeNode) => Approval): { gates: Map<string, PlanGate>; waiting: number } {
+  const gates = new Map<string, PlanGate>()
+  let waiting = 0
+  const size = (n: TreeNode): number => 1 + n.children.reduce((a, c) => a + size(c), 0)
+  const go = (list: readonly TreeNode[], epic: boolean | undefined, feature: boolean | undefined): void => {
+    for (const n of list) {
+      const container = n.type === 'epic' || n.type === 'feature'
+      const ap = container ? approval(n) : undefined
+      if (container && n.issue !== undefined && ap === 'changed since approval') {
+        gates.set(n.at, 'changed')
+        waiting += size(n) - 1
+        continue
+      }
+      const owner = feature ?? epic
+      const waits = n.issue === undefined && (container ? ap !== 'approved' : owner === false)
+      if (waits) {
+        gates.set(n.at, 'wait')
+        waiting += size(n)
+        continue
+      }
+      gates.set(n.at, 'file')
+      go(n.children, n.type === 'epic' ? ap === 'approved' : epic, n.type === 'feature' ? ap === 'approved' : n.type === 'epic' ? undefined : feature)
+    }
+  }
+  go(items, undefined, undefined)
+  return { gates, waiting }
+}
+
 /** undefined when the run may approve; else the one line to print. The only place origin kinds are named. */
 export function ownerRefusal(origin: { kind: string } | undefined): string | undefined {
   if (origin?.kind === 'composer') return undefined
