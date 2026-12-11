@@ -67,6 +67,19 @@ The rest of the design is yours. `hooks/lib/mergefinish.ts` and the `mergeFinish
 - Every engine and node test named in the card passes with no edit, `claude plugin validate .` passes, and the node, typecheck and engine suites are green
 - `hooks/register.ts` is at least 18,000 bytes smaller than 630,169 bytes, and no behaviour, wording, option or stored value changed
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-650/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 4 s · verify pass reused at merge
+- Gate node: pass · 3183 pass, 0 fail, 1692 skipped (engine tests: claude plugin test runs them) · 12 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.341 from .claude-plugin/types · 5 s · verify pass reused at merge
+- Gate test: pass · 2808 pass, 0 fail, Ran 2808 tests across 158 files. [168.64s] · 2.8 min · verify pass reused at merge
+- Test files changed: 1 (tests/node/verifyrun.node.mjs); tests added: 13
+- Worker ran:
+  - `node bin/typecheck.mjs .` -> exit 0
+  - unused-import scan of `register.ts` and `verifyrun.ts` -> only the four earlier unused names remain
+
 ## Review
 
 Brain review (Opus 5.5): a normalised diff of each of the eleven moved functions against the base (4c97331) shows only deps substitutions (`run`, `adoptRepo`, `workerRepo`, `loadAttempts`, `inFlightHere`, `outsideDeps`, `spawnGate`, `takeEngineTurn`, `unlockWorktree`, `appendLedger`, `sessionIdOf`, `bothLines`, `loadRepoConfig` through `d`), the added `d` parameter, and the gate-tail writes: `gateTails.delete` became `dropGateTail`, and the two `setBounded(gateTails, ...)` writes became `addGateTail(key, [...])` with the same lines in the same order. The `addGateTail` member in `verifyRunDeps` holds exactly the card's `setBounded(gateTails, key, [...(gateTails.get(key) ?? []), ...lines], MAP_CAPS.gateTails)`, so `tests/node/cut.node.mjs` passes unedited. register.ts went from 630,169 to 606,999 bytes. The reviewer's one misreported row and the worker's note trace back to my card: the card said the moved code calls `$.clock.sleep` and `$.store.set`, but both are in `takeEngineTurn`, which stays and comes in through deps; my grep range for the card took in that function. No code change is needed. The hygiene scan of the added lines is clean.
