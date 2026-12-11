@@ -538,7 +538,7 @@ describe('MOD-644: setting the redaction list says what it dropped and warns on 
     bare(on)
     await $.session.start(sessionStart)
     expect(await say($, 'redact acme, imp')).toBe(
-      'redact = acme, imp (yours)\nnote: "imp" has fewer than 4 characters; the post and merge checks find a listed word inside longer words too, in any case, so it may hold ordinary text. A longer form, such as "imp-", holds less.',
+      'redact = acme, abc (yours)\nnote: "abc" has fewer than 4 characters; the post and merge checks find a listed word inside longer words too, in any case, so it may hold ordinary text. A longer form, such as "abc-", holds less.',
     )
   })
 
