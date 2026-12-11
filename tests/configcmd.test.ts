@@ -537,7 +537,7 @@ describe('MOD-644: setting the redaction list says what it dropped and warns on 
   test('a word under 4 characters gets the short note', async ($, on) => {
     bare(on)
     await $.session.start(sessionStart)
-    expect(await say($, 'redact acme, imp')).toBe(
+    expect(await say($, 'redact acme, abc')).toBe(
       'redact = acme, abc (yours)\nnote: "abc" has fewer than 4 characters; the post and merge checks find a listed word inside longer words too, in any case, so it may hold ordinary text. A longer form, such as "abc-", holds less.',
     )
   })
