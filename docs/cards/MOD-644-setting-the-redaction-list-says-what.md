@@ -61,6 +61,17 @@ How `runConfig` gets the field name on each path and where it joins the lines. L
 - The `redact` row of `docs/configuration.md` says that setting it replaces the whole list and that the answer names the dropped words and warns on words under 4 characters; `CHANGELOG.md` has `## Unreleased` above `## 0.9.90 — 2026-12-10` with a `### Changed` line for this.
 - The four gates pass: validate, node, typecheck, test.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-644/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 8 s · verify pass reused at merge
+- Gate node: pass · 3157 pass, 0 fail, 1692 skipped (engine tests: claude plugin test runs them) · 23 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.341 from .claude-plugin/types · 9 s · verify pass reused at merge
+- Gate test: pass · 2808 pass, 0 fail, Ran 2808 tests across 158 files. [232.71s] · 3.9 min · verify pass reused at merge
+- Test files changed: 2 (tests/configcmd.test.ts, tests/node/redactnote.node.mjs); tests added: 7
+- Attempts: 2
+
 ## Review
 
 Brain review (Opus 5.5): redactSetNotes in hooks/lib/redact.ts gives the dropped note then the short-word notes in the card's exact text; runConfig reads the list before the write and appends the notes after a successful set on the host, options-file and default paths; refused or failed sets get none; the two pinned answers are unchanged; docs row and CHANGELOG Unreleased entry added. Attempt 2 only renamed the fixture word to a neutral one for repo hygiene. Reviewer attempt 1: 14 confirmed; attempt 2: 6 confirmed, 1 misreported (choice: none, while the choices were made in attempt 1; the work is fine). Gates green (node 3157, engine 2808). Hygiene scan clean.
