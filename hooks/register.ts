@@ -3446,6 +3446,7 @@ async function snapshot($: Host, opts: { retire?: boolean } = {}): Promise<State
     s.queued.push({ task: shown, position: i + 1, ...(line !== undefined ? { ready: line } : {}), ...(waiting ? { waits: waitsText(waiting) } : {}) })
   }
   if (targetFault) s.faults = [`target ${targetFault} has no copy on the remote`]
+  if (cfg.redact.length === 0 && postFault !== undefined && postFault.repo === landRepo) s.faults = [...(s.faults ?? []), postFault.reason]
   if (!sid) return s
   const recent = readRecent($, (await storeGet<RecentVerdict[]>($, K.recent(sid))) ?? [])
   s.recent = recent.map(r => ({ line: r.line, at: r.at }))
@@ -5765,6 +5766,10 @@ async function reconcileWith($: Host, a: ReturnType<typeof parseReconcileArgs>):
   landRepo = ownerRepo ?? ''
   sessionRoot = root
   if (!ownerRepo) return `tree reconcile: origin is not a GitHub remote (${(origin ?? '').trim() || 'no url'})`
+  if ('confirm' in a && a.confirm) {
+    const blocked = await postBlocked($, root, ownerRepo)
+    if (blocked) return `refused: ${blocked}`
+  }
   let viewsRun = 0
   const view = async (n: number): Promise<{ json: Record<string, unknown> } | { why: string }> => {
     // pauseOffBudget runs a sleep of whole seconds, so this is one second, not a quarter
@@ -8590,6 +8595,8 @@ const drainStatus = (task: string): string[] => {
   return lines
 }
 const commentedVerdicts = new Set<string>()
+/** MOD-638: the repos already told that status comments are held (a reload starts it again). */
+const statusHeld = new Set<string>()
 
 /**
  * One comment on the issue the card names (`issue:` a whole number), when the session root's origin is a GitHub owner/name:
@@ -8608,6 +8615,13 @@ async function commentOnCardIssue($: Host, o: { task: string; fileId: string; at
   if (!ownerRepo) return []
   const issue = card && !('error' in card) ? issueRef(card.fields.issue, ownerRepo) : undefined
   if (issue === undefined) return []
+  landRepo = ownerRepo
+  const blocked = await postBlocked($, root, ownerRepo)
+  if (blocked) {
+    if (statusHeld.has(ownerRepo)) return []
+    statusHeld.add(ownerRepo)
+    return [`status: comments are not posted to ${ownerRepo}: ${blocked}`]
+  }
   const file = statusFile(root, o.fileId, o.attempt, o.kind)
   // MOD-204: a file that already ends in a posted: line was commented on before (a reload loses the in-memory set)
   const before = await readText($, file)
@@ -9891,7 +9905,7 @@ async function gatherSetup($: Host, root: string, own = true): Promise<SetupProb
   }
   const gitignore = await readText($, `${root}/.gitignore`)
   const targetNoCopy = own ? await noteTargetFault($, root) : undefined
-  const targetView = own ? await setupTargetView($, root, onPath) : undefined
+  const { targetView, postFault: postFaultText } = own ? await setupTargetView($, root, onPath) : ({} as { targetView?: SetupProbe['targetView']; postFault?: string })
   return {
     root,
     home,
@@ -9902,6 +9916,7 @@ async function gatherSetup($: Host, root: string, own = true): Promise<SetupProb
     hasOriginMain,
     ...(targetNoCopy ? { targetNoCopy } : {}),
     ...(targetView ? { targetView } : {}),
+    ...(postFaultText ? { postFault: postFaultText } : {}),
     dirty,
     markers,
     ...(packageJson !== undefined ? { packageJson } : {}),
@@ -9918,23 +9933,35 @@ async function gatherSetup($: Host, root: string, own = true): Promise<SetupProb
 
 /** MOD-582: the remote's default branch, read once per setup run through readRepoView (held ten minutes in this cache). */
 const repoViews: RepoViewCache = new Map()
-async function setupTargetView($: Host, root: string, onPath: readonly string[]): Promise<SetupProbe['targetView']> {
+async function setupTargetView($: Host, root: string, onPath: readonly string[]): Promise<{ targetView?: SetupProbe['targetView']; postFault?: string }> {
   const target = defaultBranchOf((cfg.baseRef ?? '').trim())
   const ownerRepo = ownerRepoOf(gitConfigValue((await readText($, `${root}/.git/config`)) ?? '', 'remote "origin"', 'url') ?? '')
-  if (target === 'HEAD' || isSha(target) || !ownerRepo || !onPath.includes('gh')) return undefined
+  if (target === 'HEAD' || isSha(target) || !ownerRepo || !onPath.includes('gh')) return {}
   landRepo = ownerRepo
   const view = await readRepoView(ownerRepo, Date.now(), repoViews, async argv => {
     const r = await run($, argv, { cwd: root, timeoutMs: 60000 })
     if (!r.ok) throw new Error(r.why)
     return r
   })
-  return { target, ...(view.visibility !== 'unknown' && view.defaultBranch ? { remoteDefault: view.defaultBranch } : {}) }
+  const reason = postRefusal(ownerRepo, view.visibility, cfg.redact.length)
+  notepostFault(ownerRepo, view.visibility, reason)
+  return { targetView: { target, ...(view.visibility !== 'unknown' && view.defaultBranch ? { remoteDefault: view.defaultBranch } : {}) }, ...(reason !== undefined ? { postFault: reason } : {}) }
 }
 
 /** MOD-636: the refusal text when nothing may be posted to this repo (public or unreadable, and no redact word); no command runs once a word is set. */
 async function postBlocked($: Host, root: string, ownerRepo: string): Promise<string | undefined> {
   if (cfg.redact.length > 0) return undefined
-  return postRefusal(ownerRepo, await repoVisibility($, root, ownerRepo), cfg.redact.length)
+  const vis = await repoVisibility($, root, ownerRepo)
+  const reason = postRefusal(ownerRepo, vis, cfg.redact.length)
+  notepostFault(ownerRepo, vis, reason)
+  return reason
+}
+
+/** MOD-638: the one remembered refusal, shown as a state fault and a setup advice line. A reason sets it; a private read for the same repo clears it. */
+let postFault: { repo: string; reason: string } | undefined
+function notepostFault(ownerRepo: string, vis: PostVisibility, reason: string | undefined): void {
+  if (reason !== undefined) postFault = { repo: ownerRepo, reason }
+  else if (vis === 'private' && postFault?.repo === ownerRepo) postFault = undefined
 }
 
 /** MOD-637: the repo's visibility, one `gh repo view` held ten minutes in repoViews; 'unknown' with no repo (nothing runs) or an unreadable view. Sets landRepo, as the allowlist needs. */
