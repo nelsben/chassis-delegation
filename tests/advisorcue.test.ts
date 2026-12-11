@@ -151,7 +151,7 @@ describe('MOD-367: the readers skip the advisor-cue row', () => {
       store: { 'delegation.agentTypes': ['general-purpose', 'ops'] },
     })
     await $.session.start(sessionStart)
-    const r = (await $.tool.call({ tool: CARD_TOOL, title: 'Rename the hair files', why: 'Mechanical.', doneWhen: ['the files are renamed'], redTest: 'none', repo: 'none', gate: 'check', scope: ['/out/hair/**'] } as never)) as { result?: unknown; text?: string }
+    const r = (await ($ as unknown as { tool: { call: (a: unknown) => Promise<unknown> } }).tool.call({ tool: CARD_TOOL, title: 'Rename the hair files', why: 'Mechanical.', doneWhen: ['the files are renamed'], redTest: 'none', repo: 'none', gate: 'check', scope: ['/out/hair/**'] })) as { result?: unknown; text?: string }
     const text = typeof r.result === 'string' ? r.result : r.text ?? ''
     return text.split('\n').find(l => l.startsWith('history:')) ?? ''
   }
