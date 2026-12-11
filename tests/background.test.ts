@@ -49,14 +49,14 @@ describe('2A: the dispatch tool', () => {
     const cmd = await $.command.run(commandInput('BE-101 --dry-run --scope app/billing/Rate*.ts'))
     expect(cmd.text).toContain(`2. brief ${SCRATCH}/briefs/BE-101.brief.md written`)
     w.files.delete(`${SCRATCH}/briefs/BE-101.brief.md`)
-    const viaTool = await $.tool.call({ tool: TOOL, task: 'BE-101', dryRun: true, scope: 'app/billing/Rate*.ts' } as never)
+    const viaTool = await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'BE-101', dryRun: true, scope: 'app/billing/Rate*.ts' } as never)
     expect(resultText(viaTool)).toBe(cmd.text)
   })
 
   test('the full run through the tool: worktree and the spawn block; the brain makes the call, the spawn hook picks the tier and records the attempt', BRIEFS, async ($, on) => {
     const w = world(on, { files: cardFiles(), dirs: cardDirs, run: whichOpus, agentId: 'agent-318', store: offered })
     await $.session.start(sessionStart)
-    const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
+    const text = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
     expect(argvs(w).filter(a => a[0] === 'git')).toEqual([
       ['git', '-C', ROOT, 'fetch', '-q', 'origin', 'main'],
       ['git', '-C', ROOT, 'worktree', 'add', '-q', '-b', 'agent/backend/BE-101', `${ROOT}-BE-101`, 'origin/main'],
@@ -78,8 +78,8 @@ describe('2A: the dispatch tool', () => {
   test('a refused input answers with the refusal and runs nothing', BRIEFS, async ($, on) => {
     const w = world(on, { files: cardFiles(), dirs: cardDirs, run: whichOpus })
     await $.session.start(sessionStart)
-    expect(resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', replay: true } as never))).toContain('refused --replay without --base <sha>')
-    expect(resultText(await $.tool.call({ tool: TOOL, task: 'rm -rf /' } as never))).toBe('refused task id rm -rf /')
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'BE-101', replay: true } as never))).toContain('refused --replay without --base <sha>')
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'rm -rf /' } as never))).toBe('refused task id rm -rf /')
     expect(w.runs).toHaveLength(0)
     expect(w.spawns).toHaveLength(0)
   })
@@ -123,8 +123,8 @@ describe('2B: quiet verdicts', () => {
     const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: verifierRun, agentId: 'agent-4' })
     on('tool.call', { tool: 'Agent' }, () => agentResult('Done.\n' + REPORT, 'agent-4'))
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.`, tool_use_id: 'toolu_fg000001' }))
-    const r = await $.tool.call({ tool: 'Agent', description: 'T-4', prompt: `Your brief is the file ${BRIEF}.` })
-    const ours = (r.context ?? []).filter(c => c.startsWith('chassis-delegation:'))
+    const r = await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Agent', description: 'T-4', prompt: `Your brief is the file ${BRIEF}.` })
+    const ours = (r.context ?? []).filter((c: string) => c.startsWith('chassis-delegation:'))
     expect(ours).toEqual([ROW])
     expect(w.sent).toHaveLength(0)
   })
@@ -152,8 +152,8 @@ describe('2B: quiet verdicts', () => {
     const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: verifierRun, agentId: 'agent-4' })
     on('tool.call', { tool: 'Agent' }, () => agentResult('Done.\n' + REPORT, 'agent-4'))
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.`, tool_use_id: 'toolu_fg000001' }))
-    const r = await $.tool.call({ tool: 'Agent', description: 'T-4', prompt: `Your brief is the file ${BRIEF}.` })
-    expect((r.context ?? []).some(c => c.startsWith('chassis-delegation:'))).toBe(false)
+    const r = await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Agent', description: 'T-4', prompt: `Your brief is the file ${BRIEF}.` })
+    expect((r.context ?? []).some((c: string) => c.startsWith('chassis-delegation:'))).toBe(false)
     expect(w.toasts).toContain(ROW)
   })
 })
@@ -236,7 +236,7 @@ describe('2F: the worker scheduler', () => {
     expect(viaCommand.text).toContain('4. queued: BE-101 — the mod will tell you when a slot frees (2 live: T-1, T-2; 1 queued: BE-101; limit: maxWorkers 2 from the default)')
     expect(viaCommand.text).toContain(`brief ${SCRATCH}/briefs/BE-101.brief.md · worktree ${ROOT}-BE-101 · branch agent/backend/BE-101 · queued (position 1)`)
     expect(spawnCallOf(String(viaCommand.text))).toBeUndefined()
-    const viaTool = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
+    const viaTool = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
     expect(viaTool).toMatch(/4\. queued: BE-101 — the mod will tell you when a slot frees; already queued since \d\d:\d\d \(position 1\)/)
     const queue = w.state.get('chassis-delegation.queue') as Record<string, unknown>[]
     expect(queue.map(q => q.task)).toEqual(['BE-101'])

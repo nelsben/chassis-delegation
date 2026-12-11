@@ -191,7 +191,7 @@ describe('MOD-535: the other writers of a closing record say who wrote it', () =
     const w = world(on, { run: git(), store: { [TASKS('T-1')]: [record] } })
     on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: 'ran', stderr: '', interrupted: false } }) as never)
     await $.session.start(sessionStart)
-    await $.tool.call({ tool: 'Bash', command: 'gh pr merge agent/mod/T-1 --rebase' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'gh pr merge agent/mod/T-1 --rebase' } as never)
     expect(accepts(w)).toHaveLength(1)
     expect(accepts(w)[0]).toMatchObject({ task: 'T-1', how: 'merged', route: 'hand' })
     expect(accepts(w)[0]).not.toHaveProperty('landedSha')

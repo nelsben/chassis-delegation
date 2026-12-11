@@ -30,7 +30,7 @@ describe('MOD-279: auto mode - a worker Bash runs as typed', () => {
     const w = world(on, { files: { [briefOf('T-1')]: HEAD('T-1') + '\nbody' }, run: branchRun('agent/mod/T-1'), agentId: 'agent-1' })
     const seen = bottom(on)
     await spawnBrief($, 'T-1', 'toolu_A0000001', 'auto')
-    await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
+    await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
     expect(seen.map(s => s.command)).toEqual(['pwd'])
   })
 
@@ -38,7 +38,7 @@ describe('MOD-279: auto mode - a worker Bash runs as typed', () => {
     const w = world(on, { files: { [briefOf('T-2')]: HEAD('T-2') + '\nbody' }, run: branchRun('agent/mod/T-2'), agentId: 'agent-2' })
     const seen = bottom(on)
     await spawnBrief($, 'T-2', 'toolu_A0000002', 'default')
-    await workerCall($, w, 'agent-2', { tool: 'Bash', command: 'pwd' })
+    await workerCall($ as never, w, 'agent-2', { tool: 'Bash', command: 'pwd' })
     expect(seen.map(s => s.command)).toEqual([PREFIX('T-2') + 'pwd'])
   })
 
@@ -54,11 +54,11 @@ describe('MOD-279: auto mode - a worker Bash runs as typed', () => {
     })
     await spawnBrief($, 'T-1', 'toolu_A0000001')
     await spawnBrief($, 'T-2', 'toolu_A0000002')
-    const first = await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
+    const first = await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
     expect(first.seen ? String((first.result as { result?: unknown }).result) : '').toBe(`${CHANGED}\n${LATCH_LINE}`)
-    const again = await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
+    const again = await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
     expect(again.seen ? String((again.result as { result?: unknown }).result) : '').toBe('ok')
-    await workerCall($, w, 'agent-2', { tool: 'Bash', command: 'pwd' })
+    await workerCall($ as never, w, 'agent-2', { tool: 'Bash', command: 'pwd' })
     expect(seen.map(s => s.command)).toEqual([PREFIX('T-1') + 'pwd', 'pwd', PREFIX('T-2') + 'pwd'])
   })
 
@@ -71,9 +71,9 @@ describe('MOD-279: auto mode - a worker Bash runs as typed', () => {
       return { deny: 'blocked by auto mode' }
     })
     await spawnBrief($, 'T-1', 'toolu_A0000001')
-    const first = await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'ls' })
+    const first = await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'ls' })
     expect(first.seen ? first.result.deny : '').toBe(`blocked by auto mode\n${LATCH_LINE}`)
-    await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'ls' })
+    await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'ls' })
     expect(seen.map(s => s.command)).toEqual([PREFIX('T-1') + 'ls', 'ls'])
   })
 
@@ -89,9 +89,9 @@ describe('MOD-279: auto mode - a worker Bash runs as typed', () => {
     const seen = bottom(on)
     answerClassic(on)
     await spawnBrief($, 'T-1', 'toolu_A0000001', 'default')
-    await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
+    await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
     await classic($).classic.PostToolUse!({ ...READ, permission_mode: 'auto' })
-    await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
+    await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
     expect(seen.map(s => s.command)).toEqual([PREFIX('T-1') + 'pwd', 'pwd'])
   })
 
@@ -101,9 +101,9 @@ describe('MOD-279: auto mode - a worker Bash runs as typed', () => {
     answerClassic(on)
     await spawnBrief($, 'T-1', 'toolu_A0000001', 'default')
     await classic($).classic.PostToolUse!({ ...READ, permission_mode: 'auto' })
-    await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
+    await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
     await classic($).classic.UserPromptSubmit!({ prompt: 'x', permission_mode: 'default' })
-    await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
+    await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
     expect(seen.map(s => s.command)).toEqual(['pwd', PREFIX('T-1') + 'pwd'])
   })
 
@@ -114,8 +114,8 @@ describe('MOD-279: auto mode - a worker Bash runs as typed', () => {
     await spawnBrief($, 'T-1', 'toolu_A0000001', 'default')
     await spawnBrief($, 'T-2', 'toolu_A0000002', 'default')
     await classic($).classic.PostToolUseFailure!({ tool_name: 'Bash', tool_input: { command: 'git commit' }, tool_use_id: 't2', agent_id: 'agent-1', error: `The server-side auto mode classifier gave no verdict for Bash: ${CHANGED}, so the review does not cover what would run.` })
-    await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
-    await workerCall($, w, 'agent-2', { tool: 'Bash', command: 'pwd' })
+    await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
+    await workerCall($ as never, w, 'agent-2', { tool: 'Bash', command: 'pwd' })
     expect(seen.map(s => s.command)).toEqual(['pwd', PREFIX('T-2') + 'pwd'])
   })
 
@@ -142,7 +142,7 @@ describe('MOD-279: auto mode - a worker Bash runs as typed', () => {
     const seen = bottom(on)
     await spawnBrief($, 'T-1', 'toolu_A0000001', 'auto')
     const typed = ['git commit -m x', 'git status', 'gh pr view 1', 'claude plugin test /w', 'echo hi > a/x.ts', 'cd /w && make test\nls']
-    for (const command of typed) await workerCall($, w, 'agent-1', { tool: 'Bash', command })
+    for (const command of typed) await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command })
     expect(seen.map(s => s.command)).toEqual(typed)
   })
 
@@ -158,8 +158,8 @@ describe('MOD-279: auto mode - a worker Bash runs as typed', () => {
     const w = world(on, { files: { [briefOf('T-1')]: HEAD('T-1') + '\nbody' }, run: branchRun('agent/mod/T-1'), agentId: 'agent-1' })
     bottom(on, () => ({ result: CHANGED, isError: true }))
     await spawnBrief($, 'T-1', 'toolu_A0000001')
-    await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'git status' })
-    await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'git status' })
+    await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'git status' })
+    await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'git status' })
     await $.turn.complete(turnInput('agent-1', 'I could not run git.\n[[report v=1 task=T-1 subtask=main branch=agent/mod/T-1 pr=none sha=unknown gate=fail files=a/x.ts]]'))
     const shown = [...w.appended.map(a => a.text), ...w.logs].join('\n')
     expect(shown).toContain(`blocked by environment: Bash refused by the host (${CHANGED.slice(0, 80)})`)
@@ -183,8 +183,8 @@ describe('MOD-279: auto mode - a worker Bash runs as typed', () => {
       return { isError: true, result: 'git@github.com: Permission denied (publickey).' }
     })
     await spawnBrief($, 'T-1', 'toolu_A0000001', 'default')
-    await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'git push' })
-    await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'git status' })
+    await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'git push' })
+    await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'git status' })
     await $.turn.complete(turnInput('agent-1', 'Done.\n[[report v=1 task=T-1 subtask=main branch=agent/mod/T-1 pr=none sha=unknown gate=fail files=a/x.ts]]'))
     expect([...w.appended.map(a => a.text), ...w.logs].join('\n')).not.toContain('blocked by environment')
     const recs = (w.store.get(`delegation.tasks.T-1@${ROOT}`) ?? []) as { blocked?: string }[]
@@ -201,8 +201,8 @@ describe('MOD-279: auto mode - a worker Bash runs as typed', () => {
       return { isError: true, result: CHANGED }
     })
     await spawnBrief($, 'T-1', 'toolu_A0000001')
-    await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
-    await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
+    await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
+    await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'pwd' })
     await $.turn.complete(turnInput('agent-1', 'Done.\n[[report v=1 task=T-1 subtask=main branch=agent/mod/T-1 pr=none sha=none gate=fail files=a/x.ts]]'))
     expect([...w.appended.map(a => a.text), ...w.logs].join('\n')).not.toContain('blocked by environment')
     const recs = (w.store.get(`delegation.tasks.T-1@${ROOT}`) ?? []) as { blocked?: string }[]
@@ -213,7 +213,7 @@ describe('MOD-279: auto mode - a worker Bash runs as typed', () => {
     const w = world(on, { files: { [briefOf('T-1')]: HEAD('T-1') + '\nbody' }, run: branchRun('agent/mod/T-1'), agentId: 'agent-1' })
     bottom(on)
     await spawnBrief($, 'T-1', 'toolu_A0000001')
-    await workerCall($, w, 'agent-1', { tool: 'Bash', command: 'git status' })
+    await workerCall($ as never, w, 'agent-1', { tool: 'Bash', command: 'git status' })
     await $.turn.complete(turnInput('agent-1', 'Done.\n[[report v=1 task=T-1 subtask=main branch=agent/mod/T-1 pr=none sha=unknown gate=pass files=a/x.ts]]'))
     expect([...w.appended.map(a => a.text), ...w.logs].join('\n')).not.toContain('blocked by environment')
   })
@@ -233,7 +233,7 @@ describe('MOD-279: an exploring attempt is visible before the spawn, and a resum
     await $.session.start(sessionStart)
     const dry = String((await $.command.run(commandInput('BE-101 --scope app/** --dry-run'))).text)
     expect(dry).toContain(LINE)
-    const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
+    const text = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
     expect(text.split('\n').filter(l => l.includes(LINE))).toHaveLength(1)
     expect(text.indexOf(LINE)).toBeLessThan(text.indexOf('```'))
     expect(spawnCallOf(text)).toMatchObject({ model: 'sonnet' })
@@ -242,7 +242,7 @@ describe('MOD-279: an exploring attempt is visible before the spawn, and a resum
   test('a resume of an attempt that explored keeps the explored alias and effort on its started row and its steps', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = world(on, { files: files(), dirs, store: offered, listAgents: true })
     await $.session.start(sessionStart)
-    const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
+    const text = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
     const r = await brainSpawn($, text, { tool_use_id: 'toolu_BRAIN0001' })
     expect(r.deny).toBeUndefined()
     const rows = () => w.appended.map(a => a.text).join('\n')

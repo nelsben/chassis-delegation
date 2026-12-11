@@ -38,7 +38,7 @@ describe('MOD-144: dispatch reads the session\'s own card first', () => {
   test('#234: a queued card in the session\'s folder is dispatched though the store remembers the id for a repo whose card is merged; dry run prints the note', { options: BRIEFS }, async ($, on) => {
     const w = world(on, base(true))
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: DISPATCH, task: 'OPS-17', dryRun: true } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'OPS-17', dryRun: true } as never))
     expect(out).not.toContain('status merged')
     expect(out).toContain(`card ${OWN_CARDS}/${NAME}`)
     expect(out).toContain(NOTE)
@@ -48,14 +48,14 @@ describe('MOD-144: dispatch reads the session\'s own card first', () => {
   test('the card tool\'s dry run follows the same order', { options: BRIEFS }, async ($, on) => {
     world(on, base(true))
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__card', title: 'The seventeenth', why: 'x', doneWhen: ['npm test passes'], scope: ['src/**'], domain: 'ops', id: 'OPS-17', dryRun: true } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__card', title: 'The seventeenth', why: 'x', doneWhen: ['npm test passes'], scope: ['src/**'], domain: 'ops', id: 'OPS-17', dryRun: true } as never))
     expect(out).not.toContain('status merged')
   })
 
   test('a dispatch that cuts the session\'s own worktree deletes the stale taskRepo record', { options: BRIEFS }, async ($, on) => {
     const w = world(on, base(true))
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: DISPATCH, task: 'OPS-17' } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'OPS-17' } as never))
     expect(out).toContain(NOTE)
     expect(out).not.toContain('status merged')
     expect(w.store.has(KEY)).toBe(false)
@@ -65,7 +65,7 @@ describe('MOD-144: dispatch reads the session\'s own card first', () => {
   test('no card in the session\'s folders: the stored taskRepo still sends dispatch to the other repo', { options: BRIEFS }, async ($, on) => {
     const w = world(on, base(false))
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: DISPATCH, task: 'OPS-17', dryRun: true } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'OPS-17', dryRun: true } as never))
     expect(out).toContain('OPS-17 is status merged; /dispatch takes a queued or claimed card')
     expect(out).not.toContain('note:')
     expect(w.store.get(KEY)).toBe(OTHER)
@@ -74,7 +74,7 @@ describe('MOD-144: dispatch reads the session\'s own card first', () => {
   test('repo= given explicitly: unchanged, the other repo\'s card is the one read', { options: BRIEFS }, async ($, on) => {
     const w = world(on, base(true))
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: DISPATCH, task: 'OPS-17', repo: OTHER, dryRun: true } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'OPS-17', repo: OTHER, dryRun: true } as never))
     expect(out).toContain('OPS-17 is status merged; /dispatch takes a queued or claimed card')
     expect(out).not.toContain('note:')
     expect(w.store.get(KEY)).toBe(OTHER)

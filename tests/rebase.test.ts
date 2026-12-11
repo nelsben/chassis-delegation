@@ -16,7 +16,7 @@ const MOVED = 'abc1234' + '1'.repeat(33)
 const TREE = 'aaaa1111'.repeat(5)
 const OTHER = 'ffff0000'.repeat(5)
 const GM = { gateMap: '{"prettier":"npx prettier --check {files}"}' }
-const call = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: VERDICT_TOOL_NAME, ...input } as never)
+const call = ($: any, input: Record<string, unknown>) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: VERDICT_TOOL_NAME, ...input } as never)
 const resultText = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
 
 /** The worker's git answered from `state`: HEAD moves, its tree and the judged sha's tree say whether it is a rebase. */

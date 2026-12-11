@@ -112,11 +112,11 @@ describe('MOD-235: a worker engine-suite run takes the engine turn', () => {
       return { result: { stdout: 'ok', stderr: '' }, text: 'ok' }
     })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: DISPATCH, task: 'T-1' } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'T-1' } as never))
     await brainSpawn($, out)
     return { w, ran, hooks }
   }
-  const call = ($: any, w: any, command: string, extra: Record<string, unknown> = {}) => workerCall($, w, 'agent-4', { tool: 'Bash', command, ...extra }) as Promise<any>
+  const call = ($: any, w: any, command: string, extra: Record<string, unknown> = {}) => workerCall($ as never, w, 'agent-4', { tool: 'Bash', command, ...extra }) as Promise<any>
 
   test('RED: a worker `claude plugin test .` waits while a verifier holds the turn, and runs once it is released', { options: BRIEFS }, async ($, on) => {
     const { w, ran } = await start($, on)

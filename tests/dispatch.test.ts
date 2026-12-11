@@ -494,7 +494,7 @@ describe('MOD-341: the spawn row records whether the card has an issue link and 
   test('issue: 12 and fixes: [MOD-12] give linked true and fixes on the spawn row', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = world(on, { ...cardAt(FIXTURE_CARD.replace('status: queued', 'status: queued\nissue: 12\nfixes: [MOD-12]')), listAgents: true })
     await $.session.start(sessionStart)
-    const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
+    const text = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
     await brainSpawn($, text, { tool_use_id: 'toolu_FIX00001' })
     expect(spawnRowOf(w)).toMatchObject({ task: 'BE-101', linked: true, fixes: ['MOD-12'] })
   })
@@ -503,7 +503,7 @@ describe('MOD-341: the spawn row records whether the card has an issue link and 
     const w = world(on, { ...cardAt(FIXTURE_CARD), listAgents: true })
     await $.session.start(sessionStart)
     await $.turn.complete({ answer: 'ok', durationMs: 10, isAborted: false, turnId: 'turn-main', reason: 'answer', usage: usage('claude-opus-5-5', 1000, 100) } as never)
-    const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
+    const text = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
     await brainSpawn($, text, { tool_use_id: 'toolu_FIX00003' })
     const brain = spawnRowOf(w)?.brain as { turns: number; pairs: Record<string, unknown> }
     expect(brain.turns).toBe(1)
@@ -513,7 +513,7 @@ describe('MOD-341: the spawn row records whether the card has an issue link and 
   test('MOD-374: spike: MOD-1 puts spike on the spawn row', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = world(on, { ...cardAt(FIXTURE_CARD.replace('status: queued', 'status: queued\nspike: MOD-1')), listAgents: true })
     await $.session.start(sessionStart)
-    const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
+    const text = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
     expect(text).not.toContain('is not a task id')
     await brainSpawn($, text, { tool_use_id: 'toolu_SPK00001' })
     expect(spawnRowOf(w)).toMatchObject({ task: 'BE-101', spike: 'MOD-1' })
@@ -522,7 +522,7 @@ describe('MOD-341: the spawn row records whether the card has an issue link and 
   test('MOD-374: spike: nope warns and the spawn row has no spike', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = world(on, { ...cardAt(FIXTURE_CARD.replace('status: queued', 'status: queued\nspike: nope')), listAgents: true })
     await $.session.start(sessionStart)
-    const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
+    const text = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
     expect(text).toContain('warning: spike: nope is not a task id; not recorded')
     await brainSpawn($, text, { tool_use_id: 'toolu_SPK00002' })
     const row = spawnRowOf(w)
@@ -533,7 +533,7 @@ describe('MOD-341: the spawn row records whether the card has an issue link and 
   test('a card with neither gives linked false and no fixes', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = world(on, { ...cardAt(FIXTURE_CARD), listAgents: true })
     await $.session.start(sessionStart)
-    const text = resultText(await $.tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
+    const text = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, task: 'BE-101', scope: 'app/**' } as never))
     await brainSpawn($, text, { tool_use_id: 'toolu_FIX00002' })
     const row = spawnRowOf(w)
     expect(row).toMatchObject({ task: 'BE-101', linked: false })

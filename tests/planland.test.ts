@@ -12,7 +12,7 @@ const LANDED = `${ROOT}/.delegation/landed`
 const REPO_FILE = `${ROOT}/.chassis-delegation.json`
 const URL42 = 'https://github.com/o/r/issues/42'
 const acc = { line: 'It saves', check: 'unit' }
-const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
+const tool = ($: any, input: Record<string, unknown>) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
 const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
 const ghRun = async (argv: string[]) => (argv[0] === 'gh' && argv[1] !== 'repo' ? { exitCode: 0, stdout: `${URL42}\n` } : undefined)
 const items = (approved?: { on: string; sum: string }) => [

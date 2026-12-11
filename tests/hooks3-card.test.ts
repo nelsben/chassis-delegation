@@ -20,7 +20,7 @@ describe('GH-111: the card tool', () => {
     const w = setup(on)
     await $.session.start(sessionStart)
     expect(w.tools).toContain('card')
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     const path = `${ROOT}/agents/tasks/OPS-1-the-rom-reader-returns-the-header.md`
     expect(w.files.get(path)).toContain('id: OPS-1\n')
     expect(out).toContain(`wrote ${path}`)
@@ -30,7 +30,7 @@ describe('GH-111: the card tool', () => {
     expect(w.files.has(`${SCRATCH}/briefs/OPS-1.brief.md`)).toBe(true)
     expect(w.spawns).toHaveLength(0)
     // a second task takes the next id, and the first card is never overwritten
-    const again = resultText(await $.tool.call({ tool: TOOL, ...given, title: 'Another thing' } as never))
+    const again = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given, title: 'Another thing' } as never))
     expect(again).toContain(`wrote ${ROOT}/agents/tasks/OPS-2-another-thing.md`)
     expect(w.files.get(path)).toContain('id: OPS-1\n')
     expect(w.spawns).toHaveLength(0)
@@ -44,7 +44,7 @@ describe('GH-111: the card tool', () => {
       store: { 'delegation.agentTypes': ['general-purpose'] },
     })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     expect(out).toContain(`wrote ${ROOT}/agents/tasks/OPS-5-the-rom-reader-returns-the-header.md`)
     expect(w.files.get(`${ROOT}/.delegation/briefs/OPS-3.brief.md`)).toBe('old brief')
   })
@@ -57,16 +57,16 @@ describe('GH-111: the card tool', () => {
       store: { 'delegation.agentTypes': ['general-purpose'] },
     })
     await $.session.start(sessionStart)
-    expect(resultText(await $.tool.call({ tool: TOOL, ...given } as never))).toContain(`wrote ${ROOT}/agents/tasks/OPS-4-the-rom-reader-returns-the-header.md`)
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))).toContain(`wrote ${ROOT}/agents/tasks/OPS-4-the-rom-reader-returns-the-header.md`)
   })
 
   test('a refusal writes nothing and says what to change', async ($, on) => {
     const w = setup(on)
     await $.session.start(sessionStart)
     const before = w.files.size
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given, scope: ['the decompiler'] } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given, scope: ['the decompiler'] } as never))
     expect(out).toContain('scope must be globs, e.g. game_decompiler/**, tests/test_rom.py')
-    expect(resultText(await $.tool.call({ tool: TOOL, ...given, gate: 'nope' } as never))).toContain('gate nope is not in gateMap; the ids are test')
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given, gate: 'nope' } as never))).toContain('gate nope is not in gateMap; the ids are test')
     expect(w.files.size).toBe(before)
     expect(w.spawns).toHaveLength(0)
   })
@@ -74,7 +74,7 @@ describe('GH-111: the card tool', () => {
   test('MOD-29: the dry run prints a forbid that collides with a done-when path, and the card is still written', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = setup(on)
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given, doneWhen: ['`artifacts/kit/index.html` exists'], forbid: ['artifacts/*.html'] } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given, doneWhen: ['`artifacts/kit/index.html` exists'], forbid: ['artifacts/*.html'] } as never))
     expect(out).toContain('warning: forbid covers paths done-when names: artifacts/kit/index.html (artifacts/*.html)')
     const path = `${ROOT}/agents/tasks/OPS-1-the-rom-reader-returns-the-header.md`
     expect(out).toContain(`wrote ${path}`)
@@ -85,7 +85,7 @@ describe('GH-111: the card tool', () => {
   test('with dispatch: true it dispatches the card it wrote: the spawn block, for the brain to make (MOD-12)', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = setup(on)
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given, dispatch: true } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given, dispatch: true } as never))
     expect(out).toContain(`wrote ${ROOT}/agents/tasks/OPS-1-the-rom-reader-returns-the-header.md`)
     expect(out).toContain('4. spawn prepared:')
     expect(out).not.toContain('Say go and Claude dispatches')
@@ -98,7 +98,7 @@ describe('GH-111: the card tool', () => {
   test('GH-114: the dry run asks the classifier once and prints it beside the card tier; dispatch does not ask; the config turns it off', { options: { briefDir: `${SCRATCH}/briefs` } }, async ($, on) => {
     const w = world(on, { classify: 'economy', files: { [`${ROOT}/.chassis-delegation.json`]: cfgFile }, dirs: { [`${ROOT}/agents/tasks`]: ['README.md'] }, store: { 'delegation.agentTypes': ['general-purpose'] } })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     expect(out).toContain('card says standard · classifier says economy')
     expect(out.indexOf('card says standard')).toBeGreaterThan(out.indexOf('OPS-1 · standard'))
     expect(out.indexOf('card says standard')).toBeLessThan(out.indexOf('```'))
@@ -113,9 +113,9 @@ describe('GH-111: the card tool', () => {
       return { value: 'standard' } as never
     })
     await $.session.start(sessionStart)
-    expect(resultText(await $.tool.call({ tool: TOOL, ...given } as never))).toContain('card says standard · classifier agrees')
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))).toContain('card says standard · classifier agrees')
     expect(asked).toBe(1)
-    await brainSpawn($, resultText(await $.tool.call({ tool: TOOL, ...given, title: 'Another thing', dispatch: true } as never)))
+    await brainSpawn($, resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given, title: 'Another thing', dispatch: true } as never)))
     expect(asked).toBe(1)
     expect(w.spawns).toHaveLength(1)
   })
@@ -123,7 +123,7 @@ describe('GH-111: the card tool', () => {
   test('GH-114: classifierSecondOpinion false: no classifier call, no line', { options: { briefDir: `${SCRATCH}/briefs`, classifierSecondOpinion: false } }, async ($, on) => {
     const w = world(on, { classify: 'economy', files: { [`${ROOT}/.chassis-delegation.json`]: cfgFile }, dirs: { [`${ROOT}/agents/tasks`]: ['README.md'] }, store: { 'delegation.agentTypes': ['general-purpose'] } })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     expect(out).not.toContain('classifier')
     expect(w.store.has('delegation.classifier.OPS-1')).toBe(false)
     expect(w.store.has(`delegation.classifier.OPS-1@${ROOT}`)).toBe(false)
@@ -145,7 +145,7 @@ describe('GH-111: the card tool', () => {
       store: { 'delegation.agentTypes': ['general-purpose'] },
     })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     const card = w.files.get(`${ROOT}/agents/tasks/OPS-1-the-rom-reader-returns-the-header.md`) ?? ''
     expect(card).not.toContain('repo: here')
     expect(out).not.toContain(' repo=here')
@@ -160,7 +160,7 @@ describe('GH-111: the card tool', () => {
       store: { 'delegation.agentTypes': ['general-purpose'] },
     })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: TOOL, ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: TOOL, ...given } as never))
     expect(out).toContain('repo=here base=main ignore=.delegation/**,agents/tasks/** ')
     expect(out).not.toMatch(/commit/i)
     expect(w.spawns).toHaveLength(0)
@@ -189,7 +189,7 @@ describe('GH-113: the brain spend and delegate-only', () => {
     w.context = { window: 1_000_000, percent: 30 }
     on('tool.call', { tool: 'Bash' }, passed)
     await $.session.start(sessionStart)
-    for (let i = 0; i < 3; i++) await $.tool.call({ tool: 'Bash', command: './bench.sh --scene 3 --frames 600 --out /tmp/one.csv' } as never)
+    for (let i = 0; i < 3; i++) await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: './bench.sh --scene 3 --frames 600 --out /tmp/one.csv' } as never)
     await $.turn.complete(mainTurn(usage(FABLE, 0, 1_000, 900_000, 0)))
     const out = await $.command.run(delegation)
     expect(out.text).toContain('3 run-or-poll')
@@ -276,13 +276,13 @@ describe('GH-113: the brain spend and delegate-only', () => {
     on('tool.call', { tool: 'Edit' }, passed)
     on('tool.call', { tool: 'Write' }, passed)
     await $.session.start(sessionStart)
-    const r = await $.tool.call({ tool: 'Edit', file_path: `${ROOT}/hooks/lib/a.ts`, old_string: 'a', new_string: 'b' } as never)
+    const r = await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Edit', file_path: `${ROOT}/hooks/lib/a.ts`, old_string: 'a', new_string: 'b' } as never)
     expect(r.deny).toBe('chassis-delegation: delegateOnly is on: the brain does not edit source. Describe the task and call the card tool, or set delegateOnly off.')
     expect(r.deny).toContain('card tool')
     // under the card folder, docs/ and .delegation/ it runs
-    const card = await $.tool.call({ tool: 'Write', file_path: `${ROOT}/agents/tasks/T-1.md`, content: 'x' } as never)
+    const card = await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Write', file_path: `${ROOT}/agents/tasks/T-1.md`, content: 'x' } as never)
     expect(card.deny).toBeUndefined()
-    const doc = await $.tool.call({ tool: 'Write', file_path: `${ROOT}/docs/a.md`, content: 'x' } as never)
+    const doc = await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Write', file_path: `${ROOT}/docs/a.md`, content: 'x' } as never)
     expect(doc.deny).toBeUndefined()
     // every brain edit counts, allowed or not
     expect((w.state.get('chassis-delegation.brain') as { edits: number }).edits).toBe(3)
@@ -294,9 +294,9 @@ describe('GH-113: the brain spend and delegate-only', () => {
     world(on, { model: FABLE })
     on('tool.call', { tool: 'Bash' }, passed)
     await $.session.start(sessionStart)
-    expect((await $.tool.call({ tool: 'Bash', command: 'echo x > src/a.ts' } as never)).deny).toContain('delegateOnly is on')
-    expect((await $.tool.call({ tool: 'Bash', command: "sed -i 's/a/b/' src/a.ts" } as never)).deny).toContain('delegateOnly is on')
-    expect((await $.tool.call({ tool: 'Bash', command: 'cat src/a.ts | head' } as never)).deny).toBeUndefined()
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'echo x > src/a.ts' } as never)).deny).toContain('delegateOnly is on')
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: "sed -i 's/a/b/' src/a.ts" } as never)).deny).toContain('delegateOnly is on')
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'cat src/a.ts | head' } as never)).deny).toBeUndefined()
   })
 
   test('MOD-8: delegateOnly deny: a variable pointing outside the root is no write in it; $PWD is', OPTS, async ($, on) => {
@@ -304,8 +304,8 @@ describe('GH-113: the brain spend and delegate-only', () => {
     on('tool.call', { tool: 'Bash' }, passed)
     await $.session.start(sessionStart)
     const outside = "M=/elsewhere/memory; cat >> $M/p.md <<'EOF'\nhi\nEOF"
-    expect((await $.tool.call({ tool: 'Bash', command: outside } as never)).deny).toBeUndefined()
-    const pwd = await $.tool.call({ tool: 'Bash', command: 'echo x > $PWD/hooks/x.ts' } as never)
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: outside } as never)).deny).toBeUndefined()
+    const pwd = await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'echo x > $PWD/hooks/x.ts' } as never)
     expect(pwd.deny).toContain('card tool')
   })
 
@@ -314,9 +314,9 @@ describe('GH-113: the brain spend and delegate-only', () => {
     on('tool.call', { tool: 'Bash' }, passed)
     await $.session.start(sessionStart)
     const out = `cd ${ROOT}-MOD-8 && rm -rf .claude-plugin/types && cp -R ${ROOT}/.claude-plugin/types .claude-plugin/ && echo x > hooks/x.ts`
-    expect((await $.tool.call({ tool: 'Bash', command: out } as never)).deny).toBeUndefined()
-    expect((await $.tool.call({ tool: 'Bash', command: 'cd /elsewhere/wt && echo x > a.md' } as never)).deny).toBeUndefined()
-    expect((await $.tool.call({ tool: 'Bash', command: `cd ${ROOT} && echo x > hooks/x.ts` } as never)).deny).toContain('card tool')
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: out } as never)).deny).toBeUndefined()
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'cd /elsewhere/wt && echo x > a.md' } as never)).deny).toBeUndefined()
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: `cd ${ROOT} && echo x > hooks/x.ts` } as never)).deny).toContain('card tool')
   })
 
   test('MOD-9: delegateOnly deny: git -C outside the root commits freely; in the root the staged paths are judged', OPTS, async ($, on) => {
@@ -324,11 +324,11 @@ describe('GH-113: the brain spend and delegate-only', () => {
     const w = world(on, { model: FABLE, run: argv => (argv.slice(0, 4).join(' ') === `git -C ${ROOT} diff` && argv.includes('--cached') ? { exitCode: 0, stdout: staged } : undefined) })
     on('tool.call', { tool: 'Bash' }, passed)
     await $.session.start(sessionStart)
-    expect((await $.tool.call({ tool: 'Bash', command: 'git -C /elsewhere/repo commit -m x' } as never)).deny).toBeUndefined()
-    expect((await $.tool.call({ tool: 'Bash', command: 'git commit -m x' } as never)).deny).toBeUndefined()
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'git -C /elsewhere/repo commit -m x' } as never)).deny).toBeUndefined()
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'git commit -m x' } as never)).deny).toBeUndefined()
     expect(argvs(w).some(a => a.includes('--cached'))).toBe(true)
     staged = 'hooks/lib/brain.ts\n'
-    expect((await $.tool.call({ tool: 'Bash', command: 'git commit -m x' } as never)).deny).toContain('card tool')
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'git commit -m x' } as never)).deny).toContain('card tool')
   })
 
   test('a worker tool.call is untouched, and so is a sonnet brain', OPTS, async ($, on) => {
@@ -336,17 +336,17 @@ describe('GH-113: the brain spend and delegate-only', () => {
     on('tool.call', { tool: 'Edit' }, passed)
     await $.session.start(sessionStart)
     const edit = { tool: 'Edit', file_path: `${ROOT}/hooks/lib/a.ts`, old_string: 'a', new_string: 'b' }
-    expect((await $.tool.call({ ...edit, agentId: 'agent-3' } as never)).deny).toBeUndefined()
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ ...edit, agentId: 'agent-3' } as never)).deny).toBeUndefined()
     expect(w.state.get('chassis-delegation.brain')).toBeUndefined()
     w.model = SONNET
-    expect((await $.tool.call(edit as never)).deny).toBeUndefined()
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(edit as never)).deny).toBeUndefined()
   })
 
   test('delegateOnly off (the default): nothing is denied', async ($, on) => {
     world(on, { model: FABLE })
     on('tool.call', { tool: 'Edit' }, passed)
     await $.session.start(sessionStart)
-    expect((await $.tool.call({ tool: 'Edit', file_path: `${ROOT}/hooks/lib/a.ts`, old_string: 'a', new_string: 'b' } as never)).deny).toBeUndefined()
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Edit', file_path: `${ROOT}/hooks/lib/a.ts`, old_string: 'a', new_string: 'b' } as never)).deny).toBeUndefined()
   })
 
   test('delegateOnly warn: the edit runs and one row per turn says so', { options: { delegateOnly: 'warn' } }, async ($, on) => {
@@ -354,13 +354,13 @@ describe('GH-113: the brain spend and delegate-only', () => {
     on('tool.call', { tool: 'Edit' }, passed)
     await $.session.start(sessionStart)
     const edit = { tool: 'Edit', file_path: `${ROOT}/hooks/lib/a.ts`, old_string: 'a', new_string: 'b' } as never
-    expect((await $.tool.call(edit)).deny).toBeUndefined()
-    expect((await $.tool.call(edit)).deny).toBeUndefined()
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(edit)).deny).toBeUndefined()
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(edit)).deny).toBeUndefined()
     const text = delivered(w)
     expect(text).toContain('chassis-delegation: the brain edited hooks/lib/a.ts itself; a card would have delegated it (delegateOnly=warn)')
     expect(text.split('the brain edited').length - 1).toBe(1)
     await $.turn.complete(mainTurn(usage(FABLE, 1, 1)))
-    await $.tool.call(edit)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(edit)
     expect(delivered(w).split('the brain edited').length - 1).toBe(2)
   })
 

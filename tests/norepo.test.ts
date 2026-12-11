@@ -317,8 +317,8 @@ describe('MOD-256: a script the worker ran is attributed to it (repo=here)', () 
   const offered = { 'delegation.agentTypes': ['general-purpose', 'backend', 'frontend'] }
   const report = (files: string) => `Done.\n[[report v=1 task=BE-101 subtask=main branch=main pr=none sha=HEAD gate=pass red=.delegation/BE-101/red-1.txt files=${files}]]`
   const delivered = (w: { appended: { text: string }[]; logs: string[] }) => [...w.appended.map(a => a.text), ...w.logs].join('\n')
-  const edit = ($: any, file: string) => $.tool.call({ tool: 'Edit', file_path: file, old_string: 'a', new_string: 'b', agentId: 'agent-h' } as never)
-  const bash = ($: any, command: string) => $.tool.call({ tool: 'Bash', command, agentId: 'agent-h' } as never)
+  const edit = ($: any, file: string) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Edit', file_path: file, old_string: 'a', new_string: 'b', agentId: 'agent-h' } as never)
+  const bash = ($: any, command: string) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command, agentId: 'agent-h' } as never)
   const passed = () => ({ result: { stdout: 'ran', stderr: '', interrupted: false } }) as never
   // the dirty tree is a mutable list; `during` runs inside a Bash call, as a script would
   const setup = (on: Parameters<typeof world>[0], tree: string[], during: () => void = () => undefined) => {
@@ -401,7 +401,7 @@ describe('MOD-261: two repo=here workers on one checkout', () => {
   const offered = { 'delegation.agentTypes': ['general-purpose', 'backend', 'frontend'] }
   const report = (files: string) => `Done.\n[[report v=1 task=BE-101 subtask=main branch=main pr=none sha=HEAD gate=pass red=.delegation/BE-101/red-1.txt files=${files}]]`
   const delivered = (w: { appended: { text: string }[]; logs: string[] }) => [...w.appended.map(a => a.text), ...w.logs].join('\n')
-  const tool = ($: any, agentId: string, input: Record<string, unknown>) => $.tool.call({ ...input, agentId } as never)
+  const tool = ($: any, agentId: string, input: Record<string, unknown>) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ ...input, agentId } as never)
   const edit = ($: any, agentId: string, file: string) => tool($, agentId, { tool: 'Edit', file_path: file, old_string: 'a', new_string: 'b' })
   const passed = () => ({ result: { stdout: 'ran', stderr: '', interrupted: false } }) as never
   // worker A's Bash call parks inside the engine until `release()`; `entered` resolves once it is there (its before-snapshot is taken)
@@ -541,7 +541,7 @@ describe('MOD-305: a command that names no watched root is not charged for a cha
       store: { 'delegation.agentTypes': ['general-purpose', 'ops'] },
     })
   }
-  const bash = ($: any, command: string) => $.tool.call({ tool: 'Bash', command, agentId: 'agent-r' } as never)
+  const bash = ($: any, command: string) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command, agentId: 'agent-r' } as never)
   const start = async ($: any) => {
     await $.session.start(sessionStart)
     await brainSpawn($, String((await $.command.run(commandInput('OPS-9'))).text))

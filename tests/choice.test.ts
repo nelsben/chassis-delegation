@@ -31,7 +31,7 @@ describe('MOD-270: the card tool takes the choice', () => {
   test('the dry run writes tier_reason, effort and effort_reason, and prints the choice line then the history line before the classifier line', { options: OPTIONS }, async ($, on) => {
     const w = setup(on, { [`${tasksDir}/README.md`]: '' }, { classify: 'standard' })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: CARD_TOOL, ...input, tierReason: 'a plain\nrename: easy', effort: 'low', effortReason: 'mechanical' } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...input, tierReason: 'a plain\nrename: easy', effort: 'low', effortReason: 'mechanical' } as never))
     const text = w.files.get(`${tasksDir}/OPS-1-rename-the-hair-files.md`) ?? ''
     expect(text).toContain('\ntier_reason: a plain rename easy\n')
     expect(text).toContain('\neffort: low\n')
@@ -46,9 +46,9 @@ describe('MOD-270: the card tool takes the choice', () => {
   test('without reasons the line says default and tier default; a bad effort is refused naming the allowed ones and writes nothing', { options: OPTIONS }, async ($, on) => {
     const w = setup(on, { [`${tasksDir}/README.md`]: '' })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: CARD_TOOL, ...input } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...input } as never))
     expect(out).toContain('tier standard → sonnet (default) · effort medium (tier default)')
-    const bad = resultText(await $.tool.call({ tool: CARD_TOOL, ...input, title: 'Another one', effort: 'max' } as never))
+    const bad = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...input, title: 'Another one', effort: 'max' } as never))
     expect(bad).toContain('card refused:')
     expect(bad).toContain('low, medium, high')
     expect(w.files.get(`${tasksDir}/OPS-2-another-one.md`)).toBeUndefined()
@@ -57,7 +57,7 @@ describe('MOD-270: the card tool takes the choice', () => {
   test('a premium card shows the final alias: opus when fable is not allowed', { options: OPTIONS }, async ($, on) => {
     setup(on, { [`${tasksDir}/README.md`]: '' })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: CARD_TOOL, ...input, tier: 'premium', tierReason: 'default' } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...input, tier: 'premium', tierReason: 'default' } as never))
     expect(out).toContain('tier premium → opus (default) · effort high (tier default)')
   })
 
@@ -65,7 +65,7 @@ describe('MOD-270: the card tool takes the choice', () => {
     const rows = ['T-1', 'T-2'].map(task => JSON.stringify({ kind: 'spawn', task, attempt: 1, alias: 'sonnet', effort: 'medium', verdict: 'consistent', usd: 0.5 }))
     setup(on, { [`${tasksDir}/README.md`]: '', [`${ROOT}/.delegation/ledger.jsonl`]: rows.join('\n') + '\n' })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: CARD_TOOL, ...input } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...input } as never))
     expect(out).toContain('history: sonnet/medium 2 thin · 100% · $0.50/card')
   })
 })
@@ -85,14 +85,14 @@ describe('MOD-275: the choice line suggests the cheapest pair that has passed fo
   test('suggest (the default): the line follows the history line', { options: OPTIONS }, async ($, on) => {
     setup(on, { [`${tasksDir}/README.md`]: '', [`${ROOT}/.delegation/ledger.jsonl`]: ledger() })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: CARD_TOOL, ...input } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...input } as never))
     expect(out).toMatch(/suggest sonnet\/low for feature\/wide \(n 60, lower bound \d+% vs default 100%, \$0\.50 vs \$0\.89 per confirmed card\)/)
   })
 
   test('off: no suggestion line', { options: { ...OPTIONS, adaptive: 'off' } }, async ($, on) => {
     setup(on, { [`${tasksDir}/README.md`]: '', [`${ROOT}/.delegation/ledger.jsonl`]: ledger() })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: CARD_TOOL, ...input } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: CARD_TOOL, ...input } as never))
     expect(out).not.toContain('suggest sonnet')
   })
 })
@@ -160,7 +160,7 @@ describe('MOD-270: a resume of the same agent keeps the effort it started at', (
     await runStep($, stepInput('agent-4'))
     await $.turn.complete(turnInput('agent-4', 'Done.\n[[report v=1 task=T-4 subtask=main branch=agent/frontend/T-4 pr=none sha=1111111 gate=pass files=a/x.ts]]'))
     w.store.set(`delegation.effort.T-4@${ROOT}`, 'high')
-    await $.tool.call({ tool: 'SendMessage', to: 'agent-4', message: 'fix it' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'SendMessage', to: 'agent-4', message: 'fix it' } as never)
     await runStep($, stepInput('agent-4'))
     expect(w.steps).toEqual([{ agentId: 'agent-4', effort: 'medium' }, { agentId: 'agent-4', effort: 'medium' }])
     expect(records(w, 'T-4').map(r => [r.attempt, r.kind, r.effort])).toEqual([[1, 'spawn', 'medium'], [2, 'resume', 'medium']])

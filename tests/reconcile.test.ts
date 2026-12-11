@@ -48,7 +48,7 @@ describe('MOD-288: tree reconcile', () => {
   test('the dry run prints the close line and runs no close', async ($, on) => {
     const w = setup(on)
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50, reconcile: true } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50, reconcile: true } as never))
     expect(out).toContain('#51 Fix header — done in MOD-9 (#41)')
     expect(out).toContain("gh issue close 51 --repo o/r --comment 'done in MOD-9 (#41)'")
     expect(out).toContain('#52 Closed story — closed, 1 children open (#55)')
@@ -79,7 +79,7 @@ describe('MOD-340: a merged card with no ledger row', () => {
   test('the dry run lists the sub-issue as done in the card', async ($, on) => {
     bare(on)
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50, reconcile: true } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50, reconcile: true } as never))
     expect(out).toContain('#51 Fix header — done in MOD-9')
   })
   test('confirm closes it with done in <card id>', async ($, on) => {
@@ -104,13 +104,13 @@ describe('MOD-361: a repo statusMap reads a card status as the mod word (tree re
   test('without a map a done card is not a merged one: sub-issue 51 is listed in no done-elsewhere line', async ($, on) => {
     doneCard(on)
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50, reconcile: true } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50, reconcile: true } as never))
     expect(out).not.toContain('#51 Fix header — done in MOD-9')
   })
   test('with statusMap done -> merged the card counts as merged and sub-issue 51 is done in MOD-9', async ($, on) => {
     doneCard(on, { done: 'merged' })
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50, reconcile: true } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50, reconcile: true } as never))
     expect(out).toContain('#51 Fix header — done in MOD-9')
   })
 })
@@ -158,7 +158,7 @@ describe('MOD-362: an open parent whose sub-issues are all closed', () => {
   test('the dry run prints both rows, the sub-issue live close line and the root two epic comment lines (MOD-541), and closes nothing', async ($, on) => {
     const w = build(on)
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 60, reconcile: true } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 60, reconcile: true } as never))
     expect(out).toContain('#61 Open leaf parent — open, all 2 sub-issues closed')
     expect(out).toContain('#60 Parent story — open, all 2 sub-issues closed once the closes above run')
     expect(out).toContain("gh issue close 61 --repo o/r --comment 'all 2 sub-issues done'")
@@ -192,7 +192,7 @@ describe('MOD-362: an open parent whose sub-issues are all closed', () => {
     build(on)
     ownTotal = 3
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 60, reconcile: true } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 60, reconcile: true } as never))
     expect(out).toContain('#61 Open leaf parent — no match')
     expect(out).not.toContain('open, all')
   })
@@ -200,7 +200,7 @@ describe('MOD-362: an open parent whose sub-issues are all closed', () => {
     build(on)
     parentTotal = 3
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 60, reconcile: true } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 60, reconcile: true } as never))
     expect(out).toContain('#61 Open leaf parent — open, all 2 sub-issues closed')
     expect(out).not.toContain('#60 Parent story')
   })
@@ -243,7 +243,7 @@ describe('MOD-364: a sub-issue that cards name only as parent', () => {
   test('the dry run prints the cardsDone row and its commented close, the openCards row, no live close, no parent row, and views no 72', async ($, on) => {
     const w = setup364(on)
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 80, reconcile: true } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 80, reconcile: true } as never))
     expect(out).toContain('#71 First — 1 merged card under it, none open (MOD-91): check its done-when, then close it by number')
     expect(out).toContain("# gh issue close 71 --repo o/r --comment 'done in MOD-91'")
     expect(out).toContain('#72 Second — 1 card under it still open (MOD-93)')
@@ -266,7 +266,7 @@ describe('MOD-364: a sub-issue that cards name only as parent', () => {
       run: run364,
     })
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 80, reconcile: true } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 80, reconcile: true } as never))
     expect(out).not.toContain('still open')
     expect(out).not.toContain('MOD-93')
   })
@@ -299,7 +299,7 @@ describe('MOD-364: a sub-issue that cards name only as parent', () => {
   test('the tree tool with reconcile, confirm and only [71] runs the same one close', async ($, on) => {
     const w = setup364(on)
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 80, reconcile: true, confirm: true, only: [71] } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 80, reconcile: true, confirm: true, only: [71] } as never))
     expect(closes(w)).toEqual([['gh', 'issue', 'close', '71', '--repo', 'o/r', '--comment', 'done in MOD-91']])
     expect(out).toContain('closed #71')
   })
@@ -330,7 +330,7 @@ describe('MOD-446: a sub-issue reopened by hand', () => {
   test('the dry run shows the reopened row and no close line for it', async ($, on) => {
     reopenedWorld(on)
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50, reconcile: true } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50, reconcile: true } as never))
     expect(out).toContain('#51 Fix header — reopened by hand, left open (all 1 sub-issues closed)')
     expect(out).not.toContain('gh issue close 51')
   })
@@ -424,7 +424,7 @@ describe('MOD-541: an epic root is never closed by reconcile', () => {
   test('the dry run of an epic whose only proposal is the root prints no --confirm hint', async ($, on) => {
     const w = build(on, { labels: EPIC })
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 60, reconcile: true } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 60, reconcile: true } as never))
     expect(out).toContain(`${EPIC_LINE}\n${CLOSE_LINE}`)
     expect(out).not.toContain('--confirm')
     expect(closes(w)).toEqual([])

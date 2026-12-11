@@ -35,7 +35,7 @@ const setup = async ($: Dollar, on: On, mode?: string, header = HEADER) => {
   await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.`, tool_use_id: 'toolu_A0000009', cwd: WT, ...(mode ? { permissionMode: mode } : {}) }))
   return w
 }
-const call = (w: Awaited<ReturnType<typeof setup>>, $: Dollar, input: Record<string, unknown>) => workerCall($, w, 'agent-1', input)
+const call = (w: Awaited<ReturnType<typeof setup>>, $: Dollar, input: Record<string, unknown>) => workerCall($ as never, w, 'agent-1', input)
 
 /** The calls every test sends: 2 reads, a red-test write, a source write, two gates, a redirect outside, one into /tmp, a commit. */
 const SENT = [

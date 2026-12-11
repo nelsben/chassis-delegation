@@ -46,7 +46,7 @@ const dropKeys = (w: { store: Map<string, unknown> }, pick: (k: string) => boole
   for (const k of [...w.store.keys()]) if (pick(k)) w.store.delete(k)
 }
 const verdictTool = async ($: Tester) => {
-  const r = (await $.tool.call({ tool: 'mcp__chassis-delegation__verdict', task: 'T-4', waitSeconds: 0 } as never)) as { result?: unknown; text?: string }
+  const r = (await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__verdict', task: 'T-4', waitSeconds: 0 } as never)) as { result?: unknown; text?: string }
   return typeof r.result === 'string' ? r.result : r.text ?? ''
 }
 const LEDGER_ATTEMPT = (attempt: number, at: number) => JSON.stringify({ event: 'spawn', task: 'T-4', subtask: 'main', attempt, lineage: attempt, budget: 3, tier: 'standard', alias: 'sonnet', purpose: 'build', at, sessionId: 'old' })

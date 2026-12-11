@@ -46,7 +46,7 @@ describe('MOD-590: a turn stopped from outside', () => {
 
   test('after a background start it is not held as a wait: the paused row arrives', FULL, async ($, on) => {
     const w = await boot($, on)
-    await $.tool.call({ tool: 'Bash', command: 'npm test', run_in_background: true, agentId: 'agent-4' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'npm test', run_in_background: true, agentId: 'agent-4' } as never)
     await $.turn.complete(ended('', 'turn-1'))
     expect(delivered(w)).not.toContain('waiting on its own background job')
     expect(rows(w)).toHaveLength(1)

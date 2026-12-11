@@ -94,7 +94,7 @@ describe('MOD-553: the host ended the worker turn', () => {
     ;(on as unknown as (n: string, o: unknown, h: unknown) => void)('tool.call', { tool: 'SendMessage' }, async () => ({ result: 'queued' }))
     const w = await boot($, on, { transcript: stopped(), run: nativeRun({ gate: 0 }) })
     await $.turn.complete(turnInput('agent-4', ''))
-    await $.tool.call({ tool: 'SendMessage', to: 'agent-4', message: 'go on' } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'SendMessage', to: 'agent-4', message: 'go on' } as never)
     expect(records(w, 'T-4').map(r => [r.attempt, r.kind])).toEqual([[1, 'spawn'], [2, 'resume']])
     w.transcripts.set('agent-4', [...stopped(), { role: 'user', text: 'go on', toolUses: [] }, { role: 'assistant', text: 'Done.', toolUses: [] }])
     await $.turn.complete(turnInput('agent-4', `Done.\n${REPORT('1234abcd')}`, undefined, 'turn-2'))

@@ -81,7 +81,7 @@ describe('MOD-190: /delegation land', () => {
 
 describe('MOD-192: land files the issue itself', () => {
   const URL42 = 'https://github.com/o/r/issues/42'
-  const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
+  const tool = ($: any, input: Record<string, unknown>) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
   const repoFile = (project?: string) => ({ [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], cardDir: 'docs/cards', ...(project ? { project } : {}) }) })
   const ghRun = (create: { exitCode: number; stdout: string; stderr?: string }, add: { exitCode: number; stdout: string; stderr?: string } = { exitCode: 0, stdout: '' }) => async (argv: string[]) =>
@@ -160,7 +160,7 @@ describe('MOD-192: land files the issue itself', () => {
 
 describe('MOD-200: land --supersedes', () => {
   const URL42 = 'https://github.com/o/r/issues/42'
-  const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
+  const tool = ($: any, input: Record<string, unknown>) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
   const run = (close: { exitCode: number; stdout: string; stderr?: string } = { exitCode: 0, stdout: '' }) => async (argv: string[]) =>
     argv[0] !== 'gh' || argv[1] === 'repo' ? undefined : argv[2] === 'create' ? { exitCode: 0, stdout: `${URL42}\n` } : argv[2] === 'close' ? close : { exitCode: 0, stdout: '' }
@@ -206,7 +206,7 @@ describe('MOD-200: land --supersedes', () => {
 })
 
 describe('MOD-204: land hardening', () => {
-  const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
+  const tool = ($: any, input: Record<string, unknown>) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
   const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh' && a[1] !== 'repo')
 
@@ -294,7 +294,7 @@ describe('MOD-204: land hardening', () => {
 
 describe('MOD-588: land shows first', () => {
   const URL42 = 'https://github.com/o/r/issues/42'
-  const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
+  const tool = ($: any, input: Record<string, unknown>) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
   const ghRun = async (argv: string[]) => (argv[0] === 'gh' && argv[1] !== 'repo' ? { exitCode: 0, stdout: `${URL42}\n` } : undefined)
   const CLOSING = 'nothing filed: call land again with confirm: true once the person says yes'
@@ -360,7 +360,7 @@ describe('MOD-588: land shows first', () => {
 
 // MOD-207: land resume is keyed to the plan; preview runs no gh; confirm reuses the preview file.
 describe('MOD-207: land resume keyed to the plan', () => {
-  const landTool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
+  const landTool = ($: any, input: Record<string, unknown>) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
   const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh' && a[1] !== 'repo')
   const creates = (w: any) => gh(w).filter((a: string[]) => a[2] === 'create')
@@ -419,7 +419,7 @@ describe('MOD-207: land resume keyed to the plan', () => {
 })
 
 describe('MOD-218: same-repo land, dotfolders, project precedence', () => {
-  const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
+  const tool = ($: any, input: Record<string, unknown>) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
   const repoFile = (project?: string) => ({ [REPO_FILE]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], cardDir: 'docs/cards', ...(project ? { project } : {}) }) })
   const run = async (argv: string[]) => (argv[0] === 'gh' && argv[1] !== 'repo' ? { exitCode: 0, stdout: argv[2] === 'create' ? 'https://github.com/o/acme-app/issues/42\n' : '' } : undefined)
@@ -481,7 +481,7 @@ describe('MOD-218: same-repo land, dotfolders, project precedence', () => {
 })
 
 describe('MOD-214: an item filed already done is closed at once with its evidence', () => {
-  const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
+  const tool = ($: any, input: Record<string, unknown>) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
   const gh = (w: any) => w.runs.map((r: { argv: string[] }) => r.argv).filter((a: string[]) => a[0] === 'gh' && a[1] !== 'repo')
   const closes = (w: any) => gh(w).filter((a: string[]) => a[2] === 'close')
@@ -530,7 +530,7 @@ describe('MOD-214: an item filed already done is closed at once with its evidenc
 })
 
 describe('MOD-636: nothing is filed on a public repo while the redaction list is empty', () => {
-  const tool = ($: any, input: Record<string, unknown>) => $.tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
+  const tool = ($: any, input: Record<string, unknown>) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__land', ...input } as never)
   const text = (r: { result?: unknown; text?: string }) => (typeof r.result === 'string' ? r.result : r.text ?? '')
   const ASK = '/delegation config redact <words> (the product, customer, employer and repo names you must never publish)'
   const PUBLIC_LINE = `o/r is public and your redaction list is empty; nothing is posted there until it is set: ${ASK}`

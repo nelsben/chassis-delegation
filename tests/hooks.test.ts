@@ -152,7 +152,7 @@ describe('tool.call on Agent: report capture and verify', () => {
   test('a result without a report gets verdict=no-report in context', { options: { verdictVerbosity: 'full' } }, async ($, on) => {
     world(on)
     on('tool.call', { tool: 'Agent' }, () => agentResult('All done, everything passes.'))
-    const r = await $.tool.call({ tool: 'Agent', description: 'look', prompt: 'look around' })
+    const r = await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Agent', description: 'look', prompt: 'look around' })
     const context = (r.context ?? []).join('\n')
     expect(context).toContain('chassis-delegation: verdict=no-report')
     expect(context).toContain('attempt=1/2 model=claude-sonnet-5-5 next=none') // default budget 2; no spawn seen, so no cost
@@ -172,7 +172,7 @@ describe('tool.call on Agent: report capture and verify', () => {
     const w = world(on, { files: { [BRIEF]: HEADER + '\nbody' }, run: verifierRun, agentId: 'agent-4' })
     on('tool.call', { tool: 'Agent' }, () => agentResult('Done.\n' + REPORT('1234abcd'), 'agent-4'))
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}. Read it whole.`, tool_use_id: 'toolu_fg000001' }))
-    const r = await $.tool.call({ tool: 'Agent', description: 'T-4', prompt: `Your brief is the file ${BRIEF}. Read it whole.` })
+    const r = await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Agent', description: 'T-4', prompt: `Your brief is the file ${BRIEF}. Read it whole.` })
     const context = (r.context ?? []).join('\n')
     expect(context).toContain('chassis-delegation: verdict=refuted task=T-4 attempt=1/3 usd=~0.00 model=claude-sonnet-5-5 next=resume agent=agent-4 — SendMessage it the verifier lines below')
     expect(context).toContain('claim branch: held — refs/heads/agent/frontend/T-4')

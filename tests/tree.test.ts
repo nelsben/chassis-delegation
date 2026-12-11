@@ -32,7 +32,7 @@ describe('MOD-194: tree', () => {
   test('the tool runs the one gh issue view and prints done, in flight and planned', async ($, on) => {
     const w = setup(on, async argv => (argv[0] === 'gh' ? { exitCode: 0, stdout: FIXTURE } : undefined))
     await $.session.start(sessionStart)
-    const out = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50 } as never))
+    const out = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50 } as never))
     expect(w.runs.map(r => r.argv).filter(a => a[0] === 'gh')).toEqual([VIEW])
     const lines = out.split('\n')
     expect(lines[0]).toBe('#50 feature: Export rework (open)')
@@ -48,7 +48,7 @@ describe('MOD-194: tree', () => {
   test('/delegation tree 50 answers the same text', async ($, on) => {
     setup(on, async argv => (argv[0] === 'gh' ? { exitCode: 0, stdout: FIXTURE } : undefined))
     await $.session.start(sessionStart)
-    const viaTool = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50 } as never))
+    const viaTool = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50 } as never))
     const viaCmd = String((await $.command.run({ command: 'delegation', args: 'tree 50', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as never)).text)
     expect(viaCmd).toBe(viaTool)
   })
@@ -57,7 +57,7 @@ describe('MOD-194: tree', () => {
   test('a failing gh gives one line with its stderr and writes nothing', async ($, on) => {
     const w = setup(on, async argv => (argv[0] === 'gh' ? { exitCode: 1, stdout: '', stderr: 'boom: not found' } : undefined))
     await $.session.start(sessionStart)
-    const a = text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50 } as never))
+    const a = text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50 } as never))
     expect(a.includes('\n')).toBe(false)
     expect(a).toContain('boom: not found')
     expect(noFiles(w)).toBe(false)
@@ -65,13 +65,13 @@ describe('MOD-194: tree', () => {
   test('bad JSON gives one line and writes nothing', async ($, on) => {
     const w = setup(on, async argv => (argv[0] === 'gh' ? { exitCode: 0, stdout: 'not json' } : undefined))
     await $.session.start(sessionStart)
-    expect(text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50 } as never)).includes('\n')).toBe(false)
+    expect(text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50 } as never)).includes('\n')).toBe(false)
     expect(noFiles(w)).toBe(false)
   })
   test('a non-GitHub origin gives one line and calls no gh', async ($, on) => {
     const w = setup(on, async () => undefined, 'git@example.org:o/r.git')
     await $.session.start(sessionStart)
-    expect(text(await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50 } as never)).includes('\n')).toBe(false)
+    expect(text(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 50 } as never)).includes('\n')).toBe(false)
     expect(w.runs.some(r => r.argv[0] === 'gh')).toBe(false)
     expect(noFiles(w)).toBe(false)
   })

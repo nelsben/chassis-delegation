@@ -361,7 +361,7 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     await set($, 'reviewSpawn', 'mod')
     await set($, 'verdictVerbosity', 'full')
     await handBack($)
-    const answer = resultText(await $.tool.call({ tool: 'mcp__chassis-delegation__verdict', task: 'T-4', waitSeconds: 0 } as never))
+    const answer = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__verdict', task: 'T-4', waitSeconds: 0 } as never))
     expect(answer).toContain('spawn: Agent')
     expect(answer).toContain('the mod could not start the reviewer (not now); make the Agent call above')
     expect(answer).not.toContain('(reviewSpawn=mod)')
@@ -376,7 +376,7 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     await set($, 'reviewSpawn', 'mod')
     await set($, 'verdictVerbosity', 'full')
     await handBack($)
-    const answer = resultText(await $.tool.call({ tool: 'mcp__chassis-delegation__verdict', task: 'T-4', waitSeconds: 0 } as never))
+    const answer = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__verdict', task: 'T-4', waitSeconds: 0 } as never))
     expect(w.spawns.some(s => String((s as { prompt?: unknown }).prompt ?? '').startsWith('[[review-of v=1 task=T-4'))).toBe(true)
     expect(answer).toContain('review still running after 0s; call verdict again')
     expect(answer).not.toContain('spawn: Agent')
@@ -389,7 +389,7 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     const w = world(on as never, { files: c.files, dirs: c.dirs, run: () => undefined, agentId: 'agent-318', store: { 'delegation.agentTypes': ['general-purpose', 'backend', 'frontend'] } })
     await $.session.start(sessionStart)
     await set($, 'workerSpawn', 'mod')
-    const r = (await $.tool.call({ tool: 'mcp__chassis-delegation__dispatch', task: 'BE-101', scope: 'app/**' } as never)) as { result?: unknown; text?: string }
+    const r = (await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__dispatch', task: 'BE-101', scope: 'app/**' } as never)) as { result?: unknown; text?: string }
     const text = typeof r.result === 'string' ? r.result : r.text ?? ''
     expect(text).toContain('4. started: backend on opus · tier=frontier (brief) · attempt 1/2 · agent agent-318')
     expect(text).toContain('To resume it, SendMessage to agent-318.')
@@ -646,9 +646,9 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     world(on, { run: branchIs('main') })
     on('tool.call', { tool: 'Bash' }, passed)
     await $.session.start(sessionStart)
-    expect((await $.tool.call({ tool: 'Bash', command: 'git commit -m x' } as never)).deny).toContain('no commit on main')
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'git commit -m x' } as never)).deny).toContain('no commit on main')
     await set($, 'gitGuard', 'off')
-    expect((await $.tool.call({ tool: 'Bash', command: 'git commit -m x' } as never)).deny).toBeUndefined()
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'git commit -m x' } as never)).deny).toBeUndefined()
   })
 
   test('guardBranches: develop is protected, and main no longer is', async ($, on) => {
@@ -657,9 +657,9 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     on('tool.call', { tool: 'Bash' }, passed)
     await $.session.start(sessionStart)
     await set($, 'guardBranches', 'develop')
-    expect((await $.tool.call({ tool: 'Bash', command: 'git commit -m x' } as never)).deny).toContain('no commit on develop')
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'git commit -m x' } as never)).deny).toContain('no commit on develop')
     branch = 'main'
-    expect((await $.tool.call({ tool: 'Bash', command: 'git commit -m y' } as never)).deny).toBeUndefined()
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'git commit -m y' } as never)).deny).toBeUndefined()
   })
 
   test('delegateOnly: deny refuses the main assistant an edit to source', async ($, on) => {
@@ -667,14 +667,14 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     on('tool.call', { tool: 'Edit' }, passed)
     await $.session.start(sessionStart)
     const edit = { tool: 'Edit', file_path: `${ROOT}/hooks/lib/a.ts`, old_string: 'a', new_string: 'b' } as never
-    expect((await $.tool.call(edit)).deny).toBeUndefined()
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(edit)).deny).toBeUndefined()
     await set($, 'delegateOnly', 'deny')
-    expect((await $.tool.call(edit)).deny).toContain('delegateOnly is on')
+    expect((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(edit)).deny).toContain('delegateOnly is on')
   })
 
   const bench = async ($: Tester, w: W) => {
     w.context = { window: 1_000_000, percent: 30 }
-    for (let i = 0; i < 3; i++) await $.tool.call({ tool: 'Bash', command: './bench.sh --scene 3 --frames 600 --out /tmp/one.csv' } as never)
+    for (let i = 0; i < 3; i++) await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: './bench.sh --scene 3 --frames 600 --out /tmp/one.csv' } as never)
     return w.appended.filter(a => a.text.includes('bench.sh --scene 3'))
   }
 
@@ -684,7 +684,7 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     await $.session.start(sessionStart)
     w.context = { window: 1_000_000, percent: 30 }
     const prefix = 'O=/tmp/probe-output-folder-with-a-rather-long-name-to-pass-sixty; ./bench.sh --scene 3'
-    for (const n of ['one', 'two', 'three']) await $.tool.call({ tool: 'Bash', command: `${prefix} --probe ${n}` } as never)
+    for (const n of ['one', 'two', 'three']) await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: `${prefix} --probe ${n}` } as never)
     expect(w.appended.filter(a => a.text.includes('bench.sh --scene 3'))).toHaveLength(0)
     expect(await bench($, w)).toHaveLength(1)
   })
@@ -727,7 +727,7 @@ describe('MOD-73: each option, set with /delegation config, changes what the mod
     const w = world(on, { classify: 'economy', files: { [REPO_FILE]: JSON.stringify({ gateMap: { test: 'npm test' } }) }, dirs: { [`${ROOT}/agents/tasks`]: ['README.md'] }, store: { 'delegation.agentTypes': ['general-purpose'] } })
     await $.session.start(sessionStart)
     await set($, 'classifierSecondOpinion', 'off')
-    const out = resultText(await $.tool.call({ tool: 'mcp__chassis-delegation__card', ...given } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__card', ...given } as never))
     expect(out).toContain('wrote ')
     expect(out).not.toContain('classifier')
     expect(w.store.has('delegation.classifier.OPS-1')).toBe(false)

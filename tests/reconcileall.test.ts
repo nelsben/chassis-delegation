@@ -31,7 +31,7 @@ describe('MOD-299: tree reconcile all', () => {
   test('MOD-499: issue together with all is refused and runs no gh', async ($, on) => {
     const w = setup(on, '[]')
     await $.session.start(sessionStart)
-    const out = String(((await $.tool.call({ tool: 'mcp__chassis-delegation__tree', reconcile: true, all: true, issue: 5 } as never)) as { result?: unknown }).result)
+    const out = String(((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', reconcile: true, all: true, issue: 5 } as never)) as { result?: unknown }).result)
     expect(out).toBe('tree reconcile: pass issue or all, not both')
     expect(w.runs.some((r: { argv: string[] }) => r.argv[0] === 'gh')).toBe(false)
   })
@@ -39,7 +39,7 @@ describe('MOD-299: tree reconcile all', () => {
   test('no open type:epic issue prints the name-one line', async ($, on) => {
     const w = setup(on, '[]')
     await $.session.start(sessionStart)
-    const out = String(((await $.tool.call({ tool: 'mcp__chassis-delegation__tree', reconcile: true, all: true } as never)) as { result?: unknown }).result)
+    const out = String(((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', reconcile: true, all: true } as never)) as { result?: unknown }).result)
     expect(out).toBe('tree reconcile all: no open type:epic issue on o/r; name one: /delegation tree reconcile <n>')
     const list = w.runs.map((r: { argv: string[] }) => r.argv).find((a: string[]) => a[0] === 'gh' && a[1] === 'issue' && a[2] === 'list')
     expect(list).toEqual(['gh', 'issue', 'list', '--repo', 'o/r', '--state', 'open', '--label', 'type:epic', '--limit', '100', '--json', 'number,title'])
@@ -48,7 +48,7 @@ describe('MOD-299: tree reconcile all', () => {
   test('no type:epic label on the repo points at setup', async ($, on) => {
     const w = setup(on, '[]', '[{"name":"bug"}]')
     await $.session.start(sessionStart)
-    const out = String(((await $.tool.call({ tool: 'mcp__chassis-delegation__tree', reconcile: true, all: true } as never)) as { result?: unknown }).result)
+    const out = String(((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', reconcile: true, all: true } as never)) as { result?: unknown }).result)
     expect(out).toBe('tree reconcile all: no type:epic label on o/r: run /delegation setup to create the tree labels')
     const label = w.runs.map((r: { argv: string[] }) => r.argv).find((a: string[]) => a[0] === 'gh' && a[1] === 'label')
     expect(label).toEqual(['gh', 'label', 'list', '--repo', 'o/r', '--json', 'name', '--limit', '100'])
@@ -57,7 +57,7 @@ describe('MOD-299: tree reconcile all', () => {
   test('a label list that is not JSON falls back to the no-open-epic line', async ($, on) => {
     setup(on, '[]', 'oops')
     await $.session.start(sessionStart)
-    const out = String(((await $.tool.call({ tool: 'mcp__chassis-delegation__tree', reconcile: true, all: true } as never)) as { result?: unknown }).result)
+    const out = String(((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', reconcile: true, all: true } as never)) as { result?: unknown }).result)
     expect(out).toContain('no open type:epic issue on o/r')
   })
 
@@ -69,7 +69,7 @@ describe('MOD-299: tree reconcile all', () => {
       '30': { number: 30, title: 'New', subIssues: kids([31]) },
     })
     await $.session.start(sessionStart)
-    const out = String(((await $.tool.call({ tool: 'mcp__chassis-delegation__tree', reconcile: true, all: true } as never)) as { result?: unknown }).result)
+    const out = String(((await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', reconcile: true, all: true } as never)) as { result?: unknown }).result)
     const at = (h: string) => out.indexOf(h)
     expect(at('## #30 New')).toBeGreaterThan(-1)
     expect(at('## #20 Mid')).toBeGreaterThan(at('## #30 New'))

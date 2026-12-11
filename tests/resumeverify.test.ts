@@ -69,7 +69,7 @@ const untilResumed = async ($: Ctx, gate: Gate) => {
   const out = String((await $.command.run(commandInput('T-4 --verify 2222222'))).text)
   expect(out).toContain('no spawn — the verifier ran')
   expect(gate.v).toBe(1)
-  await $.tool.call(SEND as never)
+  await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(SEND as never)
 }
 
 describe('MOD-301: a resume after a by-hand verify is verified on its hand-back', () => {
@@ -86,7 +86,7 @@ describe('MOD-301: a resume after a by-hand verify is verified on its hand-back'
     const rows = verdictRows(w).filter(r => r.attempt === 3)
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ task: 'T-4', attempt: 3, verdict: 'refuted', sha: '3333333' })
-    const text = resultText(await $.tool.call({ tool: VERDICT_TOOL_NAME, task: 'T-4' } as never))
+    const text = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: VERDICT_TOOL_NAME, task: 'T-4' } as never))
     expect(text).toContain('T-4 attempt 3/4 refuted')
     expect(text).not.toContain('still verifying')
   })
@@ -123,7 +123,7 @@ describe('MOD-301: a resume after a by-hand verify is verified on its hand-back'
     const w = setup(on, gate)
     await untilResumed($, gate)
     expect(records(w).at(-1)).toMatchObject({ attempt: 3, verdict: 'pending' })
-    const waiting = $.tool.call({ tool: VERDICT_TOOL_NAME, task: 'T-4' } as never)
+    const waiting = ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: VERDICT_TOOL_NAME, task: 'T-4' } as never)
     for (let i = 0; i < 3; i++) await w.clock.advance(1000)
     expect(resultText(await waiting)).toBe(`T-4: attempt 3 pending, no verifier running; dispatch verify=${'2222222'.padEnd(40, '0')}`)
     // seen idle, a second apart, twice: one `sleep 1` between the looks, then the line
@@ -142,7 +142,7 @@ describe('MOD-301: a resume after a by-hand verify is verified on its hand-back'
     })
     await $.session.start(sessionStart)
     await $.agent.spawn(spawnInput({ prompt: `Your brief is the file ${BRIEF}.`, cwd: WT }))
-    const waiting = $.tool.call({ tool: VERDICT_TOOL_NAME, task: 'T-4', waitSeconds: 5 } as never)
+    const waiting = ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: VERDICT_TOOL_NAME, task: 'T-4', waitSeconds: 5 } as never)
     expect(resultText(await waiting)).toBe('T-4: still verifying after 5s; call verdict again')
     expect(w.agents.map(a => a.status)).toEqual(['running'])
   })

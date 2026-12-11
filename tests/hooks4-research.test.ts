@@ -159,7 +159,7 @@ describe('MOD-22: research cards (repo=none, an output folder outside the repo)'
 
   // MOD-217: scope is charged only for paths the worker wrote
   describe('MOD-217: attribution of the outside delta', () => {
-    const write = ($: any, file: string) => $.tool.call({ tool: 'Write', file_path: file, content: 'x', agentId: 'agent-r' } as never)
+    const write = ($: any, file: string) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Write', file_path: file, content: 'x', agentId: 'agent-r' } as never)
     const passed = () => ({ result: { stdout: 'ran', stderr: '', interrupted: false } }) as never
     const allowWrites = (on: Parameters<typeof world>[0]) => on('tool.call', { tool: 'Write' }, passed)
 
@@ -377,7 +377,7 @@ describe('MOD-22: research cards (repo=none, an output folder outside the repo)'
     const w = world(on, { dirs: { [`${ROOT}/agents/tasks`]: ['README.md'] }, trees: ['/out/hair'], store: { 'delegation.agentTypes': ['general-purpose'] } })
     await $.session.start(sessionStart)
     const out = resultText(
-      await $.tool.call({
+      await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({
         tool: 'mcp__chassis-delegation__card',
         title: 'Extract the hair model',
         why: 'The model lives outside the repo.',

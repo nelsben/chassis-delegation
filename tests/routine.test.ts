@@ -45,7 +45,7 @@ describe('MOD-623: the routine lines', () => {
     const none = await sect($)
     expect(none).toContain(ROUTINE_POSTURE[0])
     expect(none).toContain(ROUTINE_POSTURE[1])
-    await $.tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 12, focus: true } as never)
+    await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__tree', issue: 12, focus: true } as never)
     await $.turn.complete(mainTurn())
     const lines = (await sect($)).split('\n')
     const f = lines.findIndex((l: string) => l.startsWith('- focus: #12'))

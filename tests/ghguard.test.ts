@@ -17,7 +17,7 @@ describe('MOD-197: the gh guard on Bash', () => {
 
   test('a recorded worker `gh issue close 5` is denied naming its task', { options: { ...GM } }, async ($, on) => {
     const w = await boot($, on, 'T-7', 'agent-7')
-    const r = await workerCall($, w, 'agent-7', { tool: 'Bash', command: 'gh issue close 5' })
+    const r = await workerCall($ as never, w, 'agent-7', { tool: 'Bash', command: 'gh issue close 5' })
     const deny = r.seen ? r.result.deny : undefined
     expect(deny).toContain('T-7')
     expect(deny).toContain("gh writes are the brain's")
@@ -25,13 +25,13 @@ describe('MOD-197: the gh guard on Bash', () => {
 
   test('a worker reading with gh passes', { options: { ...GM } }, async ($, on) => {
     const w = await boot($, on, 'T-8', 'agent-8')
-    const r = await workerCall($, w, 'agent-8', { tool: 'Bash', command: 'gh pr view 3' })
+    const r = await workerCall($ as never, w, 'agent-8', { tool: 'Bash', command: 'gh pr view 3' })
     expect(r.seen ? r.result.deny : 'unseen').toBeUndefined()
   })
 
   test('the brain (no agentId) passes to next', { options: { ...GM } }, async ($, on) => {
     await boot($, on, 'T-9', 'agent-9')
-    const r = await $.tool.call({ tool: 'Bash', command: 'gh issue close 5' } as never)
+    const r = await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: 'gh issue close 5' } as never)
     expect((r as { deny?: string }).deny).toBeUndefined()
   })
 

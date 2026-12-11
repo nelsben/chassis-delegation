@@ -473,7 +473,7 @@ describe('MOD-351: the card tool says a scope glob that needs a folder', () => {
       store: { 'delegation.agentTypes': ['general-purpose'] },
     })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ tool: 'mcp__chassis-delegation__card', title: 'The rom reader returns the header size', why: 'The decompiler cannot tell how big a header is.', doneWhen: ['read_header(path) returns the size'], scope: ['tests/**/*.test.ts'], redTest: 'python3 -m unittest tests.test_rom' } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__card', title: 'The rom reader returns the header size', why: 'The decompiler cannot tell how big a header is.', doneWhen: ['read_header(path) returns the size'], scope: ['tests/**/*.test.ts'], redTest: 'python3 -m unittest tests.test_rom' } as never))
     expect(out).toContain('warning: scope tests/**/*.test.ts needs a folder at every **/ here, so it misses tests/*.test.ts: add tests/*.test.ts to the scope')
     expect(w.files.get(`${ROOT}/agents/tasks/OPS-1-the-rom-reader-returns-the-header.md`)).toContain('id: OPS-1\n')
   })

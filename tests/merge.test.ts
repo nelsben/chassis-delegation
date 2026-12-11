@@ -228,7 +228,7 @@ describe('MOD-75: /delegation merge <id>', () => {
     const w = world(on, { files: files(), dirs, store, run: happy() })
     await $.session.start(sessionStart)
     expect(w.tools).toContain('merge')
-    const r = (await $.tool.call({ tool: 'mcp__chassis-delegation__merge', task: ID } as never)) as { result?: unknown }
+    const r = (await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__merge', task: ID } as never)) as { result?: unknown }
     expect(landParts(String(r.result))[0]).toBe(`git -C ${WT} push -u origin ${BRANCH}`)
   })
 
@@ -1131,7 +1131,7 @@ describe('MOD-118 (#186): merge targets the configured base', () => {
       const w = world(on, { files: files(), store, dirs, run: onBranch('work', ['main']) })
       on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: 'ran', stderr: '', interrupted: false } }) as never)
       await $.session.start(sessionStart)
-      const r = await $.tool.call({ tool: 'Bash', command: `git -C ${ROOT} merge --ff-only ${BRANCH}` } as never)
+      const r = await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'Bash', command: `git -C ${ROOT} merge --ff-only ${BRANCH}` } as never)
       expect(r.deny).toBeUndefined()
       expect(rowsOf(w).filter(x => x.kind === 'accept' && x.task === ID)).toHaveLength(1)
     })

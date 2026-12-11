@@ -91,14 +91,14 @@ describe('MOD-629: the plan hold', () => {
     test(`${rules ?? 'loose'} repo: the card tool refuses a card whose scope overlaps the plan item and writes no file`, O, async ($, on) => {
       const w = holdWorld(on as never, rules)
       await $.session.start(sessionStart)
-      expect(resultText(await $.tool.call(given(['src/save/format.ts']) as never))).toBe(`card refused: ${LINE}`)
+      expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(given(['src/save/format.ts']) as never))).toBe(`card refused: ${LINE}`)
       expect(cardFiles(w)).toEqual([])
     })
 
     test(`${rules ?? 'loose'} repo: a card elsewhere is written as today`, O, async ($, on) => {
       const w = holdWorld(on as never, rules)
       await $.session.start(sessionStart)
-      const out = resultText(await $.tool.call(given(['src/menu/**']) as never))
+      const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(given(['src/menu/**']) as never))
       expect(out).not.toContain('which is not approved')
       if (rules === undefined) expect(cardFiles(w)).toHaveLength(1)
     })
@@ -107,7 +107,7 @@ describe('MOD-629: the plan hold', () => {
   test('a card that names an issue is not held', O, async ($, on) => {
     const w = holdWorld(on as never, undefined)
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call({ ...given(['src/save/format.ts']), issue: 12 } as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ ...given(['src/save/format.ts']), issue: 12 } as never))
     expect(out).not.toContain('which is not approved')
     expect(cardFiles(w)).toHaveLength(1)
   })
@@ -115,7 +115,7 @@ describe('MOD-629: the plan hold', () => {
   test('a version 1 plan file with the same paths never refuses', O, async ($, on) => {
     const w = holdWorld(on as never, undefined, JSON.stringify({ items: [{ type: 'epic', title: 'E', children: [{ type: 'task', title: 'Write the save format', paths: ['src/save/**'] }] }] }))
     await $.session.start(sessionStart)
-    expect(resultText(await $.tool.call(given(['src/save/format.ts']) as never))).not.toContain('which is not approved')
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(given(['src/save/format.ts']) as never))).not.toContain('which is not approved')
     expect(cardFiles(w)).toHaveLength(1)
   })
 
@@ -124,7 +124,7 @@ describe('MOD-629: the plan hold', () => {
     const file = `${CARD_FOLDER}/OPS-9-the-ninth.md`
     world(on as never, { files: { [REPO_FILE]: JSON.stringify({ gateMap: { test: 'npm test' }, domains: ['ops'] }), [`${PLANS}/save.json`]: saving(), [file]: board }, dirs: { [CARD_FOLDER]: ['README.md', 'OPS-9-the-ninth.md'], [PLANS]: ['save.json'] }, store: { 'delegation.agentTypes': ['general-purpose'] } })
     await $.session.start(sessionStart)
-    expect(resultText(await $.tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))).toBe(`/dispatch OPS-9: refused — ${LINE}`)
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: DISPATCH, task: 'OPS-9', dryRun: true } as never))).toBe(`/dispatch OPS-9: refused — ${LINE}`)
   })
 
   test('/delegation plan drop prints the sh block with both quoted paths and leaves the file; after the move the card is written and the plan is not listed', O, async ($, on) => {
@@ -135,7 +135,7 @@ describe('MOD-629: the plan hold', () => {
     expect(w.files.has(`${PLANS}/save.json`)).toBe(true)
     w.files.set(`${PLANS}/dropped/save.json`, w.files.get(`${PLANS}/save.json`) ?? '')
     w.files.delete(`${PLANS}/save.json`)
-    expect(resultText(await $.tool.call(given(['src/save/format.ts']) as never))).not.toContain('which is not approved')
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(given(['src/save/format.ts']) as never))).not.toContain('which is not approved')
     expect(cardFiles(w)).toHaveLength(1)
     expect(JSON.stringify(await cmd($, 'plan'))).not.toContain('save.json')
   })
@@ -236,9 +236,9 @@ describe('MOD-630: /delegation plan approve', () => {
   test('after approval the held card is no longer held: loose writes it, strict is refused by the issue rule only', O, async ($, on) => {
     const w = mk(on as never, undefined)
     await $.session.start(sessionStart)
-    expect(resultText(await $.tool.call(given(['src/save/format.ts']) as never))).toContain('which is not approved')
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(given(['src/save/format.ts']) as never))).toContain('which is not approved')
     await say($, 'plan approve save.json')
-    const out = resultText(await $.tool.call(given(['src/save/format.ts']) as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(given(['src/save/format.ts']) as never))
     expect(out).not.toContain('which is not approved')
     expect(cardFiles(w)).toHaveLength(1)
   })
@@ -247,7 +247,7 @@ describe('MOD-630: /delegation plan approve', () => {
     mk(on as never, 'strict')
     await $.session.start(sessionStart)
     await say($, 'plan approve save.json')
-    expect(resultText(await $.tool.call(given(['src/save/format.ts']) as never))).not.toContain('which is not approved')
+    expect(resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(given(['src/save/format.ts']) as never))).not.toContain('which is not approved')
   })
 
   test('an edit to the epic outcome after approval reads changed since approval; a missing record reads not recorded here', O, async ($, on) => {

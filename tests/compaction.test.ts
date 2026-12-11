@@ -236,7 +236,7 @@ describe('MOD-638: the state section shows a held post as a fault', () => {
       files: { [`${ROOT}/.chassis-delegation.json`]: JSON.stringify({ gateMap: { node: 'node t.mjs' }, domains: ['mod'], cardDir: 'docs/cards' }), [`${ROOT}/.git/config`]: '[remote "origin"]\n\turl = https://github.com/o/r.git\n' },
       run: async (argv: string[]) => (argv[0] !== 'gh' ? undefined : argv[1] === 'repo' ? { exitCode: 0, stdout: PUBLIC } : argv[2] === 'create' ? { exitCode: 0, stdout: 'https://github.com/o/r/issues/42\n' } : { exitCode: 0, stdout: '' }),
     })
-  const land = ($: any) => $.tool.call({ tool: 'mcp__chassis-delegation__land', type: 'bug', title: 'T', confirm: true } as never)
+  const land = ($: any) => ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call({ tool: 'mcp__chassis-delegation__land', type: 'bug', title: 'T', confirm: true } as never)
   const stateOf = async ($: any): Promise<string> => ((await $.prompt.compose(composeInput(['Agent']))).sections as { id: string; text: string }[]).find(s => s.id === 'chassis-delegation:state')?.text ?? ''
   test('after a refused land on a public repo with an empty list the state holds the fault line', async ($, on) => {
     boot(on)

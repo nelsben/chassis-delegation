@@ -105,7 +105,7 @@ describe('MOD-444: the card tool numbers past the ids upstream', () => {
   test('origin/main holds BE-9 and a remote agent branch BE-10: the new card is BE-11', async ($, on) => {
     const w = world(on, { ...local(), files: { ...local().files, ...repoFile }, run: upstream(true), sessionId: ME })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call(cardInput as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(cardInput as never))
     expect(out).toContain('agents/tasks/BE-11-the-thing-works.md')
     expect(record(w)[ME]?.action).toBe('card BE-11')
   })
@@ -113,7 +113,7 @@ describe('MOD-444: the card tool numbers past the ids upstream', () => {
   test('both git reads failing: the new card is BE-9, past the local folder alone', async ($, on) => {
     world(on, { ...local(), files: { ...local().files, ...repoFile }, run: upstream(false), sessionId: ME })
     await $.session.start(sessionStart)
-    const out = resultText(await $.tool.call(cardInput as never))
+    const out = resultText(await ($ as unknown as { tool: { call: (a: unknown) => Promise<any> } }).tool.call(cardInput as never))
     expect(out).toContain('agents/tasks/BE-9-the-thing-works.md')
   })
 })
