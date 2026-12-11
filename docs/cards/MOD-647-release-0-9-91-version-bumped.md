@@ -34,6 +34,14 @@ Nothing to do. `/delegation config redact <words>` still replaces the whole list
 - No other file changes.
 - The validate and node gates are green.
 
+## Testing
+
+- Planned: none
+- Red test: none
+- Gate validate: pass · ✔ Validation passed · 6 s · verify pass reused at merge
+- Gate node: pass · 3164 pass, 0 fail, 1692 skipped (engine tests: claude plugin test runs them) · 18 s · verify pass reused at merge
+- Test files changed: none
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff. The version reads 0.9.91 in hooks/lib/version.ts, .claude-plugin/plugin.json and README.md; the CHANGELOG's Unreleased heading is now `## 0.9.91 — 2026-12-11`; docs/upgrading.md gains `### From 0.9.90 to 0.9.91` above the 0.9.89 to 0.9.90 section with the card's paragraph word for word. Gates validate and node (3164 pass). Reviewer 9 confirmed, 3 unverifiable, 0 refuted. Hygiene scan clean.
