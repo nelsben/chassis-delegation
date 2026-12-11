@@ -111,6 +111,19 @@ If an assertion of another kind fails, say which and why in the hand-back. `test
 
 - see the body
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-637/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 6 s · verify pass reused at merge
+- Gate node: pass · 3114 pass, 0 fail, 1661 skipped (engine tests: claude plugin test runs them) · 17 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 4 s · verify pass reused at merge
+- Gate test: pass · 2777 pass, 0 fail, Ran 2777 tests across 158 files. [188.84s] · 3.2 min · verify pass reused at merge
+- Test files changed: 2 (tests/merge.test.ts, tests/node/prwordhold.node.mjs); tests added: 13
+- Worker ran:
+  - whole engine suite run 5 times in the foreground -> final run 2777 pass, 0 fail
+  - could not run the `gh repo view` read against a real GitHub repo (the harness answers it)
+
 ## Review
 
 Brain review (Opus 5.5): read the whole diff. prWordHold in mergecmd.ts gives the card's text, naming the title and the pr.md line numbers, never the word. repoVisibility is shared by postBlocked, merge prepare (remote target only, after pr.md is written) and finish (only when the list is empty), with one cached gh repo view. Finish holds the issue close and swaps the remote block or local publish line for one `not printed:` line. Docs and CHANGELOG match. Reviewer 19 confirmed, 2 unverifiable (earlier runs), 0 refuted. Hygiene scan clean.
