@@ -28,7 +28,7 @@ export type TreeNode = {
   checks?: string[]
   after?: string[]
   /** MOD-630: the owner's approval of an epic or feature. */
-  approved?: { on: string; sum: string }
+  approved?: { on: string; sum: string; entry?: string }
   children: TreeNode[]
   /** The item path in the file, such as `items[2].children[0]`. */
   at: string
@@ -40,8 +40,8 @@ export type TreePlan = {
   items: TreeNode[]
   /** MOD-625: 2 for a version 2 file; absent for version 1. */
   version?: 2
-  decisions?: { text: string; why: string }[]
-  openQuestions?: { text: string; blocks: boolean }[]
+  decisions?: { text: string; why: string; entry?: string }[]
+  openQuestions?: { text: string; blocks: boolean; entry?: string }[]
 }
 
 /** MOD-625: the item fields a version 2 file adds, and the types each goes on. */
@@ -62,7 +62,7 @@ const text = (v: unknown): v is string => typeof v === 'string' && v.trim() !== 
 /** A list of non-empty text, trimmed; undefined when it is not one. */
 const textList = (v: unknown): string[] | undefined => (Array.isArray(v) && v.every(text) ? (v as string[]).map(x => x.trim()) : undefined)
 /** The entries of a list of two-field objects: the entries, plus an unknown-field error per stray field. Undefined entries when the form is wrong. */
-function pairs<T>(v: unknown, label: string, names: [string, string], ok: (o: Record<string, unknown>) => T | undefined, errors: string[]): T[] | undefined {
+function pairs<T>(v: unknown, label: string, names: string[], ok: (o: Record<string, unknown>) => T | undefined, errors: string[]): T[] | undefined {
   if (!Array.isArray(v)) return undefined
   const out: T[] = []
   let bad = false
@@ -88,6 +88,8 @@ export function orderError(parent: string, child: string): string | undefined {
   return `${child === 'epic' ? 'an' : 'a'} ${child} cannot hang under a ${parent} (order: epic, feature, story, then task, bug or spike)`
 }
 
+/** MOD-640: the url of a posted entry, as written back into the plan file. */
+const isEntryUrl = (v: unknown): v is string => typeof v === 'string' && v.startsWith('https://')
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const whole = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1
 
@@ -198,8 +200,8 @@ export function parseTreePlan(source: string): { plan: TreePlan } | { errors: st
           else if (l.length > 0) extra.outOfScope = l
         }
         if (has('approved')) {
-          const a = it.approved as { on?: unknown; sum?: unknown } | null
-          if (isObj(a) && typeof a.on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.on) && typeof a.sum === 'string' && /^[0-9a-f]{12}$/.test(a.sum)) extra.approved = { on: a.on, sum: a.sum }
+          const a = it.approved as { on?: unknown; sum?: unknown; entry?: unknown } | null
+          if (isObj(a) && typeof a.on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.on) && typeof a.sum === 'string' && /^[0-9a-f]{12}$/.test(a.sum) && (a.entry === undefined || isEntryUrl(a.entry))) extra.approved = { on: a.on, sum: a.sum, ...(a.entry !== undefined ? { entry: a.entry as string } : {}) }
           else errors.push(`${at}: "approved" must be { "on": "YYYY-MM-DD", "sum": "<12 hex>" }`)
         }
         if (has('checks')) {
@@ -231,17 +233,17 @@ export function parseTreePlan(source: string): { plan: TreePlan } | { errors: st
     if (parent !== undefined && raw.items.length > SUB_ISSUE_CAP) errors.push(`items: ${raw.items.length} items under #${parent}; GitHub allows ${SUB_ISSUE_CAP} sub-issues per parent`)
     items = walk(raw.items, 'items', 1, [], [])
   }
-  let decisions: { text: string; why: string }[] | undefined
-  let openQuestions: { text: string; blocks: boolean }[] | undefined
+  let decisions: { text: string; why: string; entry?: string }[] | undefined
+  let openQuestions: { text: string; blocks: boolean; entry?: string }[] | undefined
   if (v2) {
     for (const k of Object.keys(raw)) if (!['version', 'parent', 'items', 'decisions', 'open_questions'].includes(k)) errors.push(`unknown field "${k}"`)
     if (present(raw.decisions)) {
-      const d = pairs(raw.decisions, 'decisions', ['text', 'why'], o => (text(o.text) && text(o.why) ? { text: o.text.trim(), why: o.why.trim() } : undefined), errors)
+      const d = pairs(raw.decisions, 'decisions', ['text', 'why', 'entry'], o => (text(o.text) && text(o.why) && (o.entry === undefined || isEntryUrl(o.entry)) ? { text: o.text.trim(), why: o.why.trim(), ...(o.entry !== undefined ? { entry: o.entry as string } : {}) } : undefined), errors)
       if (d === undefined) errors.push('decisions must be a list of { "text", "why" }, both text and not empty')
       else if (d.length > 0) decisions = d
     }
     if (present(raw.open_questions)) {
-      const q = pairs(raw.open_questions, 'open_questions', ['text', 'blocks'], o => (text(o.text) && typeof o.blocks === 'boolean' ? { text: o.text.trim(), blocks: o.blocks } : undefined), errors)
+      const q = pairs(raw.open_questions, 'open_questions', ['text', 'blocks', 'entry'], o => (text(o.text) && typeof o.blocks === 'boolean' && (o.entry === undefined || isEntryUrl(o.entry)) ? { text: o.text.trim(), blocks: o.blocks, ...(o.entry !== undefined ? { entry: o.entry as string } : {}) } : undefined), errors)
       if (q === undefined) errors.push('open_questions must be a list of { "text", "blocks" }, text not empty and blocks true or false')
       else if (q.length > 0) openQuestions = q
     }
@@ -332,6 +334,28 @@ export function setApprovedAt(raw: unknown, idx: readonly number[], value: { on:
   }
   if (!node) return false
   node.approved = value
+  return true
+}
+
+/** MOD-640: puts `entry` on the `approved` of the item at the index path; false when the item has no `approved` object. */
+export function setApprovedEntryAt(raw: unknown, idx: readonly number[], url: string): boolean {
+  let list = (raw as { items?: unknown } | null)?.items
+  let node: Record<string, unknown> | undefined
+  for (const i of idx) {
+    if (!Array.isArray(list) || !isObj(list[i])) return false
+    node = list[i] as Record<string, unknown>
+    list = node.children
+  }
+  if (!node || !isObj(node.approved)) return false
+  node.approved.entry = url
+  return true
+}
+
+/** MOD-640: puts `entry` on `decisions[i]` or `open_questions[i]` of the parsed (raw) file. */
+export function setListEntryAt(raw: unknown, list: 'decisions' | 'open_questions', i: number, url: string): boolean {
+  const l = (raw as Record<string, unknown> | null)?.[list]
+  if (!Array.isArray(l) || !isObj(l[i])) return false
+  ;(l[i] as Record<string, unknown>).entry = url
   return true
 }
 

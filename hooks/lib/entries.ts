@@ -2,7 +2,7 @@
 // which comments are entries (Decision, Discovery, Design, Question, Scope change, Update, Link) and which of them count. No I/O.
 
 export type EntryKind = 'decision' | 'discovery' | 'design' | 'question' | 'scope-change' | 'update' | 'link'
-export type Entry = { kind: EntryKind; title: string; id: string; url: string; at: string; answers?: string; blocks: boolean; open: boolean }
+export type Entry = { kind: EntryKind; title: string; id: string; url: string; at: string; answers?: string; blocks: boolean; open: boolean; approval?: string }
 export type NotCounted = { kind: EntryKind; title: string; id: string; at: string; reason: string }
 export type EntryRead = { number?: number; state?: string; entries: Entry[]; notCounted: NotCounted[]; lastUpdate?: Entry; decisionsSinceUpdate: Entry[] }
 
@@ -62,7 +62,8 @@ export function entriesOf(json: unknown): EntryRead | undefined {
     }
     const lines = r.body.split('\n').slice(1).map(l => l.trimEnd())
     const answers = lines.map(l => /^Answers: (\S+)$/.exec(l)?.[1]).find(a => a !== undefined)
-    entries.push({ kind: r.kind, title: r.title, id, url: r.url, at: r.at, ...(answers !== undefined ? { answers } : {}), blocks: r.kind === 'question' && lines.includes('Blocks: yes'), open: false })
+    const approval = lines.map(l => /^Approval: ([0-9a-f]{12})$/.exec(l)?.[1]).find(a => a !== undefined)
+    entries.push({ kind: r.kind, title: r.title, id, url: r.url, at: r.at, ...(answers !== undefined ? { answers } : {}), ...(approval !== undefined ? { approval } : {}), blocks: r.kind === 'question' && lines.includes('Blocks: yes'), open: false })
   }
   entries.forEach((e, i) => {
     if (e.kind !== 'question' && e.kind !== 'scope-change') return

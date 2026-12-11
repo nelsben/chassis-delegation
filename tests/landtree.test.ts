@@ -2,7 +2,8 @@
 import { expect, describe } from 'claude-code/testing'
 import { test } from './harness'
 import { world, sessionStart, ROOT } from './harness'
-import { parseTreePlan, treeCounts, countsLine } from '../hooks/lib/landtree'
+import { parseTreePlan, treeCounts, countsLine, flatten } from '../hooks/lib/landtree'
+import { approvalKey, approvalSum } from '../hooks/lib/planstate'
 
 const LANDED = `${ROOT}/.delegation/landed`
 const PLANS = `${ROOT}/.delegation/plans`
@@ -28,10 +29,24 @@ const planJson = (over: Record<string, unknown> = {}) => ({
 const sim = (opts: { failCreateAt?: number; failText?: string } = {}) => {
   let n = 49
   let made = 0
+  let k = 900
   const issues = new Map<number, { title: string; state: string; parent?: number }>()
+  // MOD-640: the comments posted so far on each issue, and the world's files (set by setup) to read a posted body file from
+  const comments = new Map<number, { body: string; createdAt: string; url: string; authorAssociation: string; isMinimized: boolean }[]>()
+  const bag: { files?: Map<string, string> } = {}
   const run = async (argv: string[]) => {
     if (argv[0] === 'sleep') return { exitCode: 0, stdout: '' }
     if (argv[0] !== 'gh' || argv[1] === 'repo') return undefined
+    if (argv[2] === 'comment') {
+      const num = Number(argv[3])
+      const url = `https://github.com/o/r/issues/${num}#issuecomment-${k}`
+      const list = comments.get(num) ?? []
+      list.push({ body: bag.files?.get(argv[argv.indexOf('--body-file') + 1] as string) ?? '', createdAt: `2026-12-10T00:${String(Math.floor((k - 900) / 60)).padStart(2, '0')}:${String((k - 900) % 60).padStart(2, '0')}Z`, url, authorAssociation: 'OWNER', isMinimized: false })
+      comments.set(num, list)
+      k++
+      return { exitCode: 0, stdout: `${url}\n` }
+    }
+    if (argv[2] === 'view' && argv.includes('number,state,comments')) return { exitCode: 0, stdout: JSON.stringify({ number: Number(argv[3]), state: 'OPEN', comments: comments.get(Number(argv[3])) ?? [] }) }
     if (argv[2] === 'view') {
       const num = Number(argv[3])
       const it = issues.get(num)
@@ -51,10 +66,29 @@ const sim = (opts: { failCreateAt?: number; failText?: string } = {}) => {
     issues.set(n, { title: argv[argv.indexOf('--title') + 1] as string, state: 'OPEN', ...(p >= 0 ? { parent: Number(argv[p + 1]) } : {}) })
     return { exitCode: 0, stdout: `https://github.com/o/r/issues/${n}\n` }
   }
-  return { run, issues }
+  return { run: Object.assign(run, { bag }), issues, comments }
 }
-const setup = (on: any, run: any, plan: unknown = planJson(), name = 'p.json') =>
-  world(on, { files: { [REPO_FILE]: JSON.stringify({ domains: ['mod'] }), ...gitCfg('https://github.com/o/r.git'), [`${PLANS}/${name}`]: JSON.stringify(plan) }, dirs: {}, run })
+const setup = (on: any, run: any, plan: unknown = planJson(), name = 'p.json', store: Record<string, unknown> = {}) => {
+  const w = world(on, { files: { [REPO_FILE]: JSON.stringify({ domains: ['mod'] }), ...gitCfg('https://github.com/o/r.git'), [`${PLANS}/${name}`]: JSON.stringify(plan) }, dirs: {}, store, run })
+  if (run.bag) run.bag.files = w.files
+  return w
+}
+/** MOD-640: a version 2 plan with `approved` on the epics and features of these keys, and the store records that go with them. */
+const approve = (plan: any, keys: string[], name = 'p.json'): { plan: any; store: Record<string, unknown> } => {
+  const parsed = parseTreePlan(JSON.stringify(plan))
+  if (!('plan' in parsed)) throw new Error(parsed.errors.join(';'))
+  const store: Record<string, unknown> = {}
+  const copy = JSON.parse(JSON.stringify(plan))
+  for (const n of flatten(parsed.plan.items)) {
+    if (n.key === undefined || !keys.includes(n.key)) continue
+    const sum = approvalSum(n)
+    let node: any = { children: copy.items }
+    for (const i of n.idx) node = node.children[i]
+    node.approved = { on: '2026-12-10', sum }
+    store[approvalKey(`${PLANS}/${name}`, n.key)] = { sum, on: '2026-12-10' }
+  }
+  return { plan: copy, store }
+}
 const rel = '.delegation/plans/p.json'
 
 describe('MOD-215: tree import', () => {
@@ -115,7 +149,8 @@ describe('MOD-215: tree import', () => {
       decisions: [{ text: 'Keep it small', why: 'Fewer parts' }],
       open_questions: [{ text: 'Later?', blocks: false }],
     }
-    const w = setup(on, g.run, v2)
+    const ok = approve(v2, ['alpha'])
+    const w = setup(on, g.run, ok.plan, 'p.json', ok.store)
     await $.session.start(sessionStart)
     const out = text(await importTool($, { file: rel, confirm: true }))
     expect(out).toContain('filed #50')
@@ -124,7 +159,7 @@ describe('MOD-215: tree import', () => {
     expect(saved.items[0].children[0].issue).toBe(51)
     expect([saved.items[0].key, saved.items[0].outcome, saved.items[0].acceptance]).toEqual(['alpha', 'Alpha works.', [{ line: 'Alpha runs', check: 'person' }]])
     expect(saved.items[0].children[0].checks).toEqual(['unit'])
-    expect(saved.decisions).toEqual(v2.decisions)
+    expect(saved.decisions).toEqual(v2.decisions.map(d => ({ ...d, entry: expect.stringMatching(/^https:\/\/github\.com\/o\/r\/issues\/50#issuecomment-\d+$/) })))
   })
 
   test('MOD-627: a version 2 epic body holds its sections above Scope; a task body holds none', async ($, on) => {
@@ -137,7 +172,8 @@ describe('MOD-215: tree import', () => {
         children: [{ type: 'task', key: 'gamma', title: 'Gamma', paths: ['src/a.ts'], checks: ['person'] }],
       }],
     }
-    const w = setup(on, g.run, v2)
+    const ok = approve(v2, ['alpha'])
+    const w = setup(on, g.run, ok.plan, 'p.json', ok.store)
     await $.session.start(sessionStart)
     await importTool($, { file: rel, confirm: true })
     const epic = w.files.get(`${LANDED}/alpha.md`) ?? ''
@@ -300,12 +336,16 @@ describe('MOD-626: the plan check', () => {
   })
   const WHERE = 'items[0].children[0] "Beta"'
   const SENTENCE = 'acceptance line 1 names the check "unti", which this repo does not have (it has: unit, person)'
-  const checked = (on: any, g: ReturnType<typeof sim>, strict: boolean, plan: unknown = v2()) =>
-    world(on, { files: { [REPO_FILE]: JSON.stringify({ domains: ['mod'], gateMap: { unit: 'npm test' }, ...(strict ? { rules: 'strict' } : {}) }), ...gitCfg('https://github.com/o/r.git'), [`${PLANS}/p.json`]: JSON.stringify(plan) }, dirs: {}, run: g.run })
+  const checked = (on: any, g: ReturnType<typeof sim>, strict: boolean, plan: unknown = v2(), store: Record<string, unknown> = {}) => {
+    const w = world(on, { files: { [REPO_FILE]: JSON.stringify({ domains: ['mod'], gateMap: { unit: 'npm test' }, ...(strict ? { rules: 'strict' } : {}) }), ...gitCfg('https://github.com/o/r.git'), [`${PLANS}/p.json`]: JSON.stringify(plan) }, dirs: {}, store, run: g.run })
+    g.run.bag.files = w.files
+    return w
+  }
 
   test('a strict repo: the dry run prints the block with refused lines and files nothing', async ($, on) => {
     const g = sim()
-    const w = checked(on, g, true)
+    const ok = approve(v2(), ['alpha'])
+    const w = checked(on, g, true, ok.plan, ok.store)
     await $.session.start(sessionStart)
     const lines = text(await importTool($, { file: rel, dryRun: true })).split('\n')
     const at = lines.findIndex(l => l.startsWith('counts: '))
@@ -347,7 +387,8 @@ describe('MOD-626: the plan check', () => {
 
   test('a loose repo: a filing run prints the block and files the items', async ($, on) => {
     const g = sim()
-    const w = checked(on, g, false)
+    const ok = approve(v2(), ['alpha'])
+    const w = checked(on, g, false, ok.plan, ok.store)
     await $.session.start(sessionStart)
     const out = text(await importTool($, { file: rel, confirm: true }))
     expect(out).toContain('plan check (loose)')
@@ -389,5 +430,186 @@ describe('MOD-636: tree import on a public repo with an empty redaction list', (
     expect(out.at(-2)).toBe('nothing filed: dry run')
     expect(out.at(-1)).toBe(`would be refused: ${LINE}`)
     expect(gh(w)).toHaveLength(0)
+  })
+})
+
+describe('MOD-640: filing a version 2 plan needs approval, and posts it', () => {
+  const acc = [{ line: 'Alpha runs', check: 'person' }]
+  const v2 = (extra: Record<string, unknown> = {}) => ({
+    version: 2,
+    items: [{ type: 'epic', key: 'alpha', title: 'Alpha', outcome: 'Alpha works.', acceptance: acc, children: [{ type: 'task', key: 'gamma', title: 'Gamma', paths: ['src/a.ts'], checks: ['person'] }] }],
+    ...extra,
+  })
+  const sumOf = (plan: any, key: string): string => {
+    const r = parseTreePlan(JSON.stringify(plan))
+    if (!('plan' in r)) throw new Error(r.errors.join(';'))
+    return approvalSum(flatten(r.plan.items).find(n => n.key === key)!)
+  }
+  const comments = (w: any) => gh(w).filter((a: string[]) => a[2] === 'comment')
+  const bodyOf = (w: any, a: string[]) => w.files.get(a[a.indexOf('--body-file') + 1]) ?? ''
+  const saved = (w: any) => JSON.parse(w.files.get(`${PLANS}/p.json`) ?? '{}')
+
+  test('an epic that is not approved is not filed, and the output says so', async ($, on) => {
+    const w = setup(on, sim().run, v2())
+    await $.session.start(sessionStart)
+    const out = text(await importTool($, { file: rel, confirm: true }))
+    expect(creates(w)).toHaveLength(0)
+    expect(comments(w)).toHaveLength(0)
+    expect(out).toContain('not filed: "Alpha" waits for approval')
+    expect(out).not.toContain('Gamma" waits')
+    expect(out.split('\n').at(-1)).toBe('tree import: done; filed 0, already filed 0, waiting for approval 2')
+  })
+
+  test('the preview prints the not filed line before the last line', async ($, on) => {
+    const w = setup(on, sim().run, v2())
+    await $.session.start(sessionStart)
+    const lines = text(await importTool($, { file: rel, dryRun: true })).split('\n')
+    expect(lines.at(-1)).toBe('nothing filed: dry run')
+    expect(lines.at(-2)).toBe('not filed: "Alpha" waits for approval')
+    expect(gh(w)).toHaveLength(0)
+  })
+
+  test('the approved epic is filed, its approval is posted on it, and the url is written into the file; a second run posts nothing', async ($, on) => {
+    const g = sim()
+    const ok = approve(v2(), ['alpha'])
+    const w = setup(on, g.run, ok.plan, 'p.json', ok.store)
+    await $.session.start(sessionStart)
+    const out = text(await importTool($, { file: rel, confirm: true }))
+    expect(creates(w)).toHaveLength(2)
+    expect(comments(w)).toHaveLength(1)
+    const [c] = comments(w)
+    expect(c[3]).toBe('50')
+    const body = bodyOf(w, c)
+    expect(body.split('\n')[0]).toBe('Decision · approved by the owner on 2026-12-10')
+    expect(body).toContain(`Approval: ${sumOf(v2(), 'alpha')}`)
+    expect(body).toContain('Outcome: Alpha works.')
+    expect(body).toContain('- Alpha runs [check: person]')
+    expect(saved(w).items[0].approved.entry).toBe('https://github.com/o/r/issues/50#issuecomment-900')
+    expect(out).toContain('posted on #50: Decision · approved by the owner on 2026-12-10')
+    expect(out.split('\n').at(-1)).toBe('tree import: done; filed 2, already filed 0')
+    w.runs.length = 0
+    const again = text(await importTool($, { file: rel, confirm: true }))
+    expect(comments(w)).toHaveLength(0)
+    expect(creates(w)).toHaveLength(0)
+    expect(again).toContain('already filed #50')
+  })
+
+  test('two decisions and a blocking question are posted on the epic after the last item, and not again', async ($, on) => {
+    const g = sim()
+    const ok = approve(v2({ decisions: [{ text: 'Keep it small', why: 'Fewer parts' }, { text: 'Use JSON', why: 'Readable' }], open_questions: [{ text: 'Later?', blocks: true }] }), ['alpha'])
+    const w = setup(on, g.run, ok.plan, 'p.json', ok.store)
+    await $.session.start(sessionStart)
+    await importTool($, { file: rel, confirm: true })
+    const all = comments(w)
+    expect(all.map((a: string[]) => a[3])).toEqual(['50', '50', '50', '50'])
+    const posts = all.slice(1).map((a: string[]) => bodyOf(w, a))
+    expect(posts[0].split('\n')[0]).toBe('Decision · Keep it small')
+    expect(posts[0]).toContain('Fewer parts')
+    expect(posts[1].split('\n')[0]).toBe('Decision · Use JSON')
+    expect(posts[2].split('\n')[0]).toBe('Question · Later?')
+    expect(posts[2]).toContain('Blocks: yes')
+    const file = saved(w)
+    expect(file.decisions.map((d: any) => d.entry)).toEqual(['https://github.com/o/r/issues/50#issuecomment-901', 'https://github.com/o/r/issues/50#issuecomment-902'])
+    expect(file.open_questions[0].entry).toBe('https://github.com/o/r/issues/50#issuecomment-903')
+    w.runs.length = 0
+    await importTool($, { file: rel, confirm: true })
+    expect(comments(w)).toHaveLength(0)
+  })
+
+  test('a long decision text is cut in the title and whole in the body', async ($, on) => {
+    const long = `${'word '.repeat(30)}end`
+    const ok = approve(v2({ decisions: [{ text: long, why: 'Because' }] }), ['alpha'])
+    const w = setup(on, sim().run, ok.plan, 'p.json', ok.store)
+    await $.session.start(sessionStart)
+    await importTool($, { file: rel, confirm: true })
+    const post = bodyOf(w, comments(w)[1])
+    const first = post.split('\n')[0]
+    expect(first).toBe(`Decision · ${long.slice(0, 119)}…`)
+    expect(post).toContain(`${long}\n\nBecause`)
+  })
+
+  test('a feature filed earlier whose paths were widened: nothing under it is filed and the line says so', async ($, on) => {
+    const g = sim()
+    g.issues.set(50, { title: 'Alpha', state: 'OPEN' })
+    g.issues.set(51, { title: 'Beta', state: 'OPEN' })
+    const base = (paths: string[]) => ({
+      version: 2,
+      items: [{ type: 'epic', key: 'alpha', title: 'Alpha', issue: 50, children: [{ type: 'feature', key: 'beta', title: 'Beta', issue: 51, paths, children: [{ type: 'task', title: 'Gamma', paths: ['src/a.ts'] }] }] }],
+    })
+    const ok = approve(base(['src/**']), ['alpha', 'beta'])
+    ok.plan.items[0].approved.entry = 'https://github.com/o/r/issues/50#issuecomment-1'
+    ok.plan.items[0].children[0].approved.entry = 'https://github.com/o/r/issues/51#issuecomment-2'
+    ok.plan.items[0].children[0].paths = ['src/**', 'lib/**']
+    const w = setup(on, g.run, ok.plan, 'p.json', ok.store)
+    await $.session.start(sessionStart)
+    const out = text(await importTool($, { file: rel, confirm: true }))
+    expect(creates(w)).toHaveLength(0)
+    expect(comments(w)).toHaveLength(0)
+    expect(out).toContain('"Beta" changed since approval: record a Scope change entry on #51 and ask the owner to approve it again')
+    expect(out).not.toContain('already filed #51')
+    expect(out.split('\n').at(-1)).toBe('tree import: done; filed 0, already filed 1, waiting for approval 1')
+  })
+
+  test('a reused approved epic whose issue already holds the approval: no comment is posted and its url is written back', async ($, on) => {
+    const g = sim()
+    g.issues.set(50, { title: 'Alpha', state: 'OPEN' })
+    const plan = v2()
+    ;(plan.items[0] as any).issue = 50
+    const sum = sumOf(plan, 'alpha')
+    const ok = approve(plan, ['alpha'])
+    const url = 'https://github.com/o/r/issues/50#issuecomment-77'
+    g.comments.set(50, [{ body: `Decision · approved by the owner on 2026-12-09\n\nApproval: ${sum}`, createdAt: '2026-12-09T00:00:00Z', url, authorAssociation: 'OWNER', isMinimized: false }])
+    const w = setup(on, g.run, ok.plan, 'p.json', ok.store)
+    await $.session.start(sessionStart)
+    await importTool($, { file: rel, confirm: true })
+    expect(comments(w)).toHaveLength(0)
+    expect(saved(w).items[0].approved.entry).toBe(url)
+  })
+
+  test('a reused approved epic with an older approval of another sum posts a scope change approval', async ($, on) => {
+    const g = sim()
+    g.issues.set(50, { title: 'Alpha', state: 'OPEN' })
+    const plan = v2()
+    ;(plan.items[0] as any).issue = 50
+    const ok = approve(plan, ['alpha'])
+    g.comments.set(50, [
+      { body: 'Decision · approved by the owner on 2026-12-01\n\nApproval: 000000000000', createdAt: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/50#issuecomment-70', authorAssociation: 'OWNER', isMinimized: false },
+      { body: 'Scope change · more paths', createdAt: '2026-12-02T00:00:00Z', url: 'https://github.com/o/r/issues/50#issuecomment-71', authorAssociation: 'OWNER', isMinimized: false },
+    ])
+    const w = setup(on, g.run, ok.plan, 'p.json', ok.store)
+    await $.session.start(sessionStart)
+    await importTool($, { file: rel, confirm: true })
+    const [c] = comments(w)
+    const body = bodyOf(w, c)
+    expect(body.split('\n')[0]).toBe('Decision · scope change approved by the owner on 2026-12-10')
+    expect(body).toContain('Answers: https://github.com/o/r/issues/50#issuecomment-71')
+  })
+
+  test('a story under an approved epic is filed and a feature that is not approved is held with what is under it', async ($, on) => {
+    const plan = { version: 2, items: [{ type: 'epic', key: 'alpha', title: 'Alpha', children: [
+      { type: 'story', title: 'Story', acceptance: acc, children: [{ type: 'task', title: 'T1', paths: ['a.ts'] }] },
+      { type: 'feature', key: 'beta', title: 'Beta', paths: ['b/**'], children: [{ type: 'task', title: 'T2', paths: ['b/a.ts'] }] },
+    ] }] }
+    const ok = approve(plan, ['alpha'])
+    const w = setup(on, sim().run, ok.plan, 'p.json', ok.store)
+    await $.session.start(sessionStart)
+    const out = text(await importTool($, { file: rel, confirm: true }))
+    expect(creates(w).map((a: string[]) => a[a.indexOf('--title') + 1])).toEqual(['Alpha', 'Story', 'T1'])
+    expect(out).toContain('not filed: "Beta" waits for approval')
+    expect(out.split('\n').at(-1)).toBe('tree import: done; filed 3, already filed 0, waiting for approval 2')
+  })
+
+  test('a refused approval post stops the run with the reason and files nothing under the item', async ($, on) => {
+    const g = sim()
+    const run = async (argv: string[]) => (argv[0] === 'gh' && argv[2] === 'comment' ? { exitCode: 1, stdout: '', stderr: 'no access' } : g.run(argv))
+    ;(run as any).bag = g.run.bag
+    const ok = approve(v2(), ['alpha'])
+    const w = setup(on, run, ok.plan, 'p.json', ok.store)
+    await $.session.start(sessionStart)
+    const out = text(await importTool($, { file: rel, confirm: true }))
+    expect(creates(w)).toHaveLength(1)
+    expect(out.split('\n').at(-1)).toBe('tree import: the approval entry was not posted on #50: gh said: no access')
+    expect(saved(w).items[0].issue).toBe(50)
+    expect(saved(w).items[0].approved.entry).toBeUndefined()
   })
 })

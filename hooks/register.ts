@@ -19,7 +19,7 @@ import { addDrive, callKind, driveCall, driveLines, driveOutput, driveSpeaks, dr
 import { askedField, askSpawn, reportAskText, reportEndFollowed, REPORT_ASKED_NOTE } from './lib/reportask'
 import { earlyOn } from './lib/early'
 import { planCheckLines, planProblems } from './lib/plancheck'
-import { approvalKey, approvalOf, approvalSum, filedIn, ownerRefusal, planApprovals, planHold, planLines, planList, planSlug, planStart, planState, type ApprovalRecord, type PlanHold, type PlanState } from './lib/planstate'
+import { approvalGates, approvalKey, approvalOf, approvalSum, filedIn, ownerRefusal, planApprovals, planHold, planLines, planList, planSlug, planStart, planState, type ApprovalRecord, type PlanHold, type PlanState } from './lib/planstate'
 import { parseSetupArgs, repoRules, rulesOfText, type Rules } from './lib/rules'
 import { endedNote, endedOf, interruptCapNext, interruptedText, interruptKey, interruptQuiet, INTERRUPT_NEXT, INTERRUPT_REASON } from './lib/turnend'
 import { extractPause, heldByBackground, heldByOwnRun, isBackgroundStart, pauseCapFor, pauseCapLine, pauseRow, SAID_WAIT_REASON, saysWaiting, textKey, waitStep, waitText, WAIT_STALL_DEFAULT_MIN, type Pause, type WaitState } from './lib/waitstate'
@@ -233,7 +233,7 @@ import { clearFocus, focusCounts, focusLine, focusTitle, noFocusLine, otherFocus
 import { actionLine, askedOn, findItem, parseWorkIssues, updatedText, workAction, workActivity, workBoard, workModel, workRows, workText, WORK_LIST_LIMIT, WORK_TTL_MS, type WorkAsked, type WorkCard, type BoardCol, type WorkIssue, type WorkModel, type WorkState } from './lib/work'
 import { workTree, type WorkHandlers, type WorkView } from './lib/workpane'
 import { cardsComment, childrenComment, doneComment, epicLines, epicsOf, isReopened, landedFor, partialOf, mergedCards, parseReconcileArgs, reconcileAllText, reconcileOf, reconcileText, type ReconSub, type Reconciled } from './lib/reconcile'
-import { TREE_IMPORT_TOOL, countsLine, parseTreeImportArgs, parseTreeImportTool, parseTreePlan, flatten, planFileOf, rateLimited, setApprovedAt, setIssueAt, TREE_BATCH_DEFAULT, treeCounts, treeLines, type TreeNode } from './lib/landtree'
+import { TREE_IMPORT_TOOL, countsLine, parseTreeImportArgs, parseTreeImportTool, parseTreePlan, flatten, planFileOf, rateLimited, setApprovedAt, setApprovedEntryAt, setIssueAt, setListEntryAt, TREE_BATCH_DEFAULT, treeCounts, treeLines, type TreeNode } from './lib/landtree'
 import { doneBeforeFiling, withClosedLine, doneTasks, freeName, issueLineOf, issueUrlOf, planKey, subIssuesOf, withoutIssueLine, LAND_TOOL, landedBody, openCards, parentHint, parseLandArgs, parseLandTool, parseProject, type LandArgs, type LandCard } from './lib/land'
 import { suggest as suggestPair, suggestionLine, wouldApplyOf } from './lib/adaptive'
 import { planWaits, planParent, addChildAt, type PlanWait, type PlanParent } from './lib/planorder'
@@ -5660,37 +5660,49 @@ async function entryRecord($: Host, root: string, ownerRepo: string, n: number, 
     }
     if (w.kind === 'update') decisions = got.read.decisionsSinceUpdate.map(e => ({ title: e.title, url: e.url }))
   }
+  const r = await entryPost($, root, ownerRepo, n, vis, { kind: w.kind, title: w.title, ...(answersUrl !== undefined ? { answersUrl } : {}), ...(w.blocks === true ? { blocks: true } : {}), ...(w.url !== undefined ? { url: w.url } : {}), ...(w.body !== undefined ? { body: w.body } : {}), ...(decisions !== undefined ? { decisions } : {}), dryRun: w.dryRun })
+  if ('refused' in r) return `refused: ${r.refused}`
+  if ('text' in r) return r.text
+  return [`recorded on #${n}: ${r.posted.split('\n')[0]}`, ...(r.url !== undefined ? [r.url] : [])].join('\n')
+}
+
+/**
+ * MOD-640: the posting steps of an entry, for the entry tool and tree import: the redaction for a post to the repo itself, the surviving-word test on a repo that
+ * is not private, the kept design and discovery, the body file under .delegation/status, the one gh issue comment and its url. The caller has made the input checks and the
+ * posting rule. `tag` is added to the body file's name. A `text` answer is the entry tool's words for a dry run or a failure; `gh` is gh's own words for the failure.
+ */
+async function entryPost($: Host, root: string, ownerRepo: string, n: number, vis: PostVisibility, w: Parameters<typeof entryText>[0] & { dryRun?: boolean }, tag = ''): Promise<{ refused: string } | { text: string; gh?: string } | { posted: string; url?: string }> {
   const stamp = new Date(await now($)).toISOString().replace(/[^0-9TZ]/g, '-')
   const keptFile = `.delegation/entries/${n}/${stamp}-${w.kind}.md`
-  const full = entryText({ kind: w.kind, title: w.title, ...(answersUrl !== undefined ? { answersUrl } : {}), ...(w.blocks === true ? { blocks: true } : {}), ...(w.url !== undefined ? { url: w.url } : {}), ...(w.body !== undefined ? { body: w.body } : {}), ...(decisions !== undefined ? { decisions } : {}) })
+  const full = entryText(w)
   const kept = vis !== 'private' && KEPT_KINDS.includes(w.kind)
-  const raw = kept ? keptText({ kind: w.kind, title: w.title, ...(answersUrl !== undefined ? { answersUrl } : {}), file: keptFile }) : full
+  const raw = kept ? keptText({ kind: w.kind, title: w.title, ...(w.answersUrl !== undefined ? { answersUrl: w.answersUrl } : {}), file: keptFile }) : full
   const posted = redact(raw, await redactRules($, true))
   if (vis !== 'private') {
     const left = survivingWord(posted, cfg.redact)
-    if (left !== undefined) return `refused: "${left}" from the redact list survives in the entry; nothing posted`
+    if (left !== undefined) return { refused: `"${left}" from the redact list survives in the entry; nothing posted` }
   }
-  if (w.dryRun) return [`dry run: nothing posted to #${n}`, posted, ...(kept ? [`the body would be kept in a local file under .delegation/entries/${n}/`] : [])].join('\n')
+  if (w.dryRun) return { text: [`dry run: nothing posted to #${n}`, posted, ...(kept ? [`the body would be kept in a local file under .delegation/entries/${n}/`] : [])].join('\n') }
   if (kept) {
     try {
       await $.fs.write(`${root}/${keptFile}`, `${full}\n`)
     } catch (err) {
-      return `entry: the local file was not written: ${String(err)}`
+      return { text: `entry: the local file was not written: ${String(err)}` }
     }
   }
-  const file = `${root}/.delegation/status/entry-${n}-${stamp}.md`
+  const file = `${root}/.delegation/status/entry-${n}-${stamp}${tag}.md`
   try {
     await $.fs.write(file, `${posted}\n`)
   } catch (err) {
-    return `entry: the comment body was not written: ${String(err)}`
+    return { text: `entry: the comment body was not written: ${String(err)}` }
   }
   landRepo = ownerRepo
   sessionRoot = root
   const r = await run($, ['gh', 'issue', 'comment', String(n), '--repo', ownerRepo, '--body-file', file], { cwd: root, timeoutMs: 30000 })
-  if (!r.ok) return `entry: gh did not run: ${r.why.trim().slice(0, 400)}`
-  if (r.exitCode !== 0) return `entry: gh issue comment failed: ${(r.stderr || r.stdout).trim().slice(0, 400)}`
+  if (!r.ok) return { text: `entry: gh did not run: ${r.why.trim().slice(0, 400)}`, gh: `gh said: ${r.why.trim().slice(0, 400)}` }
+  if (r.exitCode !== 0) return { text: `entry: gh issue comment failed: ${(r.stderr || r.stdout).trim().slice(0, 400)}`, gh: `gh said: ${(r.stderr || r.stdout).trim().slice(0, 400) || '(nothing on stderr)'}` }
   const url = r.stdout.split('\n').map(l => l.trim()).filter(l => l.startsWith('https://')).pop()
-  return [`recorded on #${n}: ${posted.split('\n')[0]}`, ...(url !== undefined ? [url] : [])].join('\n')
+  return { posted, ...(url !== undefined ? { url } : {}) }
 }
 
 /** MOD-634 (#978): the facts for an Update entry on epic `n`. Reads only: the issue list the focus read uses, the cards, the ledger and the live workers. Posts nothing. */
@@ -6245,6 +6257,13 @@ async function treeImportWith($: Host, a: ReturnType<typeof parseTreeImportArgs>
     preview.push(...planCheckLines(plan, problems, setting))
     if (setting === 'strict') planFails = problems.length
   }
+  // MOD-640: a version 2 file files an epic or feature only when approved, and work only under an approved feature or epic
+  const records = plan.version === 2 ? await approvalRecordsOf($, path, src) : undefined
+  const apOf = (n: TreeNode): ReturnType<typeof approvalOf> => approvalOf(n, records?.(n))
+  const gate = plan.version === 2 ? approvalGates(parsedPlan.plan.items, apOf) : undefined
+  const shown = new Map(flatten(plan.items).map(n => [n.at, n]))
+  const gateLine = (n: TreeNode, g: string | undefined): string | undefined => (g === 'wait' ? `not filed: "${n.title}" waits for approval` : g === 'changed' ? `"${n.title}" changed since approval: record a Scope change entry on #${n.issue} and ask the owner to approve it again` : undefined)
+  if (gate && (a.dryRun || !a.confirm)) for (const n of flatten(plan.items)) preview.push(...[gateLine(n, gate.gates.get(n.at))].filter((l): l is string => l !== undefined))
   if (a.dryRun || !a.confirm) return [...preview, a.dryRun ? 'nothing filed: dry run' : 'nothing filed: call tree_import again with confirm: true once the person says yes', ...(blocked ? [`would be refused: ${blocked}`] : [])].join('\n')
   if (planFails > 0) return [...preview, `tree import: refused: the plan fails its check (${planFails} problem${planFails === 1 ? '' : 's'}); nothing filed`].join('\n')
   if (!ownerRepo) return [...preview, `origin is not a GitHub remote (${(origin ?? '').trim() || 'no url'}); nothing can be filed`].join('\n')
@@ -6274,7 +6293,39 @@ async function treeImportWith($: Host, a: ReturnType<typeof parseTreeImportArgs>
   let created = 0
   let reused = 0
   let stop: string | undefined
+  // MOD-640: whether anything was written to GitHub in this run; the visibility is read once, before the first post
+  let wrote = false
+  let postSeq = 0
+  let visRead: PostVisibility | undefined
+  const issueOf = new Map<string, number>()
+  const original = new Map(flatten(parsedPlan.plan.items).map(n => [n.at, n]))
+  const save = async (): Promise<unknown> => {
+    try {
+      await $.fs.write(path, `${JSON.stringify(raw, null, 2)}\n`)
+      return undefined
+    } catch (err) {
+      return err
+    }
+  }
+  /** One entry on issue `num`: its url, or a stop line (`refused` is the surviving-word test, which a caller may go past). */
+  const postEntry = async (num: number, w: Parameters<typeof entryText>[0]): Promise<{ url: string; first: string } | { stop: string; refused?: boolean }> => {
+    if (wrote) await pauseOffBudget($, 1000)
+    visRead ??= await repoVisibility($, root, ownerRepo)
+    const r = await entryPost($, root, ownerRepo, num, visRead, w, `-${++postSeq}`)
+    if ('refused' in r) return { stop: r.refused, refused: true }
+    if ('text' in r) return { stop: r.gh ?? r.text }
+    wrote = true
+    if (r.url === undefined) return { stop: `tree import: an entry was posted on #${num} but gh printed no url; nothing more is filed` }
+    return { url: r.url, first: r.posted.split('\n')[0] as string }
+  }
   const visit = async (n: TreeNode, parentNum: number): Promise<{ closed: boolean } | undefined> => {
+    const g = gate?.gates.get(n.at)
+    if (g === 'wait' || g === 'changed') {
+      const l = gateLine(n, g)
+      if (l !== undefined) lines.push(l)
+      if (g === 'changed') issueOf.set(n.at, n.issue as number)
+      return { closed: false }
+    }
     let num = 0
     let wasClosed = false
     let isReused = false
@@ -6325,6 +6376,7 @@ async function treeImportWith($: Host, a: ReturnType<typeof parseTreeImportArgs>
         return undefined
       }
       created++
+      wrote = true
       num = r.issue.number
       lines.push(`filed #${num} ${r.issue.url} ${n.title}`)
       issues.push({ ...r.issue, title: n.title })
@@ -6335,6 +6387,48 @@ async function treeImportWith($: Host, a: ReturnType<typeof parseTreeImportArgs>
         stop = `tree import: #${num} filed but ${path} not updated: ${String(err)}; add "issue": ${num} to ${n.at} before running again`
         return undefined
       }
+    }
+    issueOf.set(n.at, num)
+    const o = original.get(n.at)
+    if (gate && o !== undefined && (o.type === 'epic' || o.type === 'feature') && o.approved !== undefined && o.approved.entry === undefined && apOf(o) === 'approved') {
+      const a = o.approved
+      const lines0 = [`Approval: ${a.sum}`, ...(n.outcome !== undefined ? [`Outcome: ${n.outcome}`] : []), ...(n.acceptance !== undefined && n.acceptance.length > 0 ? ['Acceptance:', ...n.acceptance.map(x => `- ${x.line} [check: ${x.check}]`)] : [])]
+      let title = `approved by the owner on ${a.on}`
+      let answersUrl: string | undefined
+      let url: string | undefined
+      let first = ''
+      const fail = (why: string): undefined => {
+        stop = `tree import: the approval entry was not posted on #${num}: ${why}`
+        return undefined
+      }
+      if (isReused) {
+        const got = await entryRead($, root, ownerRepo, num, 60000)
+        if ('fail' in got) return fail(got.fail)
+        if (got.read === undefined) return fail("entry: gh's answer has no comments list")
+        const earlier = got.read.entries.filter(e => e.kind === 'decision' && /^(scope change )?approved by the owner/.test(e.title.toLowerCase()))
+        const same = earlier.find(e => e.approval === a.sum)
+        if (same !== undefined) url = same.url
+        else if (earlier.length > 0) {
+          title = `scope change approved by the owner on ${a.on}`
+          answersUrl = [...got.read.entries].reverse().find(e => e.kind === 'scope-change' && e.open)?.url
+        }
+      }
+      if (url === undefined) {
+        const r = await postEntry(num, { kind: 'decision', title, ...(answersUrl !== undefined ? { answersUrl } : {}), body: lines0.join('\n') })
+        if ('stop' in r) {
+          stop = r.stop.startsWith('tree import:') ? r.stop : `tree import: the approval entry was not posted on #${num}: ${r.stop}`
+          return undefined
+        }
+        url = r.url
+        first = r.first
+      }
+      setApprovedEntryAt(raw, n.idx, url)
+      const err = await save()
+      if (err !== undefined) {
+        stop = `tree import: the approval of #${num} was posted at ${url} but ${path} was not updated: ${String(err)}; add "entry": "${url}" to ${n.at}.approved before running again`
+        return undefined
+      }
+      if (first !== '') lines.push(`posted on #${num}: ${first}`)
     }
     let childrenClosed = true
     for (const c of n.children) {
@@ -6347,6 +6441,7 @@ async function treeImportWith($: Host, a: ReturnType<typeof parseTreeImportArgs>
       if (wasClosed) closed = true
       else if (childrenClosed) {
         const line = await closeFiled($, root, ownerRepo, num, n.close, file)
+        wrote = true
         closed = line.startsWith('closed')
         if (!closed) lines.push(line)
       } else lines.push(`#${num} left open: not every child is closed`)
@@ -6354,13 +6449,58 @@ async function treeImportWith($: Host, a: ReturnType<typeof parseTreeImportArgs>
     return { closed }
   }
   for (const top of plan.items) if (!(await visit(top, plan.parent ?? 0))) break
+  // MOD-640: a version 2 file's decisions and open questions go on its top epic, in a run that reaches the end
+  if (gate && stop === undefined) {
+    const decisions = (plan.decisions ?? []).map((d, i) => ({ d, i })).filter(x => x.d.entry === undefined)
+    const questions = (plan.openQuestions ?? []).map((q, i) => ({ q, i })).filter(x => x.q.entry === undefined)
+    if (decisions.length + questions.length > 0) {
+      const top = plan.items.find(n => n.type === 'epic')
+      const target = top !== undefined ? issueOf.get(top.at) : plan.parent
+      if (top === undefined && plan.parent === undefined) lines.push('decisions and questions not posted: the plan has no top epic')
+      else if (target === undefined) lines.push('decisions and questions not posted: the top epic is not filed')
+      else {
+        const cut = (t: string): { title: string; whole: boolean } => {
+          const one = t.replace(/\s+/g, ' ').trim()
+          return one.length <= 120 && one === t ? { title: one, whole: false } : { title: one.length <= 120 ? one : `${one.slice(0, 119)}…`, whole: true }
+        }
+        const items: { list: 'decisions' | 'open_questions'; i: number; label: string; w: Parameters<typeof entryText>[0] }[] = [
+          ...decisions.map(({ d, i }) => {
+            const t = cut(d.text)
+            return { list: 'decisions' as const, i, label: 'decision', w: { kind: 'decision' as const, title: t.title, body: t.whole ? `${d.text}\n\n${d.why}` : d.why } }
+          }),
+          ...questions.map(({ q, i }) => {
+            const t = cut(q.text)
+            return { list: 'open_questions' as const, i, label: 'question', w: { kind: 'question' as const, title: t.title, ...(q.blocks ? { blocks: true } : {}), ...(t.whole ? { body: q.text } : {}) } }
+          }),
+        ]
+        for (const it of items) {
+          const r = await postEntry(target, it.w)
+          if ('stop' in r) {
+            if (r.refused === true) {
+              lines.push(`${it.label} ${it.i + 1} not posted: ${r.stop}`)
+              continue
+            }
+            stop = r.stop.startsWith('tree import:') ? r.stop : `tree import: the ${it.label} ${it.i + 1} entry was not posted on #${target}: ${r.stop}`
+            break
+          }
+          setListEntryAt(raw, it.list, it.i, r.url)
+          const err = await save()
+          if (err !== undefined) {
+            stop = `tree import: the ${it.label} ${it.i + 1} was posted at ${r.url} but ${path} was not updated: ${String(err)}; add "entry": "${r.url}" to ${it.list}[${it.i}] before running again`
+            break
+          }
+          lines.push(`posted on #${target}: ${r.first}`)
+        }
+      }
+    }
+  }
   const projectLines: string[] = []
   for (const i of issues) for (const l of await addToProject($, root, i.url)) projectLines.push(l.startsWith('added') ? l : `${i.title}: ${l}`)
   const failures = projectLines.filter(l => !l.startsWith('added'))
   const project = [...(projectLines.length > 0 && failures.length === 0 ? [projectLines[0] as string] : []), ...failures]
   if (stop === 'batch') return [...preview, ...lines, ...project, `filed ${created} of ${totalNew}; run again to continue`].join('\n')
   if (stop !== undefined) return [...preview, ...lines, ...project, ...(stop === 'failed' ? [] : [stop])].join('\n')
-  return [...preview, ...lines, ...project, `tree import: done; filed ${created}, already filed ${reused}`].join('\n')
+  return [...preview, ...lines, ...project, `tree import: done; filed ${created}, already filed ${reused}${gate !== undefined && gate.waiting > 0 ? `, waiting for approval ${gate.waiting}` : ''}`].join('\n')
 }
 
 async function redactRules($: Host, forIssue = false): Promise<RedactRules> {

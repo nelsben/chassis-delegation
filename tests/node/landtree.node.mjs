@@ -275,3 +275,47 @@ describe('MOD-630: approved', () => {
     expect(raw.items[0].children[0].approved).toEqual({ on: '2026-12-10', sum: 'abcdef012345' })
   })
 })
+
+describe('MOD-640: entry urls in the plan file', () => {
+  const URL = 'https://github.com/o/r/issues/5#issuecomment-901'
+  const epic = approved => ({ version: 2, items: [{ type: 'epic', key: 'e', title: 'E', approved, children: [{ type: 'task', title: 'T', paths: ['a'] }] }] })
+  test('approved with an entry parses and keeps it', async () => {
+    const { parseTreePlan } = await lib()
+    const r = parseTreePlan(file(epic({ on: '2026-12-10', sum: 'abcdef012345', entry: URL })))
+    expect(r.plan.items[0].approved).toEqual({ on: '2026-12-10', sum: 'abcdef012345', entry: URL })
+  })
+  test('a bad entry gives the approved error', async () => {
+    const { parseTreePlan } = await lib()
+    const msg = 'items[0]: "approved" must be { "on": "YYYY-MM-DD", "sum": "<12 hex>" }'
+    expect(parseTreePlan(file(epic({ on: '2026-12-10', sum: 'abcdef012345', entry: 'http://x' }))).errors).toEqual([msg])
+    expect(parseTreePlan(file(epic({ on: '2026-12-10', sum: 'abcdef012345', entry: 4 }))).errors).toEqual([msg])
+  })
+  test('decisions and open_questions with an entry parse and keep it', async () => {
+    const { parseTreePlan } = await lib()
+    const r = parseTreePlan(file({ version: 2, items: [task('T')], decisions: [{ text: 'a', why: 'b', entry: URL }, { text: 'c', why: 'd' }], open_questions: [{ text: 'q', blocks: true, entry: URL }] }))
+    expect(r.plan.decisions).toEqual([{ text: 'a', why: 'b', entry: URL }, { text: 'c', why: 'd' }])
+    expect(r.plan.openQuestions).toEqual([{ text: 'q', blocks: true, entry: URL }])
+  })
+  test('a bad entry on a decision or a question gives the existing list errors', async () => {
+    const { parseTreePlan } = await lib()
+    expect(parseTreePlan(file({ version: 2, items: [task('T')], decisions: [{ text: 'a', why: 'b', entry: 'nope' }] })).errors).toEqual(['decisions must be a list of { "text", "why" }, both text and not empty'])
+    expect(parseTreePlan(file({ version: 2, items: [task('T')], open_questions: [{ text: 'a', blocks: true, entry: 3 }] })).errors).toEqual(['open_questions must be a list of { "text", "blocks" }, text not empty and blocks true or false'])
+  })
+  test('setApprovedEntryAt puts entry on the approved of a nested item', async () => {
+    const { setApprovedEntryAt } = await lib()
+    const raw = epic({ on: '2026-12-10', sum: 'abcdef012345' })
+    expect(setApprovedEntryAt(raw, [0], URL)).toBe(true)
+    expect(raw.items[0].approved).toEqual({ on: '2026-12-10', sum: 'abcdef012345', entry: URL })
+    expect(setApprovedEntryAt(raw, [0, 0], URL)).toBe(false)
+    expect(setApprovedEntryAt({ items: [{ type: 'epic' }] }, [0], URL)).toBe(false)
+  })
+  test('setListEntryAt puts entry on decisions[i] or open_questions[i]', async () => {
+    const { setListEntryAt } = await lib()
+    const raw = { decisions: [{ text: 'a', why: 'b' }], open_questions: [{ text: 'q', blocks: false }] }
+    expect(setListEntryAt(raw, 'decisions', 0, URL)).toBe(true)
+    expect(setListEntryAt(raw, 'open_questions', 0, URL)).toBe(true)
+    expect(setListEntryAt(raw, 'decisions', 1, URL)).toBe(false)
+    expect(raw.decisions[0].entry).toBe(URL)
+    expect(raw.open_questions[0].entry).toBe(URL)
+  })
+})

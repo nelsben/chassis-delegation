@@ -234,3 +234,60 @@ describe('MOD-630: planState with approvals, planList lines', () => {
     ])
   })
 })
+
+describe('MOD-640: approvalGates', () => {
+  const tree = items => {
+    return import('../../hooks/lib/landtree.ts').then(m => {
+      const r = m.parseTreePlan(JSON.stringify({ version: 2, items }))
+      if (!('plan' in r)) throw new Error(r.errors.join(';'))
+      return r.plan.items
+    })
+  }
+  const reading = (table) => n => table[n.key] ?? 'not approved'
+  const gates = async (items, table) => {
+    const { approvalGates } = await lib()
+    const g = approvalGates(await tree(items), reading(table))
+    return { map: Object.fromEntries(g.gates), waiting: g.waiting }
+  }
+  const task = (title, extra = {}) => ({ type: 'task', title, paths: ['a.ts'], ...extra })
+
+  test('an approved epic with a task under it files both', async () => {
+    const g = await gates([{ type: 'epic', key: 'e', title: 'E', children: [task('T')] }], { e: 'approved' })
+    expect(g.map).toEqual({ 'items[0]': 'file', 'items[0].children[0]': 'file' })
+    expect(g.waiting).toBe(0)
+  })
+  test('an epic that is not approved waits and its children are not listed', async () => {
+    const g = await gates([{ type: 'epic', key: 'e', title: 'E', children: [task('T'), task('U')] }], {})
+    expect(g.map).toEqual({ 'items[0]': 'wait' })
+    expect(g.waiting).toBe(3)
+  })
+  test('approval not recorded here waits', async () => {
+    const g = await gates([{ type: 'epic', key: 'e', title: 'E', children: [task('T')] }], { e: 'approval not recorded here' })
+    expect(g.map).toEqual({ 'items[0]': 'wait' })
+  })
+  test('an approved epic with an unapproved feature files the epic and a story directly under it, and holds the feature', async () => {
+    const g = await gates([{ type: 'epic', key: 'e', title: 'E', children: [
+      { type: 'story', title: 'S', children: [task('T1')] },
+      { type: 'feature', key: 'f', title: 'F', children: [task('T2')] },
+    ] }], { e: 'approved' })
+    expect(g.map).toEqual({ 'items[0]': 'file', 'items[0].children[0]': 'file', 'items[0].children[0].children[0]': 'file', 'items[0].children[1]': 'wait' })
+    expect(g.waiting).toBe(2)
+  })
+  test('a filed epic that changed since approval reads changed, and nothing under it is listed', async () => {
+    const g = await gates([{ type: 'epic', key: 'e', title: 'E', issue: 5, children: [task('T', { issue: 6 }), task('U')] }], { e: 'changed since approval' })
+    expect(g.map).toEqual({ 'items[0]': 'changed' })
+    expect(g.waiting).toBe(2)
+  })
+  test('an epic that is not filed and changed since approval waits', async () => {
+    const g = await gates([{ type: 'epic', key: 'e', title: 'E', children: [task('T')] }], { e: 'changed since approval' })
+    expect(g.map).toEqual({ 'items[0]': 'wait' })
+  })
+  test('a task with no epic or feature above it is filed', async () => {
+    const g = await gates([task('T')], {})
+    expect(g.map).toEqual({ 'items[0]': 'file' })
+  })
+  test('an already filed epic that is not approved is reused and its unfiled children wait', async () => {
+    const g = await gates([{ type: 'epic', key: 'e', title: 'E', issue: 5, children: [task('T')] }], {})
+    expect(g.map).toEqual({ 'items[0]': 'file', 'items[0].children[0]': 'wait' })
+  })
+})
