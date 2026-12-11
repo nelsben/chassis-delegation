@@ -65,6 +65,19 @@ The rest of the design is yours. `hooks/lib/verifydispatch.ts`, `hooks/lib/final
 - A new node test, `tests/node/reconcilerun.node.mjs`, imports the lib file and calls the moved code with a stand-in for `$` and a stand-in deps object; it covers at least the not-a-GitHub-remote answer and one path that calls the setter.
 - The four gates pass: validate, node, typecheck, test.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-642/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 5 s · verify pass reused at merge
+- Gate node: pass · 3144 pass, 0 fail, 1689 skipped (engine tests: claude plugin test runs them) · 13 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 3 s · verify pass reused at merge
+- Gate test: pass · 2805 pass, 0 fail, Ran 2805 tests across 158 files. [167.14s] · 2.8 min · verify pass reused at merge
+- Test files changed: 1 (tests/node/reconcilerun.node.mjs); tests added: 5
+- Worker ran:
+  - the node suite before any source change -> 5 fail, all new tests, because `reconcilerun.ts` did not exist (`.delegation/MOD-642/red-1.txt`)
+  - `claude plugin validate .` right after the lib file compiled -> passed
+
 ## Review
 
 Brain review (Opus 5.5): read the register.ts diff: the wrapper keeps reconcileWith's signature and calls reconcileWithIn($, reconcileDeps($), a); reconcileDeps beside postDeps binds run, loadRepoConfig, postBlocked, pauseOffBudget, indexedCards, ledgerAt, setLandRoot (the two assignments only) and cfg as a getter. The reviewer diffed the moved body against the base: only d. substitutions. register.ts 702,353 bytes (-12,950). Reviewer 19 confirmed, 1 misreported (count of named node tests; none edited), 1 unverifiable. Hygiene scan clean.
