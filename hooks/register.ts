@@ -155,6 +155,7 @@ import {
 import { notFoundLine, expandHome } from './lib/debriefdir'
 import { postCore as postCoreIn, type PostDeps } from './lib/postfindings'
 import { reconcileWith as reconcileWithIn, type ReconcileDeps } from './lib/reconcilerun'
+import { landWith as landWithIn, type LandDeps } from './lib/landrun'
 import { retireProbe as retireProbeIn, PATCH_ARGS, type RetireDeps } from './lib/retireprobe'
 import { ingestRefusal, noteFindings, noteFindingsName, notesPromptRow } from './lib/notes'
 import { clearedTurnMark, outcomeRow, raisedRow, reminderRid, reminderTurn, settle, waitFor, type OutcomeEvent, type WaitingRaise, type TurnMark } from './lib/reminders'
@@ -235,9 +236,9 @@ import { actionLine, askedOn, findItem, parseWorkIssues, updatedText, workAction
 import { workTree, type WorkHandlers, type WorkView } from './lib/workpane'
 import { partialOf, parseReconcileArgs } from './lib/reconcile'
 import { TREE_IMPORT_TOOL, countsLine, parseTreeImportArgs, parseTreeImportTool, parseTreePlan, flatten, planFileOf, rateLimited, setApprovedAt, setApprovedEntryAt, setIssueAt, setListEntryAt, TREE_BATCH_DEFAULT, treeCounts, treeLines, type TreeNode } from './lib/landtree'
-import { doneBeforeFiling, withClosedLine, doneTasks, freeName, issueLineOf, issueUrlOf, planKey, subIssuesOf, withoutIssueLine, LAND_TOOL, landedBody, openCards, parentHint, parseLandArgs, parseLandTool, parseProject, type LandArgs, type LandCard } from './lib/land'
+import { doneBeforeFiling, withClosedLine, doneTasks, freeName, issueUrlOf, planKey, LAND_TOOL, landedBody, parseLandArgs, parseLandTool, parseProject, type LandArgs } from './lib/land'
 import { suggest as suggestPair, suggestionLine, wouldApplyOf } from './lib/adaptive'
-import { planWaits, planParent, addChildAt, type PlanWait, type PlanParent } from './lib/planorder'
+import { planWaits, type PlanWait } from './lib/planorder'
 import { cachedState, rememberState, landedTail, matchPlanned, openCandidates, MATCH_POOL, type StateCache, plannedFromLanded, plannedFromPlan, suggestionLine as plannedLine, type Planned, issueLinkCheck } from './lib/issuematch'
 import { choiceLine, cleanReason, historyLine, pairHistory, reasonsCut, type ClassOf } from './lib/choice'
 import { classOfCardText } from './lib/classof'
@@ -358,7 +359,7 @@ import { isGateRun, newStepRecord, outsideTargets, seenOf, stepAfter, stepOf, ty
 import { BASE_REFS, briefContract, newestBase, briefWantsRed, isMalformedReport, porcelainPaths, STATUS_ARGS, verifyCardless, verifyNative, type RedEvidence } from './lib/verify-native'
 import { aliasLines, driftMessage, newAgentTypes, nextSighting, parseSighting } from './lib/watch'
 import { MOD_VERSION } from './lib/version'
-import { startedComment, statusFailure, statusFile, superseded, verdictComment } from './lib/status'
+import { startedComment, statusFailure, statusFile, verdictComment } from './lib/status'
 import {
   cardDiff,
   cardKeptLocalClause,
@@ -417,7 +418,6 @@ import {
   squashIn,
   readsMerged,
   remoteBlock,
-  shellWord,
   statusPaths,
   touchesVersion,
   twinIn,
@@ -5210,165 +5210,9 @@ async function indexedCards($: Host, dir: string): Promise<{ name: string; card:
   })
 }
 
+/** MOD-643: `/delegation land` and the land tool; the code is in hooks/lib/landrun.ts. */
 async function landWith($: Host, a: LandArgs | { error: string }): Promise<string> {
-  if ('error' in a) return a.error
-  await loadRepoConfig($)
-  const root = (await $.session.root()).replace(/\/+$/, '')
-  // MOD-633: inside an approved feature a story, task, bug or spike is filed without confirm; a path outside is refused
-  const inPlan = a.parent !== undefined ? await planParentOf($, root, a.parent, a.type, a.paths) : undefined
-  if (inPlan?.kind === 'refuse') return inPlan.line
-  const auto = inPlan?.kind === 'file' && a.dryRun !== true
-  const confirmed = a.confirm === true || auto
-  const cardDir = cardDirPath(root, cfg.cardDir)
-  const found: LandCard[] = []
-  try {
-    for (const { card: c } of await indexedCards($, cardDir)) found.push({ id: c.id, title: c.title, status: c.status, parent: c.fields.parent, scope: c.scope })
-  } catch {
-    // no card folder: no open cards
-  }
-  const open = openCards(found, doneTasks((await ledgerAt($, root)).rows))
-  // git is not on the allow list outside a merge, so the default branch comes from baseRef and origin from .git/config
-  const wantName = defaultBranchOf((cfg.baseRef ?? '').trim())
-  const def = wantName !== '' && !isSha(wantName) ? wantName : 'main'
-  const rules = await redactRules($, true)
-  // MOD-204: the title is redacted with the body's rules before the slug, the dry-run line and gh
-  const title = redact(a.title, rules)
-  // MOD-214: the evidence goes through the same rules before the preview line and the close comment
-  const closedEv = a.closed !== undefined ? redact(a.closed, rules) : undefined
-  const closedLine = closedEv !== undefined ? [`(filed closed: ${closedEv})`] : []
-  const body = redact(landedBody({ ...(a.note !== undefined ? { note: a.note } : {}), ...(a.supersedes !== undefined ? { supersedes: a.supersedes } : {}), paths: a.paths, cards: open.map(c => ({ id: c.id, title: c.title, scope: c.scope })), defaultBranch: def }), rules)
-  const folder = `${root}/.delegation/landed`
-  let taken = new Set<string>()
-  try {
-    taken = new Set((await $.fs.list(folder)).map(e => e.name))
-  } catch {
-    // the folder is not there yet
-  }
-  const slug = slugOf(title)
-  const origin = gitConfigValue((await readText($, `${root}/.git/config`)) ?? '', 'remote "origin"', 'url')
-  const ownerRepo = ownerRepoOf(origin ?? '')
-  landRepo = ownerRepo ?? ''
-  sessionRoot = root
-  const blocked = ownerRepo ? await postBlocked($, root, ownerRepo) : undefined
-  if (blocked && confirmed && !a.dryRun) return `refused: ${blocked}`
-  const wouldRefuse = blocked ? [`would be refused: ${blocked}`] : []
-  // MOD-207: the newest <slug>[-n].md whose body is this body (an issue: line aside) is this landing's file; a copy with no issue: line is reused, one with an issue: line is a resume
-  let name = ''
-  let alreadyFiled: { number: number; url: string; closed?: boolean } | undefined
-  let mayBeFiled: { number: number; url: string } | undefined
-  const filing = confirmed
-  if (!a.dryRun && ownerRepo) {
-    let same: { name: string; text: string } | undefined
-    for (let n = 1; ; n++) {
-      const cand = n === 1 ? `${slug}.md` : `${slug}-${n}.md`
-      if (!taken.has(cand) && !(await exists($, `${folder}/${cand}`))) break
-      const text = await readText($, `${folder}/${cand}`)
-      if (text !== undefined && withoutIssueLine(text) === body) same = { name: cand, text }
-    }
-    if (same) {
-      const prior = issueLineOf(same.text)
-      if (!prior) name = same.name
-      else if (!filing) {
-        name = same.name
-        mayBeFiled = prior
-      } else {
-        const view = await viewIssue($, root, ownerRepo, prior.number)
-        // MOD-214: a landing that is to be filed closed also reuses its issue once it is closed
-        if (view?.state === 'OPEN' || (closedEv !== undefined && view?.state === 'CLOSED')) {
-          name = same.name
-          alreadyFiled = { ...prior, closed: view.state === 'CLOSED' }
-        }
-      }
-    }
-  }
-  if (name === '') {
-    name = freeName(slug, taken)
-    while (await exists($, `${folder}/${name}`)) {
-      taken.add(name)
-      name = freeName(slug, taken)
-    }
-  }
-  const file = `${folder}/${name}`
-  if (!alreadyFiled && !mayBeFiled) {
-    try {
-      await $.fs.write(file, body)
-    } catch (err) {
-      return `land: ${file} not written: ${String(err)}`
-    }
-  }
-  if (alreadyFiled) {
-    // MOD-214: a retry closes the reused issue when it is still open and the call says closed; a closed one is left as is
-    const again = closedEv !== undefined && !alreadyFiled.closed ? [await closeFiled($, root, ownerRepo as string, alreadyFiled.number, closedEv, file)] : []
-    return [file, `already filed #${alreadyFiled.number} ${alreadyFiled.url}`, ...again].join('\n')
-  }
-  const hint = a.parent === undefined ? parentHint(a.paths, open, ownerRepo || undefined) : undefined
-  const ghLine = ownerRepo
-    ? `gh issue create --repo ${ownerRepo} --title ${shellWord(title)} --label type:${a.type}${a.parent !== undefined ? ` --parent ${a.parent}` : ''} --body-file ${shellWord(file)}`
-    : `origin is not a GitHub remote (${(origin ?? '').trim() || 'no url'}); no gh line to print`
-  const hintLine = hint ? [`parent hint: #${hint.parent} (from ${hint.card})`] : []
-  // MOD-200: the old issue is closed with a comment; the mod never edits it
-  const supersedeNote = (a.note ?? title).replace(/\s+/g, ' ').trim()
-  const closeArgv = (newNumber: string): string[] | undefined => (a.supersedes !== undefined && ownerRepo ? ['gh', 'issue', 'close', String(a.supersedes), '--repo', ownerRepo, '--comment', superseded(Number(newNumber), supersedeNote)] : undefined)
-  const supersedeLine = a.supersedes !== undefined && ownerRepo ? [`gh issue close ${a.supersedes} --repo ${ownerRepo} --comment ${shellWord(`superseded by #<new>: ${supersedeNote}`)}`] : []
-  if (a.dryRun || !ownerRepo) return [file, ghLine, ...closedLine, ...supersedeLine, ...hintLine, 'nothing was filed or dispatched', ...wouldRefuse].join('\n')
-  // MOD-205: land shows the issue and files only when asked again with confirm
-  if (!confirmed) return [file, `title: ${title}`, `type: ${a.type}`, `parent: ${a.parent ?? 'none'}`, ghLine, ...closedLine, ...supersedeLine, ...hintLine, ...(mayBeFiled ? [`may already be filed #${mayBeFiled.number} ${mayBeFiled.url} (checked on confirm)`] : []), 'nothing filed: call land again with confirm: true once the person says yes', ...wouldRefuse].join('\n')
-  const r = await fileOne($, { root, ownerRepo, file, body, title, type: a.type, ...(a.parent !== undefined ? { parent: a.parent } : {}) })
-  if ('failed' in r) return [file, `gh issue create failed; the line it tried: ${ghLine}`, `gh said: ${r.failed === '' ? '(nothing on stderr)' : r.failed}`, ...hintLine].join('\n')
-  const projectLines = await addToProject($, root, r.issue.url, a.noProject === true)
-  const closing = closeArgv(String(r.issue.number))
-  let supersedeLines: string[] = []
-  if (closing && a.supersedes !== undefined) {
-    const c = await run($, closing, { cwd: root, timeoutMs: 60000 })
-    supersedeLines =
-      c.ok && c.exitCode === 0
-        ? [`closed #${a.supersedes} as superseded by #${r.issue.number}`]
-        : [`gh issue close failed; the line it tried: ${closing.slice(0, 6).join(' ')} --comment ${shellWord(closing[7] as string)}`, `gh said: ${(c.ok ? c.stderr || c.stdout : c.why).trim().slice(0, 400) || '(nothing on stderr)'}`]
-  }
-  const doneLines = closedEv !== undefined ? [await closeFiled($, root, ownerRepo, r.issue.number, closedEv, file)] : []
-  const lines = [file, `filed #${r.issue.number} ${r.issue.url}`, ...projectLines, ...doneLines, ...supersedeLines, ...hintLine]
-  if (auto && inPlan?.kind === 'file') {
-    const added = await addToPlan($, root, inPlan, { type: a.type, title, paths: a.paths, issue: r.issue.number })
-    lines.splice(lines.length - 1, 0, `filed without confirm: inside the approved ${inPlan.owner.type} "${inPlan.owner.title}" (${inPlan.file})`, added)
-  }
-  return lines.join('\n')
-}
-
-/** MOD-633: planParent over the plan files of `<root>/.delegation/plans` (`.json` only, by name); a missing folder holds nothing. */
-async function planParentOf($: Host, root: string, parent: number, type: string, paths: readonly string[]): Promise<PlanParent | undefined> {
-  const dir = `${root}/.delegation/plans`
-  let entries: Awaited<ReturnType<Host['fs']['list']>>
-  try {
-    entries = await $.fs.list(dir)
-  } catch {
-    return undefined
-  }
-  const plans: { file: string; source: string }[] = []
-  const records = new Map<string, (n: TreeNode) => ApprovalRecord | undefined>()
-  for (const e of entries.filter(x => x.kind === 'file' && x.name.endsWith('.json')).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
-    const source = await readText($, `${dir}/${e.name}`)
-    if (source === undefined) continue
-    plans.push({ file: `.delegation/plans/${e.name}`, source })
-    records.set(`.delegation/plans/${e.name}`, await approvalRecordsOf($, `${dir}/${e.name}`, source))
-  }
-  return planParent(plans, parent, type, paths, (n, file) => approvalOf(n, records.get(file)?.(n)) === 'approved')
-}
-
-/** MOD-633: adds the filed item under its parent in the plan file, read again; nothing is added when the file already holds the issue. The line it returns is for the result. */
-async function addToPlan($: Host, root: string, at: Extract<PlanParent, { kind: 'file' }>, child: { type: string; title: string; paths: string[]; issue: number }): Promise<string> {
-  const abs = `${root}/${at.file}`
-  try {
-    const source = await readText($, abs)
-    if (source === undefined) return `plan ${at.file} not updated: the file could not be read`
-    if (!filedIn(source).includes(child.issue)) {
-      const raw: unknown = JSON.parse(source)
-      if (!addChildAt(raw, at.idx, child)) return `plan ${at.file} not updated: the parent is no longer at its place in the file`
-      await $.fs.write(abs, `${JSON.stringify(raw, null, 2)}\n`)
-    }
-    return `added to the plan ${at.file} under "${at.parent.title}"`
-  } catch (err) {
-    return `plan ${at.file} not updated: ${String(err)}`
-  }
+  return landWithIn($, landDeps($), a)
 }
 
 /** MOD-194: the tree tool and /delegation tree <n>: one gh issue view, printed as done / in flight / planned. Read-only; writes no file. */
@@ -5832,18 +5676,6 @@ async function fileOne($: Host, o: { root: string; ownerRepo: string; file: stri
     debug($, `land: issue number not written back to ${o.file}: ${String(err)}`)
   }
   return { issue }
-}
-
-/** MOD-207: the one allowlisted `gh issue view` read: the issue's state and its sub-issues; undefined when it cannot be read. */
-async function viewIssue($: Host, root: string, ownerRepo: string, n: number): Promise<{ state: string; subs: { number: number; state: string }[] } | undefined> {
-  const r = await run($, ['gh', 'issue', 'view', String(n), '--repo', ownerRepo, '--json', 'number,title,state,labels,body,subIssues'], { cwd: root, timeoutMs: 60000 })
-  if (!r.ok || r.exitCode !== 0) return undefined
-  try {
-    const json = JSON.parse(r.stdout) as { state?: unknown } | null
-    return { state: typeof json?.state === 'string' ? json.state.toUpperCase() : '', subs: subIssuesOf(json) }
-  } catch {
-    return undefined
-  }
 }
 
 /** MOD-314: the tree-import read of a recorded issue; carries gh's text when it cannot be read so a rate limit is recognised. */
@@ -7069,6 +6901,8 @@ const cardDeps = ($: Host): CardDeps => ({ run: (argv, init) => run($, argv, ini
 const postDeps = ($: Host): PostDeps => ({ run: (argv, init) => run($, argv, init), loadRepoConfig: () => loadRepoConfig($), redactRules: () => redactRules($), sessionIdOf: () => sessionIdOf($), recordDebrief: (sid, home) => recordDebrief($, sid, home), namesIn: (folder, ext) => namesIn($, folder, ext), harnessMine: (folder, names, sid, home) => harnessMine($, folder, names, sid, home), cfg: () => cfg })
 // MOD-642: the helpers the reconcile code in hooks/lib/reconcilerun.ts calls, bound to the engine interface
 const reconcileDeps = ($: Host): ReconcileDeps => ({ run: (argv, init) => run($, argv, init), loadRepoConfig: () => loadRepoConfig($), postBlocked: (root, ownerRepo) => postBlocked($, root, ownerRepo), pauseOffBudget: ms => pauseOffBudget($, ms), indexedCards: dir => indexedCards($, dir), ledgerAt: root => ledgerAt($, root), setLandRoot: (repo, root) => { landRepo = repo; sessionRoot = root }, cfg: () => cfg })
+// MOD-643: the helpers the land code in hooks/lib/landrun.ts calls, bound to the engine interface
+const landDeps = ($: Host): LandDeps => ({ run: (argv, init) => run($, argv, init), loadRepoConfig: () => loadRepoConfig($), postBlocked: (root, ownerRepo) => postBlocked($, root, ownerRepo), indexedCards: dir => indexedCards($, dir), ledgerAt: root => ledgerAt($, root), redactRules: forIssue => redactRules($, forIssue), approvalRecordsOf: (absFile, source) => approvalRecordsOf($, absFile, source), fileOne: o => fileOne($, o), closeFiled: (root, ownerRepo, n, evidence, file) => closeFiled($, root, ownerRepo, n, evidence, file), addToProject: (root, url, skip) => addToProject($, root, url, skip), setLandRoot: (repo, root) => { landRepo = repo; sessionRoot = root }, cfg: () => cfg })
 /** MOD-608: the helpers hooks/lib/retireprobe.ts calls, bound to this call's engine interface. */
 // MOD-609: the helpers hooks/lib/finalizereview.ts calls, bound to the engine interface for each call
 const finalizeDeps = ($: Host): FinalizeDeps => ({ sessionUsd: () => sessionUsd($), workerCost: (a, n) => workerCost($, a, n), loadAttempts: r => loadAttempts($, r), saveAttempts: (r, x) => saveAttempts($, r, x), spawnByAgent: a => spawnByAgent($, a), raiseAdvisorCue: (c, s) => raiseAdvisorCue($, c, s), owedUnlessRetired: (s, o) => owedUnlessRetired($, s, o), noteRecent: e => noteRecent($, e), noteFriction: e => noteFriction($, e), appendLedger: r => appendLedger($, r), setLastVerdict: v => setLastVerdict($, v), sessionIdOf: () => sessionIdOf($), storeSet: (k, v) => storeSet($, k, v), ledgerOf: () => ledgerOf($), laneOf, glyphOf, hasVerdictText, renderedOf, cfg: () => cfg })
