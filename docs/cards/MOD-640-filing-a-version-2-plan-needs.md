@@ -117,6 +117,19 @@ If an assertion of another kind fails, say which and why in the hand-back. `test
 
 - see the body
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-640/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 5 s · verify pass reused at merge
+- Gate node: pass · 3139 pass, 0 fail, 1689 skipped (engine tests: claude plugin test runs them) · 14 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.332 from /tmp/claude-501/bundled-skills/2.1.332/1c0229260d029864bdb4c5cae0119518/plugin-authoring/types/claude-code.d.ts · 3 s · verify pass reused at merge
+- Gate test: pass · 2805 pass, 0 fail, Ran 2805 tests across 158 files. [168.94s] · 2.8 min · verify pass reused at merge
+- Test files changed: 4 (tests/landtree.test.ts, tests/node/entries.node.mjs, tests/node/landtree.node.mjs, tests/node/planstate.node.mjs); tests added: 26
+- Worker ran:
+  - `node bin/typecheck.mjs .` and `claude plugin validate` -> pass
+  - the whole engine suite twice in the foreground -> 2805 pass, 0 fail on the second run
+
 ## Review
 
 Brain review (Opus 5.5): read the register.ts and planstate.ts diff in full. approvalGates (pure, planstate.ts) files a container only when approved and work only under the nearest approved feature, else epic; a changed filed container and a waiting item skip their subtree, and waiting counts them. Preview and run print the same not filed / changed since approval lines. entryPost is the shared posting path; the entry tool's texts are unchanged. An approved epic or feature gets its approval entry after filing or reuse; a reused item reads the issue once, reuses an entry with the same sum or posts a scope change answering the newest open one. The url is written back, with a stop line if the save fails. Decisions and questions go on the top epic (else parent) only in a run that reaches the end. Worker choices (per-run body file counter, reused unapproved containers hold their unfiled children, not-posted lines only when something is unposted) fit the card. The extra MOD-626 strict-test seed is disclosed and its assertion unchanged. Reviewer 22 confirmed, 1 unverifiable (the first engine run), 0 refuted. Nit, not held: an unused `shown` map in treeImportWith. register.ts 715,303 bytes. Hygiene scan clean.
