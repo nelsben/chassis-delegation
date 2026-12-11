@@ -65,6 +65,17 @@ The rest of the design is yours. `hooks/lib/reconcilerun.ts` (the newest move, w
 - A new node test, `tests/node/landrun.node.mjs`, imports the lib file and calls the moved code with a stand-in for `$` and a stand-in deps object; it covers at least the not-a-GitHub-remote answer, the refused answer when `postBlocked` returns a reason on confirm, and one path that calls the setter.
 - The four gates pass: validate, node, typecheck, test.
 
+## Testing
+
+- Planned: node --no-warnings --import ./tests/node/register.mjs tests/node/run.mjs
+- Red test: failed before the change (.delegation/MOD-643/red-1.txt)
+- Gate validate: pass · ✔ Validation passed · 8 s · verify pass reused at merge
+- Gate node: pass · 3153 pass, 0 fail, 1689 skipped (engine tests: claude plugin test runs them) · 23 s · verify pass reused at merge
+- Gate typecheck: pass · typecheck: engine types 2.1.341 from .claude-plugin/types · 19 s · verify pass reused at merge
+- Gate test: pass · 2805 pass, 0 fail, Ran 2805 tests across 158 files. [464.89s] · 7.8 min · verify pass reused at merge
+- Test files changed: 1 (tests/node/landrun.node.mjs); tests added: 9
+- Attempts: 2
+
 ## Review
 
 Brain review (Opus 5.5): attempt 1 was refuted on typecheck only, caused by the engine types changing under main (fixed by MOD-645); attempt 2 rebased on f2db291 and ran all four gates green (engine 2805 pass, no load failures). Read the register.ts diff: the wrapper keeps landWith's signature and calls landWithIn($, landDeps($), a); landDeps sits beside reconcileDeps with the same setLandRoot setter shape (the two assignments only) and cfg as a getter; unused land imports removed. The reviewer confirmed the four functions are in hooks/lib/landrun.ts, no module state, no forbidden $ calls, the three named node-test cases. register.ts 692,432 bytes (-9,921). Reviewer 15 confirmed, 3 unverifiable (timing and the attempt-1 choice lines). Hygiene scan clean.
